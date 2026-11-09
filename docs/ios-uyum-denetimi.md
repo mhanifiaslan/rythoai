@@ -40,7 +40,7 @@ Denetimden sonra sahibin verdiği kararlar. Bazı kayıtları kapatır, bazılar
 | Kimlik | Önem | Sahip | Başlık | Aşama |
 |---|---|---|---|---|
 | U01 | RET | hesap | ✅ Firebase'de Apple sağlayıcısı kapalı (2026-10-28: iPad'de Apple girişi hesap açtı) | A1 hesap |
-| U02 | RET | hesap | ⏳ ASC + RevenueCat IAP önkoşulları, ilk gönderim paketi | A1 hesap |
+| U02 | RET | hesap | ⏳ ASC + RevenueCat IAP önkoşulları, ilk gönderim paketi (kısmen 2026-11-09: kayıt, dört ürün, RevenueCat iOS; banka işleniyor, inceleme görüntüleri ve ilk gönderim kaldı) | A1 hesap |
 | U03 | RET | kod | ✅ `NSMicrophoneUsageDescription` eksik (ITMS-90683) | A2 iOS kod |
 | U04 | RET | kod | ✅ Apple ile Giriş düğmesi HIG'e aykırı | A2 iOS kod |
 | U05 | RET | ikisi | ⏳ iOS yayın kapısı yok; `test_` anahtarı açılışta çöker (kısmen `09bbe23`: kod ağı + `build-ipa.sh`) | A2 iOS kod |
@@ -142,6 +142,8 @@ Her kaynak bulgunun hangi kayda girdiği. "(kısım)" = bulgu iki kayda bölünd
 2. Abonelik grubu + `rytho_plus_monthly`. **Tanıtım teklifi ya da ücretsiz deneme EKLEME** — sunucu denemesiyle 3+3 gün çakışır, hukuk metinleriyle çelişir.
 3. Üç consumable: `rytho_tokens_small/medium/large`. RevenueCat'te yalnız offering'e bağlanır, yetkiye değil.
 4. Dört IAP'nin dördü de ilk sürüm gönderimine iliştirilir, her biri inceleme ekran görüntüsüyle.
+
+**Ek (2026-11-09, sahip konsolda; ekran görüntüleriyle izlendi)** — Adım 1: Paid Apps imzalandı (**Pending User Info**), W-8BEN Active, banka **Processing** (Apple: 24 saat), DSA "tacir değil". Adım 2: grup "Rytho Plus" + `rytho_plus_monthly` (1 ay, ₺249,99, yalnız Türkiye, tanıtım teklifi yok). Adım 3: üç consumable, kimlikler liste ekranında birebir; RevenueCat'te yalnız abonelik yetkiye bağlı, paketler bağlı değil. RevenueCat iOS: In-App Purchase Key "Valid credentials", sunucu bildirimleri Production + Sandbox, `$rc_monthly` iki mağaza, webhook tüm uygulamalar ve iki ortam, `appl_` anahtarı yerel define'da. **Kalan:** adım 4 (inceleme ekran görüntüleri + ilk sürümle gönderim), Paid Apps'in "Active" olması, StoreKit sandbox satın alma ölçümü (U05 kalanı ile birlikte). Ayrıntı `docs/mac-devir.md` §4 B3–B6.
 5. RevenueCat'te App Store uygulaması (`ai.rytho`) → `appl_` anahtarı `dart_defines.local.json` `REVENUECAT_IOS_KEY`'e. Test Store (`test_`) ürünleri ve offering'leri taşınmaz: App Store ürünleri içe aktarılıp Current offering'in `$rc_monthly` paketine eklenir; consumable'lar ürün kimliğiyle erişilebilir olmalı (`wallet.dart` kimlikle çekiyor).
 6. In-App Purchase Key (.p8 + Key ID + Issuer ID) SDK v5 için **zorunlu**; App Store Connect API anahtarı isteğe bağlı (ürün içe aktarma).
 7. Metaveri: Kullanım Koşulları bağlantısı App Description'da ya da ASC EULA alanında, Gizlilik Politikası URL'si kendi alanında (uygulama içi bağlantılar zaten var).

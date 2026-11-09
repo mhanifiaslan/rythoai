@@ -652,6 +652,19 @@ Eksik olan cihaz ve konsol.
 - Yapılmazsa: uygulama içi satın alma ürünleri satışa çıkmaz; teklifler
   boş ya da `configurationError` döner, paywall fiyat yerine hata gösterir
   (U02 etki a).
+- → **Yapıldı 2026-11-09 (sahip, App Store Connect ekran görüntüleriyle
+  izlendi):** önce güncellenen Apple Developer Program lisans sözleşmesi
+  kabul edildi (yeni uygulama ondan önce eklenemiyordu); yasal kişi
+  bilgisi güncellendi; DSA beyanı **"not a trader / AB'de dağıtmıyorum"**
+  (Compliance → Digital Services Act: Active); Paid Apps imzalandı, durumu
+  **Pending User Info**; banka Akbank, hesap para birimi **TRY**, telif
+  para birimi USD, durum **Processing** (Apple: 24 saat); **W-8BEN Active**
+  (9 Kas 2026). Açık: Tax Forms'ta Brazil Tax Form, Mexico Tax
+  Questionnaire ve ayrıca "U.S. Certificate of Foreign Status of
+  Beneficial Owner" **Missing Tax Info**. Apple'ın vergi sayfası ilk ikisini
+  Brezilya'da / Meksika'da yerleşik geliştiriciye bağlıyor; üçüncüsünün
+  aktif W-8BEN'in yanında neden istendiği bilinmiyor — banka işlendikten
+  sonra Paid Apps "Active" olmazsa okunacak.
 
 **B4 — App Store Connect uygulama kaydı (4.9) · SEN — iPhone'u beklemez**
 - App Store Connect → Apps → `+` → **New App**: Platforms **iOS** · Name
@@ -670,6 +683,13 @@ Eksik olan cihaz ve konsol.
   (`force_update_screen.dart:51`) — eksiklik ancak yayından sonra görünür.
   Bu formun ayrıntıları hiçbir belgede yoktu (ölçüldü 2026-10-23: `SKU`,
   `Primary Language`, `Content Rights` araması 0).
+- → **Yapıldı 2026-11-09:** kayıt açıldı, ad **Rytho** boştaymış; durum
+  "1.0 Prepare for Submission"; **Apple ID `6832468617`** (yerel
+  `dart_defines.local.json` `APPSTORE_APP_ID`'ye yazıldı — git dışı, başka
+  bir Mac'te elle eklenir). Pricing and Availability: uygulama **ücretsiz**
+  (temel ülke Türkiye ₺0,00), satış **yalnız Türkiye**, Apple Silicon Mac
+  ve Apple Vision Pro işaretleri **kaldırıldı** (sahip beyanı; C6 kararı).
+  Kategori ve Content Rights cevabı ekranda görülmedi.
 
 **B5 — Abonelik grubu ve ürünler (U02 adım 2-4) · SEN**
 - App Store Connect → uygulama → Monetization → **Subscriptions** →
@@ -682,6 +702,18 @@ Eksik olan cihaz ve konsol.
   tablosu); her ürüne inceleme ekran görüntüsü (paywall, kredi mağazası).
   Kimlikler kodda sabit, değişmez (4.7).
 - Fiyat noktası ve Aile Paylaşımı: aşağıdaki "Sahibin kararları".
+- → **Yapıldı 2026-11-09 (ekranda görüldü):** grup "Rytho Plus" (görünen
+  ad TR/EN `Rytho+`); abonelik "Rytho Plus Aylik" = `rytho_plus_monthly`,
+  1 ay, yalnız Türkiye, **₺249,99** (sahip seçti; Play'de alıcı ₺239,99),
+  TR `Rytho+ Aylık` / "Haritana özel okumalar ve ayda 100 kredi", EN
+  `Rytho+ Monthly` / "Chart-based readings and 100 credits monthly" — `+`
+  ve `ı` kabul edildi. Üç consumable: Kredi 50/100/200 =
+  `rytho_tokens_small/medium/large` (kimlikler liste ekranında birebir),
+  TR/EN yerelleştirme (sahip beyanı); paket fiyatları bize söylenmedi.
+  Hepsi "Prepare for Submission". Kalan: dört ürüne App Review ekran
+  görüntüsü (paywall + kredi mağazası) ve ilk sürümle birlikte gönderim
+  (U02 adım 4). Tanıtım teklifi eklenmedi; Family Sharing açılmadı (sahibe
+  söylendi, ekranda doğrulanmadı).
 
 **B6 — RevenueCat App Store uygulaması ve `appl_` anahtarı (U02 adım 5-6) · SEN**
 - App Store Connect → Users and Access → Integrations → **In-App
@@ -709,6 +741,20 @@ Eksik olan cihaz ve konsol.
   SDK'nın Test Store çökmesi değişmedi; değişen, uygulamanın ona
   girmemesi. In-App Purchase Key yoksa StoreKit 2 işlemleri RevenueCat'e
   yazılmaz, webhook tetiklenmez, Rytho+ ve kredi açılmaz (U02 etki b).
+- → **Yapıldı 2026-11-09 (ekranda görüldü):** In-App Purchase Key üretildi
+  ve indirildi; RevenueCat'te **Rytho iOS** (`ai.rytho`), anahtar **"Valid
+  credentials"**; App Store Server Notifications URL'si (RevenueCat'in)
+  App Store Connect'te Production + Sandbox'a yazıldı, Version 2 (sahip
+  beyanı); dört ürün RevenueCat'e elle eklendi; yalnız `rytho_plus_monthly`
+  "RhytoAI Pro"ya bağlandı (paketler bağlanmadı); `default` offering'in
+  `$rc_monthly` paketi iki mağazanın ürününü taşıyor; webhook **All apps** +
+  **Both Production and Sandbox**. `appl_` anahtarı yerel define'da
+  (önek ve 32 karakter ölçüldü; `infra/build-ipa.sh --kuru` bütün ön
+  kapılar GEÇTİ, `847c76e`). Ürünlerde sarı **"Could not check"** — rozetin
+  kendi metni "App Store Connect API credentials" diyor; ASC API anahtarı
+  (ayrı, ürün durumu ve içe aktarma için) bilerek eklenmedi, satın almayı
+  etkilemiyor. Not: Play ürünlerinin RevenueCat'teki iç adları hâlâ "1000 /
+  300 / 100 Jeton" (yalnız panelde, kozmetik).
 
 **B7 — iOS yayın kapısı: `infra/build-ipa.sh` · kod (U05) + birlikte**
 - IPA **ASLA** düz `flutter build ipa` ile değil, `infra/build-ipa.sh`
@@ -1172,10 +1218,10 @@ sahibin):
 | Karar | Adım | Öneri / not |
 |---|---|---|
 | Hosting kilidi | yukarıda | **Karar verildi (2026-10-24): A + C** — hosting Android 54'ün yayın günü; iOS o güne dek iç TestFlight'ta |
-| Derleme numarası | B8 | Öneri (karar verilmedi): iOS en az 54; pubspec Android 54 ile aynı commit'te. `infra/build-ipa.sh` öneriyi bugün kapı olarak kodluyor |
+| Derleme numarası | B8 | **Karar verildi (2026-11-09): 54** — iOS'un ilk paketi ve Android 54 aynı numarayı alır; pubspec `1.20.0+54` (`847c76e`). Android 54 bu commit'ten (ve U29'un istemci yarısından) sonra derlenir |
 | EULA | C5 | Apple standart EULA + açıklamada Koşullar bağlantısı |
-| Fiyat noktası | B5, C6 | Apple fiyat noktaları alıcıya görünen, vergi dahil tutardır; Play'in "Console'a KDV hariç gir" kuralı (CLAUDE.md §6) Apple'a taşınamaz — Apple belgesine dayanır, ölçülmedi. Play'de alıcı ₺239,99 görüyor (CLAUDE.md, `priceInPurchasedCurrency 239.99`); eşit görünmesi için ona en yakın Apple noktası. `docs/maliyet-calismasi.md`'ye Apple satırı (net farklı) |
-| Small Business Program | C6 | developer.apple.com → App Store Small Business Program → Enroll (bireysel hesap). %15 oranı başvuru ister — Apple belgesi, ölçülmedi. Belgelerde hiç geçmiyordu (ölçüldü) |
+| Fiyat noktası | B5, C6 | **Abonelik: ₺249,99 seçildi (sahip, 2026-11-09)**; paketlerin fiyatı kayıtlı değil. Apple fiyat noktaları alıcıya görünen, vergi dahil tutardır; Play'in "Console'a KDV hariç gir" kuralı (CLAUDE.md §6) Apple'a taşınamaz — Apple belgesine dayanır, ölçülmedi. Play'de alıcı ₺239,99 görüyor (CLAUDE.md, `priceInPurchasedCurrency 239.99`); eşit görünmesi için ona en yakın Apple noktası. `docs/maliyet-calismasi.md`'ye Apple satırı (net farklı) |
+| Small Business Program | C6 | **Başvuruldu (sahip, 2026-11-09)**; onay bekleniyor — gelince RevenueCat → Rytho iOS → "Apple Small Business Program" de açılır. developer.apple.com → App Store Small Business Program → Enroll (bireysel hesap). %15 oranı başvuru ister — Apple belgesi, ölçülmedi. Belgelerde hiç geçmiyordu (ölçüldü) |
 | Aile Paylaşımı | B5 | Abonelik ürünündeki Family Sharing anahtarı. Apple belgesine göre bir kez açılınca kapatılamaz (ölçülmedi); tek cihaz kilidiyle (U32) birlikte düşünülür. Belgelerde karar yok (ölçüldü: yalnız Ask to Buy bağlamında geçiyor) |
 | Satıcı adı | B4 | Takım türü Individual (ölçüldü) — mağazada satıcı olarak kişi adı görünür; Apple politikasından çıkarım, mağaza sayfasında ölçülmedi |
 | U06'nın kalan riski | C13 | **Sahip kararı verildi** (CLAUDE.md §7, 2026-10-22/23): kutu sağlayıcı adını bilerek taşımaz, 53'ten gelen hesaplara bir şey sorulmaz, politika geçiş cümlesiyle anlatır. Bu modelin bilinen 5.1.2(i) riski (Apple sağlayıcıyı adıyla anan ekran bekleyebilir; Android ≤ 53'te kurulumu bitmiş hesap iOS'ta kutuyu görmez): **Sahip kararı 2026-10-24: risk kabul edildi** — kutu adsız kalır; Apple itiraz ederse o gün yeniden konuşulur. Kutuya ad eklemek modeli değiştirmektir, yalnız sahip yeniden açabilir. *(Düzeltme 2026-10-24: burada "kutuya sağlayıcı adı mı, yoksa riskin kayda yazılması mı; eski hesaplar" diye açık karar gibi duruyordu.)* |
