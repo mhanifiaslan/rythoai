@@ -170,3 +170,32 @@ def test_onboarding_yarim_satirda_false_doner(depo):
     # Arama modu aynı satır kurucudan geçer.
     arama = admin_service.list_users(q="kisi1", alan="kullanici")["users"]
     assert [s["onboardingCompleted"] for s in arama] == [False]
+
+
+# --- platform süzgeci: panelin `ios`u profildeki `iOS`u bulur ----------------
+
+def test_ios_suzgeci_profildeki_iOS_yazimini_bulur(depo):
+    """Panel `platform=ios` yolluyor; profilde istemcinin yazımı `iOS`
+    duruyor (sürüm aynası ve cihaz devri), eski `_claim` kayıtlarında ham
+    `ios` olabilir. Tam eşitlik iOS süzgecini HER ZAMAN boş döndürüyordu.
+    Süzgeç modu `in` ile iki yazımı da kapsar; Android eskisi gibi."""
+    depo.docs["users/u2"].update({"platform": "iOS"})
+    depo.docs["users/u4"].update({"platform": "ios"})
+    ios = admin_service.list_users(platform="ios", limit=100)
+    assert ios["mode"] == "filter"
+    assert [s["uid"] for s in ios["users"]] == ["u2", "u4"]
+    android = admin_service.list_users(platform="android", limit=100)
+    assert [s["uid"] for s in android["users"]] == ["u1", "u3", "u5", "u6",
+                                                    "u7"]
+    # İmleçle sayfalama da iki yazımı birlikte yürür.
+    uidler, _ = _tum_sayfalar(platform="ios", limit=1)
+    assert uidler == ["u2", "u4"]
+
+
+def test_ios_suzgeci_arama_modunda_da_iki_yazimi_kapsar(depo):
+    depo.docs["users/u2"].update({"platform": "iOS"})
+    depo.docs["users/u4"].update({"platform": "ios"})
+    sonuc = admin_service.list_users(q="kisi", alan="kullanici",
+                                     platform="ios", limit=100)
+    assert sonuc["mode"] == "search"
+    assert sorted(s["uid"] for s in sonuc["users"]) == ["u2", "u4"]

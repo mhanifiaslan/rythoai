@@ -642,7 +642,10 @@
           alt: sabl.alt || m.detail || m.description || m.alt || '',
           sayi: Number(sayi) || 0,
           href: m.rota || m.route || m.href || sabl.href || '#/genel',
-          tur: m.seviye || m.level || m.severity || sabl.tur || 'bilgi'
+          tur: m.seviye || m.level || m.severity || sabl.tur || 'bilgi',
+          // Ölçülemeyen kalem: `sayi` yalnız süzgeçten geçme işareti,
+          // ekrana "—" basılır (genel.js `dikkatSayisi` ile aynı kural).
+          olculemedi: m.olculemedi === true
         };
       });
     }
@@ -667,7 +670,7 @@
     $('zil-liste').innerHTML = aktif.length ? aktif.map(function (m) {
       return '<a href="' + b.e(m.href) + '"><span class="nokta ' + b.e(m.tur) + '"></span>' +
         '<span class="metin">' + b.e(m.etiket) + (m.alt ? '<span>' + b.e(m.alt) + '</span>' : '') +
-        '</span><span class="sayi">' + b.e(b.sayi(m.sayi)) + '</span>' + RY.ikon('ok', 16) + '</a>';
+        '</span><span class="sayi">' + b.e(m.olculemedi ? '—' : b.sayi(m.sayi)) + '</span>' + RY.ikon('ok', 16) + '</a>';
     }).join('') : '<div class="palet-bos">Bekleyen madde yok</div>';
   }
 

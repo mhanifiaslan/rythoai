@@ -906,7 +906,9 @@ def min_build_set(req: MinBuildRequest,
                   user: AuthUser = Depends(require_owner)):
     """Eşiği yazar (K9 doğrulaması, owner): `min_build > 0` ise
     `appBuild >= min_build` olan EN AZ BİR kullanıcı canlı görülmüş olmalı
-    — iOS eşiğinde (U29) o kullanıcının platformu iOS olmalı.
+    — iOS eşiğinde (U29) o kullanıcının platformu iOS olmalı, varsayılan
+    eşikte iOS OLMAMALI (android ya da bilinmiyor). Görülmediyse 400,
+    doğrulanamadıysa 503; ikisinde de eşik yazılmaz.
 
     Yazım hatasıyla (350 yerine 35) herkesi kilitlemek böyle imkânsızlaşır;
     operatörün kendi cihazında açtığı yeni sürüm şartı sağlar. Sıfır (geri
@@ -920,14 +922,27 @@ def min_build_set(req: MinBuildRequest,
     if firestore_client.get_client() is None:
         raise HTTPException(status_code=500, detail="Firestore erişilemiyor.")
     ios = req.platform == "ios"
-    if req.min_build > 0 and not app_gate.build_seen_at_or_above(
-            req.min_build, req.platform):
-        raise HTTPException(
-            status_code=400,
-            detail=("Eşiğin üstünde hiç iOS kullanıcısı görülmedi — önce "
-                    "yeni sürümü bir iOS cihazda aç." if ios else
-                    "Eşiğin üstünde hiç kullanıcı görülmedi — önce yeni "
-                    "sürümü bir cihazda aç."))
+    if req.min_build > 0:
+        gorulen = app_gate.build_seen_at_or_above(req.min_build, req.platform)
+        # Doğrulanamadı (sorgu düştü — çoğunlukla bileşik dizin yok ya da
+        # derleniyor): eşik yine YAZILMAZ ama 400 "görülmedi" de DENMEZ.
+        # O metin operatörü cihazda zaten açık olan sürümü yeniden açmaya
+        # yollardı; sebep veritabanında. 503: istek geçerli, sunucu şu an
+        # doğrulayamıyor — panel Türkçe ayrıntıyı olduğu gibi basar.
+        if gorulen is None:
+            raise HTTPException(
+                status_code=503,
+                detail=("Eşik doğrulanamadı — sürüm sorgusu yürütülemedi, "
+                        "eşik yazılmadı. Veritabanı dizini hazır mı? "
+                        "(Sistem → Veritabanı dizinleri)"))
+        if not gorulen:
+            raise HTTPException(
+                status_code=400,
+                detail=("Eşiğin üstünde hiç iOS kullanıcısı görülmedi — önce "
+                        "yeni sürümü bir iOS cihazda aç." if ios else
+                        "Eşiğin üstünde iOS dışında hiç kullanıcı görülmedi "
+                        "— iOS'ta açılan sürüm bu eşiği doğrulamaz; önce "
+                        "yeni sürümü bir Android cihazda aç."))
     # Varsayılan eşiğin izi U29 öncesiyle birebir aynı kalır; yalnız iOS
     # yazımı platformu taşır (panel denetim izinde "· iOS" der).
     parametreler: dict[str, Any] = {"min_build": req.min_build,

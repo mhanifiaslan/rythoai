@@ -15,6 +15,9 @@ Değişmezler:
 - U29: `platform: "ios"` → `minBuildIos` + kendi gerekçe/yazan/zaman
   alanları; K9 yalnız iOS'ta görülmüş sürümü kabul eder; varsayılan yazım
   ve izi U29 öncesiyle birebir aynı; kapalı küme dışı platform 422.
+- U29 şüpheci turu: varsayılan K9 iOS kullanıcısını kanıt SAYMAZ;
+  doğrulama yürütülemezse (dizin yok) 503 "doğrulanamadı" — 400
+  "görülmedi" değil — ve eşik yine yazılmaz.
 
 Çalıştırma:  .venv\\Scripts\\python.exe -m pytest tests/test_admin_min_build.py -q
 """
@@ -411,3 +414,125 @@ def test_get_ios_esigi_kapaliyken_sayim_yok(depo):
         govde = client.get(YOL, headers=_baslik("get-ios-kapali")).json()
     assert govde["min_build_ios"] == 0
     assert govde["below_min_live_ios"] == 0
+
+
+# ---------------------------------------------------------------------------
+# U29 şüpheci turu: varsayılan K9 iOS'u saymaz · doğrulanamayan 503
+# ---------------------------------------------------------------------------
+
+def test_android_k9_ios_kullanicisiyla_gecmez(depo):
+    """U29'un ters yönü: iPad'de 55 açıldı, Play'de 55 yok. iOS kullanıcısı
+    Android eşiğine kanıt sayılsaydı 55 yazılır ve her Android kullanıcısı
+    mağazada olmayan pakete kilitlenirdi. 400, doküman dokunulmaz; aynı
+    sürüm iOS eşiğine yazılabilir."""
+    depo.docs["users/i1"] = {"appBuild": 55, "platform": "iOS"}
+    depo.docs["users/a1"] = {"appBuild": 54, "platform": "android"}
+    with TestClient(app) as client:
+        android = client.post(YOL, json={"min_build": 55,
+                                         "reason": "iPad'de görüldü"},
+                              headers=_baslik("ters-android"))
+        assert android.status_code == 400
+        assert "Android cihazda" in android.json()["detail"]
+        assert "config/app" not in depo.docs
+        assert depo.izler() == []
+        ios = client.post(YOL, json={"min_build": 55, "platform": "ios",
+                                     "reason": "iPad'de görüldü"},
+                          headers=_baslik("ters-ios"))
+    assert ios.status_code == 200
+    dokuman = depo.docs["config/app"]
+    assert dokuman["minBuildIos"] == 55
+    assert "minBuild" not in dokuman
+
+
+class FailedPrecondition(Exception):
+    """`google.api_core.exceptions.FailedPrecondition`'ın adaşı: bileşik
+    dizin yokken ya da derlenirken Firestore'un verdiği yanıt."""
+
+
+class _PatlayanSorgu:
+    """Yürütüldüğü an dizin hatası verir (gerçek Firestore da hatayı
+    sorgu kurulurken değil çalışırken verir)."""
+
+    def where(self, filter=None):
+        return self
+
+    def limit(self, n):
+        return self
+
+    def stream(self):
+        raise FailedPrecondition("The query requires an index.")
+
+    def count(self):
+        class _Sonuc:
+            def get(self_inner):
+                raise FailedPrecondition("The query requires an index.")
+        return _Sonuc()
+
+
+def _dizinsiz(depo, monkeypatch):
+    """users koleksiyonunda `platform in` süzgeci taşıyan her sorgu düşer
+    — (platform, appBuild) bileşik dizini yok."""
+    asil = SahteFirestore.collection
+
+    class _Kol:
+        def __init__(self, ic):
+            self._ic = ic
+
+        def where(self, filter=None):
+            if filter.field_path == "platform" and filter.op_string == "in":
+                return _PatlayanSorgu()
+            return self._ic.where(filter=filter)
+
+        def document(self, doc_id=None):
+            return self._ic.document(doc_id)
+
+    monkeypatch.setattr(
+        depo, "collection",
+        lambda ad: _Kol(asil(depo, ad)) if ad == "users" else asil(depo, ad))
+
+
+@pytest.mark.parametrize("platform", ["ios", None])
+def test_dogrulanamayinca_503_ve_esik_yazilmaz(depo, monkeypatch, platform):
+    """Sorgu düştü (dizin yok/derleniyor): eskiden False → 400 "eşiğin
+    üstünde kimse görülmedi — önce cihazda aç" deniyordu; sürüm cihazda
+    açıkken operatör yanlış işe yollanıyordu. Şimdi 503 + dizin ipucu;
+    eşik YİNE yazılmaz, iz düşmez (kapalı başarısızlık korunur).
+    Varsayılan yolda dizine yalnız örneklemin tamamı iOS iken gidilir —
+    bu kurulum tam o durum."""
+    for n in range(app_gate.K9_ORNEKLEM):
+        depo.docs[f"users/i{n:03d}"] = {"appBuild": 55, "platform": "iOS"}
+    depo.docs["users/z"] = {"appBuild": 60}
+    _dizinsiz(depo, monkeypatch)
+    govde = {"min_build": 55, "reason": "dizin testi"}
+    if platform:
+        govde["platform"] = platform
+    with TestClient(app) as client:
+        yanit = client.post(YOL, json=govde,
+                            headers=_baslik(f"dizinsiz-{platform}"))
+    assert yanit.status_code == 503, yanit.text
+    detay = yanit.json()["detail"]
+    assert "doğrulanamadı" in detay
+    assert "Veritabanı dizinleri" in detay
+    assert "görülmedi" not in detay
+    assert "config/app" not in depo.docs
+    assert depo.izler() == []
+    app_gate.reset_memo()
+    assert app_gate.current_min_build() == 0
+    assert app_gate.current_min_build("ios") == 0
+
+
+def test_dizin_yokken_varsayilan_dogrulama_orneklemle_yazar(depo,
+                                                           monkeypatch):
+    """Dizin bağımlılığı en azda: eşiğin üstünde iOS dışında biri örneklemde
+    görülüyorsa Android eşiği dizinsiz de yazılır."""
+    depo.docs["users/a1"] = {"appBuild": 55, "platform": "android"}
+    depo.docs["users/i1"] = {"appBuild": 56, "platform": "iOS"}
+    _dizinsiz(depo, monkeypatch)
+    with TestClient(app) as client:
+        yanit = client.post(YOL, json={"min_build": 55,
+                                       "reason": "Play'de 55"},
+                            headers=_baslik("dizinsiz-yazar"))
+    assert yanit.status_code == 200, yanit.text
+    assert depo.docs["config/app"]["minBuild"] == 55
+    # Sayım dizine bağlı: ölçülemedi → None (panelde "—"), 0 DEĞİL.
+    assert yanit.json()["below_min_live"] is None

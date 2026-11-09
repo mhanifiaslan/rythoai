@@ -234,7 +234,8 @@ def list_users(q: str = "", alan: str = "ad", plan: str | None = None,
     dolu kalır — panel "daha fazla"ya devam eder.
 
     **Süzgeç modu**: eşitlikler (`plan`, `language`, `platform`,
-    `authDisabled==true`) + `order_by(sort DESC, __name__ DESC)`.
+    `authDisabled==true`; `platform=ios` iOS'un bütün yazımlarına `in`)
+    + `order_by(sort DESC, __name__ DESC)`.
     `active_since` → `lastSeenDaily >= tarih` ve sıralama
     `lastSeenDaily`'ye ZORLANIR; `below_build` → `appBuild < n`, sıralama
     `appBuild`'e zorlanır ve DİĞER süzgeçLERLE YASAK (her kombinasyon
@@ -258,13 +259,16 @@ def list_users(q: str = "", alan: str = "ad", plan: str | None = None,
         active_since = _tarih_str(active_since)
     if below_build is not None:
         below_build = int(below_build)
+    # Panel `ios` yolluyor, profilde `iOS` yazılı: süzgeç o platformun
+    # bütün yazımlarını kapsar (`app_gate.platform_yazimlari`).
+    platform_kumesi = app_gate.platform_yazimlari(platform) if platform else ()
 
     def esitlik_uyar(veri: dict[str, Any]) -> bool:
         if plan and veri.get("plan") != plan:
             return False
         if language and veri.get("language") != language:
             return False
-        if platform and veri.get("platform") != platform:
+        if platform and veri.get("platform") not in platform_kumesi:
             return False
         if disabled is True and veri.get("authDisabled") is not True:
             return False
@@ -297,10 +301,20 @@ def list_users(q: str = "", alan: str = "ad", plan: str | None = None,
         raise ValueError("belowBuild diğer süzgeçlerle birlikte kullanılamaz.")
 
     sorgu = users
-    for alan_adi, deger in (("plan", plan), ("language", language),
-                            ("platform", platform)):
+    for alan_adi, deger in (("plan", plan), ("language", language)):
         if deger:
             sorgu = sorgu.where(filter=FieldFilter(alan_adi, "==", deger))
+    if platform:
+        # Tek yazımlı platform (android, tanınmayan) eskisi gibi `==`;
+        # iOS `in`. Firestore belgesine göre `in` dizin açısından eşitlik
+        # gibidir, yani mevcut (platform, createdAt DESC …) dizinleri
+        # yeter — üretimde `in` biçimiyle ayrıca ölçülmedi.
+        if len(platform_kumesi) == 1:
+            sorgu = sorgu.where(filter=FieldFilter(
+                "platform", "==", platform_kumesi[0]))
+        else:
+            sorgu = sorgu.where(filter=FieldFilter(
+                "platform", "in", list(platform_kumesi)))
     if disabled is True:
         # Yalnız `true`: alanı olmayan eski dokümanlar `==false`a düşmez;
         # "devre dışı değil" = süzgeç yok (sabit karar).
@@ -983,7 +997,8 @@ def attention() -> list[dict[str, Any]]:
 
     Kalemler: bugün başarısız push, 7 günde ödeme sorunu, 3 gün içinde
     biten deneme, eşiğin altındaki istemci, devre dışı hesap, bayat
-    rollup (>30 saat). Sıfır olan kalem listelenmez.
+    rollup (>30 saat). Sıfır olan kalem listelenmez; ölçülemeyen eşik
+    sayımı sıfıra ÇEVRİLMEZ, "ölçülemedi" kalemi olur.
     """
     from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -1038,7 +1053,19 @@ def attention() -> list[dict[str, Any]]:
         esik = app_gate.current_min_build()
         if esik > 0:
             n = app_gate.count_below(esik)
-            ekle("belowMin", int(n or 0), "#/sistem", "bilgi")
+            if n is None:
+                # Sayım yürümedi (U29'dan beri varsayılan sayı iOS'u
+                # çıkarmak için bileşik dizine bağlı; dizin yokken None).
+                # Eskiden `int(n or 0)` → 0 → kalem sessizce düşüyordu:
+                # zil "eşik altında kimse yok" demiş oluyordu. Ayrı kalem:
+                # `sayi` 1 kullanıcı sayısı DEĞİL, panelin `sayi > 0`
+                # süzgecinden geçme işareti; `olculemedi` bayrağıyla panel
+                # sayı yerine "—" basar.
+                kalemler.append({"tur": "belowMinUnmeasured", "sayi": 1,
+                                 "rota": "#/sistem", "seviye": "uyari",
+                                 "olculemedi": True})
+            else:
+                ekle("belowMin", int(n), "#/sistem", "bilgi")
     except Exception as exc:
         logger.warning("attention/build: %s", exc)
 
@@ -1330,12 +1357,14 @@ def users_csv_rows(*, plan: str | None = None, language: str | None = None,
     kıyası, alan zaten ISO gün).
     """
     client = _client()
+    # Liste ucuyla aynı: panelin `ios`u profildeki `iOS`u da kapsar.
+    platform_kumesi = app_gate.platform_yazimlari(platform) if platform else ()
     for veri in _iter_users(client):
         if plan and veri.get("plan") != plan:
             continue
         if language and veri.get("language") != language:
             continue
-        if platform and veri.get("platform") != platform:
+        if platform and veri.get("platform") not in platform_kumesi:
             continue
         if disabled is True and veri.get("authDisabled") is not True:
             continue
@@ -1430,9 +1459,12 @@ def _index_probes(client) -> list[dict[str, Any]]:
          lambda: _es("users", "platform", "android", "lastSeenDaily")),
         ("users(authDisabled, createdAt DESC)",
          lambda: _es("users", "authDisabled", True, "createdAt")),
-        # U29: iOS zorunlu güncelleme eşiğinin K9 doğrulaması ve sayımı.
-        # Dizin yokken app_gate KAPALI başarısız olur (iOS eşiği
-        # yükseltilemez, sayım "—"); sebebi ancak bu satır gösterir.
+        # U29: iOS zorunlu güncelleme eşiğinin K9 doğrulaması ve iki
+        # platformun "eşiğin altında" sayımı. Dizin yokken app_gate KAPALI
+        # başarısız olur (iOS eşiği yükseltilemez — uç 503 "doğrulanamadı"
+        # der; sayımlar "—", dikkat zilinde "ölçülemedi"); sebebi ancak bu
+        # satır gösterir. Varsayılan (Android) doğrulama dizine yalnız
+        # eşiğin üstündeki ilk örneklemin tamamı iOS iken muhtaç.
         ("users(platform, appBuild)",
          lambda: (_q("users")
                   .where(filter=FieldFilter(

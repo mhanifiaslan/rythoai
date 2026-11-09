@@ -11,6 +11,11 @@ Yorumlar eşleşmeden ÖNCE atılır (CLAUDE.md §5): kuralı ANLATAN yorum blo�
 aynı dosyada `platform: 'ios'` diyor; atılmazsa kod satırı silinse bile
 bekçi yeşil kalırdı.
 
+U29 şüpheci turu ekleri: iOS formu yalnız sunucu iOS eşiğini tanıyorsa
+kurulur ve yanıtta iOS alanı yoksa "yazıldı" denmez (eski sunucu `platform`u
+atıp ANDROID eşiğini yazar); denetim izindeki "· iOS" başlığı; dikkat
+zilinin "ölçülemedi" kalemi sayı yerine "—" basar.
+
 Çalıştırma:  .venv/bin/python -m pytest tests/test_panel_ios_esigi.py -q
 """
 from __future__ import annotations
@@ -23,8 +28,11 @@ from pydantic import ValidationError
 
 from api.admin import MinBuildRequest
 
-_SISTEM = (Path(__file__).resolve().parents[2]
-           / "web" / "rytho-admin" / "gorunumler" / "sistem.js")
+_PANEL = Path(__file__).resolve().parents[2] / "web" / "rytho-admin"
+_SISTEM = _PANEL / "gorunumler" / "sistem.js"
+_GENEL = _PANEL / "gorunumler" / "genel.js"
+_APP = _PANEL / "app.js"
+_SOZLUK = _PANEL / "sozluk.js"
 
 
 def _yorumsuz(kaynak: str) -> str:
@@ -67,8 +75,8 @@ def _yorumsuz(kaynak: str) -> str:
     return "".join(cikti)
 
 
-def _kod() -> str:
-    return _yorumsuz(_SISTEM.read_text(encoding="utf-8"))
+def _kod(yol: Path = _SISTEM) -> str:
+    return _yorumsuz(yol.read_text(encoding="utf-8"))
 
 
 def _esik_formu(kod: str) -> str:
@@ -132,3 +140,72 @@ def test_panelin_yolladigi_platform_sunucunun_kapali_kumesinde():
         == "ios"
     with pytest.raises(ValidationError):
         MinBuildRequest(min_build=0, reason="abc", platform="iso")
+
+
+# ---------------------------------------------------------------------------
+# U29 şüpheci turu
+# ---------------------------------------------------------------------------
+
+def test_ios_formu_yalniz_sunucu_ios_esigini_taniyorsa_kurulur():
+    """Panel ve sunucu ayrı yayılıyor. U29 öncesi sunucu gövdedeki
+    `platform`u SESSİZCE atar (pydantic varsayılanı, ölçüldü) ve aynı
+    istekle ANDROID eşiğini yazar: iOS formundan yazılan 55, Play'de 55
+    yokken her Android kullanıcısını kilitlerdi. Tanıma işareti GET
+    yanıtındaki `min_build_ios`; yanıt yoksa (mb null) da kurulmaz."""
+    kod = _kod()
+    assert "var iosBilinir = !!mb && mb.min_build_ios != null;" in kod
+    assert kod.count("esikFormu(kap, mb, builds, true)") == 1
+    assert re.search(
+        r"if \(iosBilinir\) \{\s*kap\.querySelector\('#esik-form-ios'\)"
+        r"\.appendChild\(esikFormu\(kap, mb, builds, true\)\.el\);\s*"
+        r"\} else \{", kod), (
+        "iOS formu iosBilinir kapısının arkasında değil — eski sunucuda "
+        "iOS formu Android eşiğini yazar")
+    assert "eşiğini tanımıyor — önce backend" in kod, (
+        "sunucu iOS eşiğini tanımıyorken dipnot yok")
+
+
+def test_ios_yazim_yaniti_ios_alani_tasimiyorsa_basari_denmez():
+    """Form kurulduktan sonra sunucu geri alınmış ya da trafik eski
+    revizyona bölünmüş olabilir: yanıtta `min_build_ios` yoksa yazım büyük
+    olasılıkla Android eşiğine gitti. Toast başarı DEĞİL hata der."""
+    form = _esik_formu(_kod())
+    eslesme = re.search(
+        r"if \(iosMu && \(!res \|\| res\.min_build_ios == null\)\) \{"
+        r"(?P<hata>[^}]*)\} else \{(?P<basari>[^}]*)\}", form)
+    assert eslesme, "iOS yanıt denetimi yok"
+    assert "'hata'" in eslesme["hata"]
+    assert "'basari'" not in eslesme["hata"]
+    assert "'basari'" in eslesme["basari"]
+    assert form.count("'basari'") == 1, (
+        "başarı toastı denetimin dışında ikinci bir yerde")
+
+
+def test_denetim_izi_ios_esigi_basligi_platformu_soyler():
+    """iOS ve Android eşiği AYNI eylemle (`config.min_build`) yazılır;
+    ayırt edici tek şey parametredeki `platform`. Başlık onu söylemezse
+    Genel'deki son işlemlerde iOS yazımı Android eşiği gibi okunur."""
+    kod = _kod(_GENEL)
+    assert re.search(
+        r"if \(a === 'config\.min_build' && p\.platform\) baslik \+= "
+        r"' · ' \+ S\(\)\.platformAdi\(p\.platform\);", kod), (
+        "denetim izinde iOS eşiği başlığı platformu söylemiyor")
+
+
+def test_dikkat_zili_olculemeyen_kalemi_sayi_yerine_tire_basar():
+    """`belowMinUnmeasured` sunucudan `sayi: 1` + `olculemedi` ile gelir;
+    o 1 kullanıcı sayısı DEĞİL. Zil de Genel de "—" basmalı, sözlükte de
+    kalemin Türkçe adı olmalı (yoksa ham anahtar ekrana çıkar)."""
+    sozluk = _kod(_SOZLUK)
+    assert re.search(r"belowMinUnmeasured: \{ etiket: '[^']*ölçülemedi", sozluk)
+    app_kod = _kod(_APP)
+    assert "olculemedi: m.olculemedi === true" in app_kod
+    assert "b.e(m.olculemedi ? '—' : b.sayi(m.sayi))" in app_kod
+    assert app_kod.count("b.sayi(m.sayi)") == 1
+    genel = _kod(_GENEL)
+    assert ("function dikkatSayisi(b, m) { return m.olculemedi ? '—' : "
+            "b.sayi(m.sayi); }") in genel
+    assert genel.count("b.sayi(m.sayi)") == 1
+    assert "b.sayi(ilk.sayi)" not in genel
+    assert genel.count("dikkatSayisi(b, ") == 3   # tanım + liste + bant
+    assert genel.count("olculemedi: m.olculemedi === true") == 2

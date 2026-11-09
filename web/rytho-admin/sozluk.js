@@ -127,6 +127,7 @@
     billingIssues7d: { etiket: 'Ödeme sorunu (7 gün)', alt: 'Mağazanın bildirdiği tahsilat sorunları · gerçek alımlar', href: '#/gelir', tur: 'uyari' },
     trialsExpiring3d: { etiket: 'Bitmek üzere olan deneme (3 gün)', alt: 'Dönüşüm fırsatı', href: '#/kullanicilar?plan=trial', tur: 'bilgi' },
     belowMin: { etiket: 'Eşik altı sürüm', alt: 'Zorunlu güncelleme eşiğinin altındaki kullanıcılar', href: '#/sistem', tur: 'bilgi' },
+    belowMinUnmeasured: { etiket: 'Eşik altı sürüm ölçülemedi', alt: 'Sayım yürütülemedi — veritabanı dizini hazır mı? (Sistem)', href: '#/sistem', tur: 'uyari' },
     disabledTotal: { etiket: 'Devre dışı hesap', alt: 'Girişi kapatılmış hesaplar', href: '#/kullanicilar?disabled=true', tur: 'bilgi' },
     rollupStale: { etiket: 'İstatistik özeti bayat', alt: 'Son toplamadan bu yana geçen saat', href: '#/sistem', tur: 'hata' },
     newFeedback: { etiket: 'Yeni geri bildirim', alt: 'Uygulama içi · yanıt bekliyor', href: '#/geribildirim?status=new', tur: 'bilgi' }

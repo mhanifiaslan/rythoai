@@ -55,7 +55,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from core import entitlements
+from core import app_gate, entitlements
 from core import firestore as firestore_client
 from core.i18n import DEFAULT as DEFAULT_LANG
 from core.messages import text
@@ -221,12 +221,23 @@ def _claim(uid: str, device_id: str, *, auth_time: int,
     # taramasına kapalı/pahalı; adminStats'ın platform kırılımı profildeki
     # bu tek alandan beslenir. Best-effort — cihaz devri bunun yüzünden
     # düşmez. Alanı olmayan eski kullanıcılar "bilinmiyor" sayılır.
-    if platform:
+    #
+    # Değer sürüm aynasıyla AYNI normalizasyondan geçer (U29 şüpheci
+    # turu): aynı alanı `app_gate.remember_build` de yazıyor ve iOS
+    # eşiğinin K9 doğrulaması/sayımı, Android doğrulamasının iOS dışlaması
+    # bu alana bakıyor. Ham değer yazılırken istemcinin gönderdiği keyfî
+    # dizge (`/device/claim` gövdesinin `platform`'u uzunluk sınırı
+    # taşımıyor) profile giriyordu, "ios"/"iOS" ikiliği adminStats'ta tek
+    # platformu iki satıra bölebiliyordu. Tanınmayan değer
+    # profile YAZILMAZ; `private/device`'taki ham değer (409 ekranının
+    # "öbür cihaz" metni) bundan etkilenmez.
+    ayna = app_gate.ayna_platformu(platform)
+    if ayna is not None:
         try:
             client = firestore_client.get_client()
             if client is not None:
                 client.collection("users").document(uid).set(
-                    {"platform": str(platform)}, merge=True)
+                    {"platform": ayna}, merge=True)
         except Exception as exc:
             logger.warning("Platform aynası yazılamadı (%s): %s", uid, exc)
     return True

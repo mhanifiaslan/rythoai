@@ -99,6 +99,12 @@
 
   /* ---------------- Dikkat ---------------- */
 
+  /* Ölçülemeyen kalem (`olculemedi`, ör. dizin yokken "eşik altı sürüm"
+     sayımı): sunucu onu `sayi: 1` ile yollar ki `sayi > 0` süzgecinden
+     geçsin; o 1 kullanıcı sayısı DEĞİL. Ekrana sayı yerine "—" basılır —
+     "1 kullanıcı" okunmasın, kalem de "yok" diye kaybolmasın. */
+  function dikkatSayisi(b, m) { return m.olculemedi ? '—' : b.sayi(m.sayi); }
+
   function dikkatListesi(res) {
     var kaynak = Array.isArray(res) ? res
       : (res && (res.items || res.attention || res.kalemler)) || null;
@@ -106,7 +112,7 @@
       // Uç düştüyse zilin son bildiği liste (app.js normalize etmiştir).
       return (RY.dikkat && RY.dikkat.maddeler || []).map(function (m) {
         return { anahtar: m.anahtar, etiket: m.etiket, alt: m.alt, sayi: m.sayi,
-                 href: m.href, tur: m.tur };
+                 href: m.href, tur: m.tur, olculemedi: m.olculemedi === true };
       });
     }
     return kaynak.filter(function (m) { return m && typeof m === 'object'; }).map(function (m) {
@@ -116,7 +122,7 @@
       var tur = m.seviye || m.level || 'bilgi';
       return { anahtar: anahtar, etiket: sabl.etiket || m.label, alt: sabl.alt || m.detail || '',
                sayi: sayi, href: m.rota || m.route || sabl.href || '#/genel',
-               tur: SEVIYE_SIRA[tur] != null ? tur : 'bilgi' };
+               tur: SEVIYE_SIRA[tur] != null ? tur : 'bilgi', olculemedi: m.olculemedi === true };
     }).filter(function (m) { return m.sayi > 0; }).sort(function (a, c) {
       return SEVIYE_SIRA[a.tur] - SEVIYE_SIRA[c.tur] || c.sayi - a.sayi;
     });
@@ -127,7 +133,7 @@
     return '<div class="liste">' + maddeler.map(function (m) {
       return '<a href="' + b.e(m.href) + '"><span class="nokta ' + b.e(m.tur) + '" aria-hidden="true"></span>' +
         '<span class="metin">' + b.e(m.etiket) + (m.alt ? '<span>' + b.e(m.alt) + '</span>' : '') + '</span>' +
-        '<span class="sayi">' + b.e(b.sayi(m.sayi)) + '</span>' + b.ik('ok', 18) + '</a>';
+        '<span class="sayi">' + b.e(dikkatSayisi(b, m)) + '</span>' + b.ik('ok', 18) + '</a>';
     }).join('') + '</div>';
   }
 
@@ -469,7 +475,7 @@
     var bant = '';
     if (dikkat.length) {
       var ilk = dikkat[0];
-      bant = b.bant('<b>' + b.e(ilk.etiket) + ': ' + b.e(b.sayi(ilk.sayi)) + '</b>' +
+      bant = b.bant('<b>' + b.e(ilk.etiket) + ': ' + b.e(dikkatSayisi(b, ilk)) + '</b>' +
         (ilk.alt ? ' — ' + b.e(ilk.alt) : '') +
         (dikkat.length > 1 ? ' <span class="dipnot">(+' + (dikkat.length - 1) + ' madde daha)</span>' : ''),
         ilk.tur, { html: true,

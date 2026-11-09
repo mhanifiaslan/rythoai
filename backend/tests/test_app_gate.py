@@ -720,9 +720,11 @@ def test_hermetik_pin_ios_esigini_de_sifirlar(monkeypatch):
 ])
 def test_ayna_platformu_istemcinin_yazimiyla_yazar(monkeypatch, baslik,
                                                     beklenen):
-    """Değer istemcinin KENDİ yazımı: aynı alanı `device._claim` ham
-    başlıkla yazıyor ve adminStats platform kırılımı ham değere göre
-    sayıyor — kanonik "ios" yazmak tek platformu iki satıra bölerdi."""
+    """Değer istemcinin KENDİ yazımı: U29'dan önce `device._claim` ham
+    başlığı ("iOS") yazıyordu, üretimdeki eski kayıtlar o yazımda ve
+    adminStats platform kırılımı ham değere göre sayıyor — kanonik "ios"
+    yazmak tek platformu iki satıra bölerdi. `_claim` de artık aynı
+    normalizasyondan geçiyor (test_device)."""
     depo = SahteFirestore({"users/u1": {"language": "tr"}})
     monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
     app_gate.remember_build("u1", 54, baslik)
@@ -883,19 +885,83 @@ def test_sayim_ios_ayri_varsayilan_iosu_saymaz(monkeypatch):
     assert app_gate.count_below(80, "ios") == 3    # b + c + e
 
 
-def test_dizin_yokken_ios_kapali_basarisiz_android_dogrulamasi_calisir(
+def test_dizin_yokken_ios_dogrulanamadi_android_dogrulamasi_calisir(
         monkeypatch):
     """Bileşik dizin (infra/firestore.indexes.json) dağıtılmamış ya da
-    derleniyor: iOS doğrulaması False (eşik yükseltilemez), iOS sayımı
-    None. Varsayılan sayım da None — iOS'u çıkaramayan sayı söylenmez.
-    Varsayılan K9 (platformsuz tek alan sorgusu) dizine bağlı DEĞİL."""
+    derleniyor: iOS doğrulaması None — "görülmedi" (False) DEĞİL,
+    "doğrulanamadı"; uç bunu 503'e çevirir ve eşik yine yazılmaz. iOS
+    sayımı None; varsayılan sayım da None — iOS'u çıkaramayan sayı
+    söylenmez. Varsayılan K9 örneklemi dizine bağlı DEĞİL: eşiğin
+    üstünde iOS dışında biri varsa da, yalnız (örneklemden az) iOS
+    kullanıcısı varsa da sonuç dizinsiz bulunur."""
+    depo = _kullanicilar(_DizinsizFirestore,
+                         a={"appBuild": 60, "platform": "iOS"},
+                         b={"appBuild": 61, "platform": "android"})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    assert app_gate.build_seen_at_or_above(60, "iOS") is None
+    assert app_gate.count_below(70, "iOS") is None
+    assert app_gate.count_below(70) is None
+    assert app_gate.build_seen_at_or_above(60) is True     # b
+    assert app_gate.build_seen_at_or_above(62) is False    # kimse yok
     depo = _kullanicilar(_DizinsizFirestore,
                          a={"appBuild": 60, "platform": "iOS"})
     monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
-    assert app_gate.build_seen_at_or_above(60, "iOS") is False
-    assert app_gate.count_below(70, "iOS") is None
-    assert app_gate.count_below(70) is None
-    assert app_gate.build_seen_at_or_above(60) is True
+    assert app_gate.build_seen_at_or_above(60) is False    # yalnız iOS
+
+
+def test_firestore_yokken_dogrulama_dogrulanamadi_der(monkeypatch):
+    """İstemci yok = ölçülmedi; "görülmedi" demek operatörü yanlış işe
+    (cihazda yeniden açmaya) yollardı."""
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: None)
+    assert app_gate.build_seen_at_or_above(55) is None
+    assert app_gate.build_seen_at_or_above(55, "ios") is None
+
+
+def test_k9_varsayilan_ios_kullanicisini_kanit_saymaz(monkeypatch):
+    """U29'un ters yönü: iPad'de 55 açıldı, Play'de 55 yok. iOS kullanıcısı
+    varsayılan (Android) eşiğe kanıt sayılsaydı Android eşiği 55'e
+    yazılabilir ve her Android kullanıcısı mağazada olmayan pakete
+    kilitlenirdi. Platformu bilinmeyen kullanıcı varsayılana tabi (kapıda
+    başlıksız istek varsayılana düşüyor) → kanıt sayılır."""
+    depo = _kullanicilar(i={"appBuild": 55, "platform": "iOS"},
+                         j={"appBuild": 56, "platform": "ios"},
+                         a={"appBuild": 54, "platform": "android"})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    assert app_gate.build_seen_at_or_above(55) is False
+    assert app_gate.build_seen_at_or_above(55, "ios") is True
+    assert app_gate.build_seen_at_or_above(54) is True       # a
+    depo.docs["users/b"] = {"appBuild": 55}                   # bilinmiyor
+    assert app_gate.build_seen_at_or_above(55) is True
+    depo.docs["users/b"] = {"appBuild": 55, "platform": "android"}
+    assert app_gate.build_seen_at_or_above(55) is True
+
+
+def _ios_orneklemi(build: int = 55) -> dict:
+    """Eşiğin hemen üstünde örneklemi TAMAMEN dolduran iOS kullanıcıları
+    (`K9_ORNEKLEM` kadar; appBuild sırasında en önde)."""
+    return {f"i{n:03d}": {"appBuild": build, "platform": "iOS"}
+            for n in range(app_gate.K9_ORNEKLEM)}
+
+
+def test_k9_varsayilan_orneklem_hep_ios_ise_sayima_gecer(monkeypatch):
+    """Örneklemin tamamı iOS: örneklemin ötesinde iOS olmayan biri olabilir
+    — karar sayımla (toplam − iOS) verilir, "görülmedi" diye
+    kestirilmez."""
+    depo = _kullanicilar(**_ios_orneklemi(), z={"appBuild": 60})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    assert app_gate.build_seen_at_or_above(55) is True
+    del depo.docs["users/z"]
+    assert app_gate.build_seen_at_or_above(55) is False
+
+
+def test_k9_varsayilan_orneklem_hep_ios_ve_dizin_yoksa_dogrulanamadi(
+        monkeypatch):
+    """Sayıma geçilmesi gereken tek durumda dizin yoksa None — örneklemin
+    dışındaki kullanıcı görülmeden "görülmedi" denmez."""
+    depo = _kullanicilar(_DizinsizFirestore, **_ios_orneklemi(),
+                         z={"appBuild": 60})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    assert app_gate.build_seen_at_or_above(55) is None
 
 
 def test_ios_surum_dizini_tanimli():

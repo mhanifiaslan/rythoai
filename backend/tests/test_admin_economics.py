@@ -296,6 +296,33 @@ def test_attention_bayat_rollup_ve_bos(depo, monkeypatch):
     assert "failedPushesToday" not in kalemler   # sıfır kalem listelenmez
 
 
+def test_attention_esik_sayimi_olculemeyince_kalem_kaybolmaz(depo,
+                                                               monkeypatch):
+    """U29'dan beri varsayılan "eşiğin altında" sayımı iOS'u çıkarmak için
+    bileşik dizine bağlı; dizin yokken `count_below` None. Eskiden
+    `int(n or 0)` → 0 → kalem SESSİZCE düşüyordu ve zil "eşiğin altında
+    kimse yok" demiş oluyordu. Şimdi ayrı, görünür kalem: `olculemedi`
+    bayraklı ("—" basılır), sayı olarak 0 ya da gerçek sayı İDDİA ETMEZ."""
+    monkeypatch.setattr(app_gate, "current_min_build", lambda: 40)
+    monkeypatch.setattr(app_gate, "count_below", lambda esik: None)
+    kalemler = {k["tur"]: k for k in admin_service.attention()}
+    assert "belowMin" not in kalemler
+    kalem = kalemler["belowMinUnmeasured"]
+    assert kalem["olculemedi"] is True
+    assert kalem["seviye"] == "uyari"
+    assert kalem["rota"] == "#/sistem"
+    assert kalem["sayi"] > 0          # panelin `sayi > 0` süzgecinden geçer
+
+
+def test_attention_esik_altinda_sifir_kalem_yok(depo, monkeypatch):
+    """Ölçülen sıfır "ölçülemedi" DEĞİL: hiçbir kalem çıkmaz."""
+    monkeypatch.setattr(app_gate, "current_min_build", lambda: 40)
+    monkeypatch.setattr(app_gate, "count_below", lambda esik: 0)
+    turler = {k["tur"] for k in admin_service.attention()}
+    assert "belowMin" not in turler
+    assert "belowMinUnmeasured" not in turler
+
+
 def test_attention_firestore_yokken_bos(monkeypatch):
     monkeypatch.setattr(
         "services.admin_service.firestore_client.get_client", lambda: None)

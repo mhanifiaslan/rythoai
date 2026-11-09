@@ -21,9 +21,11 @@ Değişmezler:
 3. **Başlık yoksa build = 0** (K7): amaç açık oturumu da kilitlemek; ≤34
    istemciler zaten başlık göndermiyor, "başlıksız muaf" zorlamayı boşa
    çıkarırdı.
-4. **Eşik > 0 ancak o sürümü canlı görmüş bir kullanıcı varsa** (K9):
-   yazım hatasıyla (350 yerine 35) herkesi kilitlemek imkânsız —
-   operatörün kendi cihazı şartı sağlar. Sürüm aynası (`users/{uid}.appBuild`)
+4. **Eşik > 0 ancak o sürümü O PLATFORMDA canlı görmüş bir kullanıcı
+   varsa** (K9): yazım hatasıyla (350 yerine 35) herkesi kilitlemek
+   imkânsız — operatörün kendi cihazı şartı sağlar. Doğrulanamazsa
+   (sorgu/dizin) eşik yine yazılmaz ama sebep "görülmedi" diye
+   söylenmez. Sürüm aynası (`users/{uid}.appBuild`)
    `core.auth.get_current_user` içinde sunucu tarafından yazılır (K10).
 5. **Sürüm aynası doküman YARATMAZ** (B9): `update` kullanır, `set` değil.
    Silinmiş bir hesabın jetonu bir saate kadar geçerli kaldığı için
@@ -67,18 +69,26 @@ PLATFORM_HEADER = "x-device-platform"
 PLATFORM_IOS = "ios"
 PLATFORM_VARSAYILAN = "varsayilan"
 
-#: Sürüm aynasının `platform` yazımı: başlık küçük harfe indirilip bu
-#: sözlükten geçer. Değerler istemcinin KENDİ yazımı ("iOS", "android"),
-#: çünkü aynı alanı `core/device._claim` ham başlıkla yazıyor ve adminStats
-#: platform kırılımını ham değere göre sayıyor — kanonik "ios" yazmak tek
-#: platformu iki satıra bölerdi. Listede olmayan değer YAZILMAZ: başlık
-#: istemcinin denetiminde, profil dokümanına keyfî dizge girmesin.
+#: Profildeki `users/{uid}.platform` yazımı: başlık küçük harfe indirilip
+#: bu sözlükten geçer. Alanı İKİ yazan var — sürüm aynası
+#: (`remember_build`) ve ücretli abonenin cihaz devri (`core/device._claim`)
+#: — ikisi de `ayna_platformu`'ndan geçer. Değerler istemcinin KENDİ yazımı
+#: ("iOS", "android"), çünkü U29'dan önce `_claim` ham başlığı yazıyordu ve
+#: üretimdeki eski kayıtlar o yazımda; adminStats platform kırılımını ham
+#: değere göre sayıyor — kanonik "ios" yazmak tek platformu iki satıra
+#: bölerdi. Listede olmayan değer YAZILMAZ: başlık istemcinin denetiminde,
+#: profil dokümanına keyfî dizge girmesin.
 _AYNA_PLATFORM = {"ios": "iOS", "android": "android"}
 
 #: iOS eşiğinin doğrulaması ve sayımı `platform in` ile bu yazımları süzer:
-#: `_claim` ham başlığı yazdığı için eski kayıtlarda başka büyük/küçük harf
-#: bulunabilir.
+#: `_claim` U29 şüpheci turuna kadar ham başlığı yazıyordu, eski kayıtlarda
+#: başka büyük/küçük harf bulunabilir.
 IOS_AYNA_DEGERLERI = ("iOS", "ios", "IOS")
+
+#: Varsayılan (Android) K9 doğrulamasının bellekte süzdüğü örneklem boyu —
+#: `build_seen_at_or_above` gerekçesi. Sahibin nadir ve açık bir işlemi
+#: başına en çok bu kadar doküman okuması.
+K9_ORNEKLEM = 20
 
 #: Eşik memo'sunun ömrü: panelden yazılan değer en geç bu kadar sürede
 #: her instance'a ulaşır; istek başına Firestore okuması yok.
@@ -177,10 +187,39 @@ def platform_anahtari(raw: Any) -> str:
 
 
 def ayna_platformu(raw: Any) -> str | None:
-    """Sürüm aynasına yazılacak platform; tanınmayan/başlıksız → None."""
+    """Profilin `platform` alanına yazılacak değer; tanınmayan/başlıksız →
+    None (yazılmaz). Sürüm aynası ve `device._claim` ikisi de buradan."""
     if not isinstance(raw, str):
         return None
     return _AYNA_PLATFORM.get(raw.strip().lower())
+
+
+def ios_kaydi_mi(deger: Any) -> bool:
+    """Profildeki `platform` değeri iOS mu — `_ios_suzgeci`'nin `in`
+    kümesinin BİREBİR aynısı. Bellekte süzen yol (K9 örneklemi) sorguyla
+    aynı kümeyi kullanmazsa örneklem ile sayım yolu aynı kullanıcıyı iki
+    ayrı platforma koyabilirdi."""
+    return isinstance(deger, str) and deger in IOS_AYNA_DEGERLERI
+
+
+def platform_yazimlari(deger: Any) -> tuple[str, ...]:
+    """Panelin platform süzgeci değerini, profilde o platformu taşıyan
+    yazımların HEPSİNE açar.
+
+    Panel `ios` yolluyor, profilde ise istemcinin yazımı `iOS` duruyor
+    (sürüm aynası ve cihaz devri ikisi de onu yazar; eski `_claim`
+    kayıtlarında ham başlığın başka harf hâlleri olabilir). Tam eşitlik
+    iOS süzgecini HER ZAMAN boş döndürüyordu — kullanıcı listesinde de CSV
+    dışa aktarımında da. `ios` (harf/boşluk duyarsız) → `IOS_AYNA_DEGERLERI`;
+    `android` → ("android",); tanınmayan değer olduğu gibi tek yazım (elle
+    yazılmış bir adres değeri eskisi gibi tam eşitlikle süzülür).
+    """
+    if platform_anahtari(deger) == PLATFORM_IOS:
+        return IOS_AYNA_DEGERLERI
+    ayna = ayna_platformu(deger)
+    if ayna is not None:
+        return (ayna,)
+    return (str(deger),)
 
 
 def reset_memo() -> None:
@@ -303,7 +342,7 @@ def _ios_suzgeci(sorgu):
     `appBuild` eşitsizliğiyle birlikte (platform ASC, appBuild ASC) bileşik
     dizinini ister (`infra/firestore.indexes.json`). Dizin yoksa ya da
     derleniyorsa Firestore `FailedPrecondition` fırlatır; iki çağıran da
-    onu yakalayıp KAPALI başarısız olur (doğrulama False, sayım None).
+    onu yakalayıp "ölçülemedi" (None) döner — doğrulama da sayım da.
     """
     from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -311,38 +350,66 @@ def _ios_suzgeci(sorgu):
                                           list(IOS_AYNA_DEGERLERI)))
 
 
-def build_seen_at_or_above(value: int, platform: Any = None) -> bool:
-    """`appBuild >= value` olan EN AZ BİR kullanıcı görülmüş mü (K9).
+def _sayim(sorgu) -> int:
+    """count() aggregation sonucu (`stats_service._count` deseni)."""
+    return int(sorgu.count().get()[0][0].value)
 
-    iOS eşiği için yalnız sürüm aynasında platformu iOS olan kullanıcı
-    sayılır. Platformsuz sorgu iOS'u korumazdı: Android ve iOS aynı
-    numara uzayını paylaşıyor (B8: ikisi de 54) ve Android önde çıkıyor;
-    Android'de 60 görülmüşken iOS eşiğine yazılan 60 doğrulamayı geçer ve
-    her iOS kullanıcısını kilitlerdi — U29'un kendisi, panel üzerinden.
-    Varsayılan (Android) yol U29 öncesinin birebir aynısı.
 
-    Sorgu düşerse (iOS bileşik dizini yok dahil) False: doğrulanamayan
-    eşik yükseltilmez (kapalı taraf güvenli — operatör tekrar dener, kimse
-    yanlışlıkla kilitlenmez).
+def build_seen_at_or_above(value: int, platform: Any = None) -> bool | None:
+    """`appBuild >= value` olan ve O PLATFORMUN eşiğine tabi en az bir
+    kullanıcı görülmüş mü (K9).
+
+    Üç sonuç: True görüldü · False görülmedi (sorgu yürüdü, kanıt yok) ·
+    None DOĞRULANAMADI (Firestore yok ya da sorgu düştü — bileşik dizin
+    yok/derleniyor dahil). None False'a ÇEVRİLMEZ: eskiden çevriliyordu ve
+    operatör "önce yeni sürümü cihazda aç" okuyordu — sürüm cihazda
+    açılmışken, sorun dizindeyken. Çağıran None'da da eşiği YAZMAZ
+    (kapalı başarısızlık), yalnız sebebi doğru söyler.
+
+    * iOS: sürüm aynasında platformu iOS olan kullanıcı. Platformsuz sorgu
+      iOS'u korumazdı: Android ve iOS aynı numara uzayını paylaşıyor (B8:
+      ikisi de 54); Android'de 60 görülmüşken iOS eşiğine yazılan 60
+      doğrulamayı geçer ve her iOS kullanıcısını kilitlerdi. Bileşik dizin
+      ŞART.
+    * Varsayılan (Android): platformu iOS OLMAYAN kullanıcı — `android`
+      ya da bilinmiyor (kapıda da başlıksız/tanınmayan istek varsayılan
+      eşiğe düşüyor). iOS kullanıcısı kanıt DEĞİL: U29'un ters yönü —
+      iPad'de 55 açılınca, Play'de 55 yokken Android eşiği 55'e
+      yazılabiliyordu ve her Android kullanıcısı mağazada olmayan pakete
+      kilitlenirdi. "Bilinmiyor"u dışlayan bir sorgu (`not-in`) alanı
+      olmayan dokümanı da dışlar, o yüzden süzme bellekte: `appBuild >=
+      value` (tek alan dizini, otomatik) ilk `K9_ORNEKLEM` kaydı okunur;
+      iOS olmayan biri varsa True, örneklem dolmadıysa o sürümün üstündeki
+      HERKES görülmüştür ve hepsi iOS → False. Yalnız örneklemin tamamı
+      iOS ise sayıma geçilir: toplam − iOS (bileşik dizin). Yani dizin
+      yokken varsayılan doğrulama, eşiğin üstünde `K9_ORNEKLEM` ya da
+      daha fazla iOS kullanıcısı olmadıkça ÇALIŞIR; o durumda None.
     """
+    anahtar = platform_anahtari(platform)
     try:
         client = firestore_client.get_client()
         if client is None:
-            return False
+            return None
         from google.cloud.firestore_v1.base_query import FieldFilter
 
-        sorgu = client.collection("users")
-        if platform_anahtari(platform) == PLATFORM_IOS:
-            sorgu = _ios_suzgeci(sorgu)
-        sonuc = (sorgu
-                 .where(filter=FieldFilter("appBuild", ">=", int(value)))
-                 .limit(1)
-                 .stream())
-        return any(True for _ in sonuc)
+        users = client.collection("users")
+        ustu = FieldFilter("appBuild", ">=", int(value))
+        if anahtar == PLATFORM_IOS:
+            sonuc = _ios_suzgeci(users).where(filter=ustu).limit(1).stream()
+            return any(True for _ in sonuc)
+        orneklem = list(users.where(filter=ustu).limit(K9_ORNEKLEM).stream())
+        if any(not ios_kaydi_mi((anlik.to_dict() or {}).get("platform"))
+               for anlik in orneklem):
+            return True
+        if len(orneklem) < K9_ORNEKLEM:
+            return False
+        toplam = _sayim(users.where(filter=ustu))
+        ios = _sayim(_ios_suzgeci(users).where(filter=ustu))
+        return toplam - ios > 0
     except Exception as exc:
-        logger.warning("appBuild >= %s (%s) sorgusu düştü: %s", value,
-                       platform_anahtari(platform), exc)
-        return False
+        logger.warning("appBuild >= %s (%s) doğrulanamadı: %s", value,
+                       anahtar, exc)
+        return None
 
 
 def count_below(value: int, platform: Any = None) -> int | None:
@@ -358,9 +425,8 @@ def count_below(value: int, platform: Any = None) -> int | None:
 
     Alanı olmayan (başlık göndermeyen ≤34) kullanıcılar eşitsizliğe
     GİRMEZ; onlar adminStats `builds.unknown` altında. Sayımlardan BİRİ
-    düşerse None (panel "—" gösterir): iOS dizini yokken varsayılan sayı
-    da ayrılamaz ve ayrılamayan sayı söylenmez. `stats_service._count`
-    deseni.
+    düşerse None (panel "—", dikkat zili "ölçülemedi" kalemi): iOS dizini
+    yokken varsayılan sayı da ayrılamaz ve ayrılamayan sayı söylenmez.
     """
     try:
         client = firestore_client.get_client()
@@ -369,10 +435,8 @@ def count_below(value: int, platform: Any = None) -> int | None:
         from google.cloud.firestore_v1.base_query import FieldFilter
 
         def _say(sorgu) -> int:
-            sonuc = (sorgu
-                     .where(filter=FieldFilter("appBuild", "<", int(value)))
-                     .count().get())
-            return int(sonuc[0][0].value)
+            return _sayim(sorgu.where(
+                filter=FieldFilter("appBuild", "<", int(value))))
 
         users = client.collection("users")
         ios = _say(_ios_suzgeci(users))

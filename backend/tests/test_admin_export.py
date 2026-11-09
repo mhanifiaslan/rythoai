@@ -99,6 +99,16 @@ def test_users_rows_suzgecler(depo):
     assert ids(plan="free", disabled=True) == ["u2"]
 
 
+def test_users_rows_ios_suzgeci_iki_yazimi_kapsar(depo):
+    """Liste ucuyla aynı kusur dışa aktarımda da vardı: panelin `ios`u
+    profildeki `iOS`u bulmuyordu. u2 eski ham `ios`, u4 istemci yazımı."""
+    depo.docs["users/u4"] = {"displayName": "Deniz", "platform": "iOS",
+                             "createdAt": _SIMDI}
+    ids = lambda **k: [s["uid"] for s in admin_service.users_csv_rows(**k)]
+    assert ids(platform="ios") == ["u2", "u4"]
+    assert ids(platform="android") == ["u1"]
+
+
 def test_revenue_rows_env_ve_pencere(depo):
     uretim = list(admin_service.revenue_csv_rows(days=30, env="PRODUCTION"))
     assert [s["id"] for s in uretim] == ["e1"]   # e3 pencere dışı, e2 sandbox

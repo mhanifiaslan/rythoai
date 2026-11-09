@@ -171,8 +171,9 @@ def test_kayit_yoksa_sahiplenir_authtime_ile(depo):
     assert k["platform"] == "ios"
     assert k["claimedAt"] == _t(1000)
     assert k["lastSeenAt"] == _t(1000)
-    # Platform aynası profile de düşer (adminStats kırılımı).
-    assert depo["users/u1"]["platform"] == "ios"
+    # Platform aynası profile de düşer (adminStats kırılımı) — sürüm
+    # aynasının yazımıyla: kayıttaki ham "ios" profilde "iOS".
+    assert depo["users/u1"]["platform"] == "iOS"
 
 
 def test_ayni_cihaz_gecer(depo):
@@ -418,3 +419,39 @@ def test_force_release_firestore_yokken_firlatir(monkeypatch):
     monkeypatch.setattr(device.firestore_client, "get_client", lambda: None)
     with pytest.raises(RuntimeError):
         device.force_release("u1")
+
+
+# ---------------------------------------------------------------------------
+# Profil platform aynası: sürüm aynasıyla AYNI yazım (U29 şüpheci turu)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("gelen,beklenen", [
+    ("ios", "iOS"), ("iOS", "iOS"), (" IOS ", "iOS"),
+    ("android", "android"), ("Android", "android"),
+])
+def test_profil_platformu_surum_aynasinin_yazimiyla_yazilir(depo, gelen,
+                                                             beklenen):
+    """`users/{uid}.platform`'u iki yol yazıyor: sürüm aynası ve cihaz
+    devri. Devir ham değeri yazınca "ios"/"iOS" ikiliği adminStats'ta tek
+    platformu iki satıra bölüyordu ve iki yolun yazımı ayrışıyordu. Aynı
+    normalizasyon: `app_gate.ayna_platformu`. `private/device`'taki ham
+    değer (409 ekranının kaynağı) dokunulmaz."""
+    from core import app_gate
+
+    device.claim_device("u1", "cihaz-a", auth_time=900, platform=gelen)
+    assert depo["users/u1"]["platform"] == beklenen
+    assert app_gate.ayna_platformu(gelen) == beklenen
+    assert _kayit(depo)["platform"] == gelen
+
+
+@pytest.mark.parametrize("gelen", ["web", "macOS", "x" * 500, ""])
+def test_taninmayan_platform_profile_yazilmaz_bilineni_ezmez(depo, gelen):
+    """`/device/claim` gövdesinin `platform`'u uzunluk sınırı taşımıyor ve
+    istemcinin denetiminde: tanınmayan değer profil dokümanına GİRMEZ ve
+    sürüm aynasının yazdığı bilinen platformu EZMEZ. Cihaz devri yine
+    olur."""
+    depo["users/u1"] = {"platform": "iOS", "appBuild": 55}
+    assert device.claim_device("u1", "cihaz-a", auth_time=900,
+                               platform=gelen) == {"claimed": True}
+    assert depo["users/u1"] == {"platform": "iOS", "appBuild": 55}
+    assert _kayit(depo)["deviceId"] == "cihaz-a"
