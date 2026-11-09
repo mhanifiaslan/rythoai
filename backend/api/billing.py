@@ -34,12 +34,42 @@ _ACTIVATING_EVENTS = {
 }
 
 #: Erisimi hemen bitiren olaylar.
+#:
+#: `REFUND` yalnız TAKMA AD: RevenueCat'in olay listesinde böyle bir tür
+#: YOK (belgede yalnız `REFUND_REVERSED` var). İade `CANCELLATION` +
+#: `cancel_reason=CUSTOMER_SUPPORT` olarak gelir — bkz. `_iade_iptali_mi`.
 _DEACTIVATING_EVENTS = {"EXPIRATION", "SUBSCRIPTION_PAUSED", "REFUND"}
 
 #: Otomatik yenilemeyi kapatan ama erisimi SURDUREN olaylar.
-#: RevenueCat'te CANCELLATION "iptal edildi" degil "yenilenmeyecek" demektir;
-#: kullanici odedigi donemin sonuna kadar erisimini korur.
+#: RevenueCat'te CANCELLATION çoğunlukla "iptal edildi" degil "yenilenmeyecek"
+#: demektir; kullanici odedigi donemin sonuna kadar erisimini korur.
+#: Abonelikte TEK İSTİSNA `cancel_reason=CUSTOMER_SUPPORT`: o iade demektir
+#: ve ayrı dallanır (`_iade_iptali_mi`). İstisna olmasaydı Apple'dan
+#: parasını geri alan abone "yenilenmeyecek ama açık" yazılır, son
+#: kullanmasız olayda erişimi hiç kapanmazdı. (Paket ürününde her
+#: CANCELLATION iadedir — o ayrım webhook'un paket dalında.)
 _CANCELLATION_EVENTS = {"CANCELLATION", "BILLING_ISSUE"}
+
+#: İade geri alındı (belgeye göre yalnız App Store gönderir). Bugün yalnız
+#: PAKET dalında işlenir; abonelikte bilinmeyen olay gibi onaylanıp geçilir.
+_REFUND_REVERSED_EVENT = "REFUND_REVERSED"
+
+
+def _iade_iptali_mi(event: dict[str, Any]) -> bool:
+    """Bu CANCELLATION bir İADE mi? (U16)
+
+    RevenueCat belgesi: CANCELLATION "bir abonelik ya da yenilenmeyen satın
+    alma iptal edildi ya da iade edildi" demektir; iadeyi ayıran
+    `cancel_reason=CUSTOMER_SUPPORT`tur (Apple desteğinden iade, RevenueCat
+    üzerinden Google Play iadesi, Amazon/web iadesi). Belgenin "Refund"
+    örnek olayı tam bu şekil ve fiyatı negatif. `UNSUBSCRIBE`,
+    `BILLING_ERROR`, `PRICE_INCREASE`… iade DEĞİL — onlar bugünkü
+    "yenilenmeyecek" yolunda kalır.
+    """
+    return (str(event.get("type") or "").upper() == "CANCELLATION"
+            and str(event.get("cancel_reason") or "").upper()
+            == "CUSTOMER_SUPPORT")
+
 
 #: Parasal anlami olan olaylar — append-only gelir defterine yazilir (W3).
 #: TRIAL_STARTED bilerek yok: deneme baslangicinda para el degistirmez.
@@ -481,6 +511,25 @@ def _ortaklik_hakedisi(client, uid: str, event: dict[str, Any],
         logger.warning("Ortaklik hakedisi islenemedi (%s): %s", uid, exc)
 
 
+def _denetim_izi(action: str, uid: Any, params: dict[str, Any]) -> None:
+    """Webhook'un elle bakılması gereken bir durumu panele bırakması.
+
+    `adminAudit`'e `system` kaydı: log satırı kaybolur, bu kayıt panelin
+    Sistem sekmesinde kalır. En-iyi-çaba — iz düşse de webhook'un asıl işi
+    (para/abonelik) yapılmış olur, onu bir denetim kaydı uğruna 500'e
+    çevirmek RevenueCat'e olayı yeniden yollatırdı.
+    """
+    try:
+        client = firestore_client.get_client()
+        if client is not None:
+            client.collection("adminAudit").document().set({
+                "adminUid": "system", "adminEmail": "webhook",
+                "action": action, "targetUid": uid, "params": params,
+                "at": dt.datetime.now(dt.timezone.utc)})
+    except Exception:
+        pass
+
+
 @router.post("/revenuecat")
 async def revenuecat_webhook(
     payload: dict[str, Any],
@@ -513,13 +562,48 @@ async def revenuecat_webhook(
             # yükün kalıcı özelliği, tekrar denemede de gelmez. Logla, geç.
             logger.warning("Paket olayında event.id yok; atlandı: %s", event_type)
             return {"status": "ignored", "event": event_type}
+        islem_kimligi = str(event.get("transaction_id") or "") or None
         if event_type == "NON_RENEWING_PURCHASE":
             wallet.credit_pack(uid, product_id, event_id)
             _record_revenue_event(event, event_type, uid)
             return {"status": "ok", "event": event_type, "pack": product_id}
-        if event_type == "REFUND":
-            wallet.debit_refund(uid, product_id, event_id)
+        # U16: paket iadesi RevenueCat'ten `CANCELLATION` olarak gelir
+        # (`REFUND` diye bir tür yok; o dal yalnız takma ad). Bu dal eskiden
+        # yalnız `REFUND`u tanıyordu ve gerçek iade aşağıda "beklenmeyen
+        # olay" diye atılıyordu: kullanıcı parasını geri alıp krediyi
+        # tutuyordu (al, harca, iade iste). Abonelik dalının aksine burada
+        # `cancel_reason`a BAKILMAZ: yenilenmeyen satın almanın kapatılacak
+        # bir yenilemesi yok, belgeye göre CANCELLATION onun için "iptal
+        # edildi ya da iade edildi" demek — satın alma geri çevrildi. Sebep
+        # yine gelir defterinde (`cancelReason`) kalır.
+        if event_type in ("REFUND", "CANCELLATION"):
+            wallet.debit_refund(uid, product_id, event_id,
+                                transaction_id=islem_kimligi)
+            # Defterde tür REFUND: panel, kullanıcı toplamları ve ortaklık
+            # iade kapısı yalnız bu adı tanıyor. Belge iadenin fiyatını
+            # NEGATİF veriyor; toplamlar `abs` alıyor, işaret ham kalır.
+            _record_revenue_event(event, "REFUND", uid)
+            return {"status": "ok", "event": event_type, "pack": product_id}
+        if event_type == _REFUND_REVERSED_EVENT:
+            sonuc = wallet.reverse_refund(uid, product_id, event_id,
+                                          transaction_id=islem_kimligi)
+            # Mağaza parayı kullanıcıdan yeniden aldı: kredi eşleşmese de
+            # bu gelir gerçek. Fiyat belgenin örneğinde POZİTİF; tür REFUND
+            # olmadığı için toplamlarda satış tarafına (`grossUsd`) girer ve
+            # önceki REFUND kaydıyla birlikte neti düzeltir.
             _record_revenue_event(event, event_type, uid)
+            if sonuc.get("yeni") and not sonuc.get("eslesti"):
+                # Kredi YÜKLENMEDİ ve bu bir karar değil bilgi eksikliği:
+                # ya iade bu defterde hiç düşülmedi (kredi zaten kullanıcıda)
+                # ya da iki olayın işlem kimliği uyuşmadı (kullanıcı ödedi,
+                # krediyi elle vermek gerekir). Hangisi olduğu buradan
+                # bilinemez; panelin Sistem sekmesinde görünsün.
+                logger.error("REFUND_REVERSED eşleşmedi: uid=%s ürün=%s "
+                             "işlem=%s — kredi yüklenmedi.",
+                             uid, product_id, islem_kimligi)
+                _denetim_izi("billing.refund_reversal_unmatched", uid,
+                             {"productId": product_id, "eventId": event_id,
+                              "transactionId": islem_kimligi})
             return {"status": "ok", "event": event_type, "pack": product_id}
         logger.info("Paket ürününde beklenmeyen olay: %s", event_type)
         return {"status": "ignored", "event": event_type}
@@ -533,17 +617,9 @@ async def revenuecat_webhook(
         logger.error("BİLİNMEYEN paket kimliği: %r (uid=%s) — para alındı, "
                      "jeton YÜKLENMEDİ. Play/RevenueCat ürün kimliğini "
                      "wallet.TOKEN_PACKS ile karşılaştır.", product_id, uid)
-        try:
-            client = firestore_client.get_client()
-            if client is not None:
-                client.collection("adminAudit").document().set({
-                    "adminUid": "system", "adminEmail": "webhook",
-                    "action": "billing.unknown_pack", "targetUid": uid,
-                    "params": {"productId": product_id,
-                               "eventId": str(event.get("id") or "")},
-                    "at": dt.datetime.now(dt.timezone.utc)})
-        except Exception:
-            pass
+        _denetim_izi("billing.unknown_pack", uid,
+                     {"productId": product_id,
+                      "eventId": str(event.get("id") or "")})
         return {"status": "ignored", "event": event_type}
 
     bilinen = (_ACTIVATING_EVENTS | _DEACTIVATING_EVENTS
@@ -569,11 +645,17 @@ async def revenuecat_webhook(
     if event_type == _TRANSFER_EVENT:
         return _handle_transfer(client, event)
 
-    # KT2/K-4 ikizi: REFUND yalnız KAYITLI abonelik ürünüyle eşleşiyorsa
+    # U16: abonelik iadesi `CANCELLATION` + `CUSTOMER_SUPPORT` olarak gelir;
+    # `REFUND` takma ad. İkisi de "iade" — aşağıdaki ürün kapısı ve gelir
+    # defteri ikisine de aynı davranır.
+    iade_iptali = _iade_iptali_mi(event)
+    iade = event_type == "REFUND" or iade_iptali
+
+    # KT2/K-4 ikizi: iade yalnız KAYITLI abonelik ürünüyle eşleşiyorsa
     # aboneliğe dokunabilir. Paket listesi dışında kalan yanlış bir ürün
     # kimliğinin iadesi, kullanıcının AYRI ödediği aboneliğini
     # söndürmemeli — gelir defterine negatif işlenir, abonelik durur.
-    if event_type == "REFUND" and product_id:
+    if iade and product_id:
         try:
             mevcut = _subscription_ref(client, uid).get()
             mevcut_urun = ((mevcut.to_dict() or {}).get("productId")
@@ -581,15 +663,26 @@ async def revenuecat_webhook(
         except Exception:
             mevcut_urun = None
         if mevcut_urun and product_id != mevcut_urun:
-            logger.error("REFUND ürünü %r kayıtlı abonelikle %r eşleşmiyor; "
+            logger.error("İade ürünü %r kayıtlı abonelikle %r eşleşmiyor; "
                          "abonelik DOKUNULMADI (uid=%s).",
                          product_id, mevcut_urun, uid)
-            _record_revenue_event(event, event_type, uid)
+            _record_revenue_event(event, "REFUND", uid)
             return {"status": "ignored", "event": event_type,
                     "reason": "urun-eslesmiyor"}
 
     expires_at = _ms_to_datetime(event.get("expiration_at_ms"))
-    active = event_type in (_ACTIVATING_EVENTS | _CANCELLATION_EVENTS)
+    if iade_iptali:
+        # İade erişimi HEMEN bitirmez: belgeye göre iade aboneliği iptal
+        # etmeden de verilebilir ve olay yalnız SON dönem iade edildiğinde
+        # gelir. Son kullanma ileride ise erişim oraya kadar sürer (RevenueCat
+        # ne derse o — tarih uydurulmaz). Son kullanma YOKSA ya da geçmişse
+        # kapanır: "yenilenmeyecek" yolundaki gibi açık yazılsaydı
+        # son kullanmasız kayıt `get_subscription`ta hiç sönmezdi ve
+        # parasını geri alan abone Plus'ı süresiz tutardı.
+        active = (expires_at is not None
+                  and expires_at > dt.datetime.now(dt.timezone.utc))
+    else:
+        active = event_type in (_ACTIVATING_EVENTS | _CANCELLATION_EVENTS)
 
     record = {
         "active": active,
@@ -607,7 +700,15 @@ async def revenuecat_webhook(
 
     # Parasal abonelik olaylari gelir defterine de islenir (W3); parasal
     # olmayanlar zaman çizelgesi için price=0 ile (AD5).
-    if event_type in _REVENUE_EVENTS:
+    #
+    # İade CANCELLATION'ı parasal REFUND olarak girer (aynı `event.id`, tek
+    # doküman). Parasal olmayan CANCELLATION diye yazılsaydı panel geliri
+    # şişkin gösterir, ortaklık iade kapısı (`VOID_EVENT_TYPES`) da onu
+    # görmezdi — iade edilmiş abonenin hakedişi ancak 15 günlük pencerede
+    # ayrıca bir EXPIRATION gelirse düşerdi.
+    if iade_iptali:
+        _record_revenue_event(event, "REFUND", uid, monetary=True)
+    elif event_type in _REVENUE_EVENTS:
         _record_revenue_event(event, event_type, uid, monetary=True)
     elif event_type in _NON_MONETARY_EVENTS:
         _record_revenue_event(event, event_type, uid, monetary=False)

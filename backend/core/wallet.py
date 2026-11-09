@@ -671,8 +671,30 @@ def credit_admin(uid: str, amount: int, reason: str, admin_uid: str) -> bool:
     return True
 
 
-def debit_refund(uid: str, product_id: str, event_id: str) -> bool:
-    """Paket iadesini bakiyeden düşer (0'da kelepçe), defterle idempotent."""
+def _iade_baglantisi_kimligi(transaction_id: str) -> str:
+    """İadeyi mağaza işlemine bağlayan defter dokümanının kimliği.
+
+    `/` Firestore'da yol ayırıcıdır; işlem kimliği dışarıdan (mağazadan)
+    geliyor ve onu taşısaydı yazım cüzdanın defteri yerine başka bir yola
+    düşerdi.
+    """
+    return "iade-islem-" + str(transaction_id).replace("/", "_")
+
+
+def debit_refund(uid: str, product_id: str, event_id: str, *,
+                 transaction_id: str | None = None) -> bool:
+    """Paket iadesini bakiyeden düşer (0'da kelepçe), defterle idempotent.
+
+    ``transaction_id`` verilirse FİİLEN düşülen miktar mağaza işlemine
+    bağlanır (``ledger/iade-islem-{işlem}``). Sebebi `reverse_refund`:
+    iade geri alındığında yüklenecek olan paket adedi değil bu düşümdür ve
+    geri alma olayının kimliği iadeninkinden farklıdır (RevenueCat her
+    olaya ayrı kimlik verir), yani iadeyi geri alma olayından bulmanın yolu
+    mağaza işlem kimliği. ⚠️ RevenueCat belgesi iade ile geri almanın AYNI
+    ``transaction_id``'yi taşıdığını açıkça yazmıyor (alan "mağazanın işlem
+    kimliği" diye tanımlı); uyuşmazsa geri alma eşleşmez ve görünür kalır
+    (bkz. reverse_refund), sessizce kredi uydurulmaz.
+    """
     amount = TOKEN_PACKS.get(product_id)
     if not amount:
         return False
@@ -681,6 +703,8 @@ def debit_refund(uid: str, product_id: str, event_id: str) -> bool:
         raise RuntimeError("Firestore erisilemiyor; iade ertelendi.")
 
     ledger_ref = ref.collection("ledger").document(f"refund-{event_id}")
+    baglanti_ref = (ref.collection("ledger").document(
+        _iade_baglantisi_kimligi(transaction_id)) if transaction_id else None)
 
     from google.cloud import firestore as gcf
 
@@ -695,14 +719,95 @@ def debit_refund(uid: str, product_id: str, event_id: str) -> bool:
         data = (snapshot.to_dict() or {}) if snapshot.exists else {}
         # Kelepçe: kullanıcı bakiyeyi harcadıysa eksiye düşürmeyiz; mağaza
         # iade kararını verdi, biz borç defteri tutmayız.
-        yeni = max(int(data.get("purchased", 0)) - amount, 0)
+        eski = int(data.get("purchased", 0))
+        yeni = max(eski - amount, 0)
+        dusulen = max(eski - yeni, 0)
         txn.set(ref, {**data, "purchased": yeni, "updatedAt": _now()})
         txn.set(ledger_ref, {"type": "refund", "productId": product_id,
-                             "amount": amount, "at": _now()})
+                             "amount": amount, "debited": dusulen,
+                             "transactionId": transaction_id, "at": _now()})
+        if baglanti_ref is not None:
+            txn.set(baglanti_ref, {"type": "refund_link",
+                                   "refundEventId": str(event_id),
+                                   "productId": product_id,
+                                   "debited": dusulen, "reversed": False,
+                                   "at": _now()})
 
     _run(transaction)
     logger.info("Token paketi iadesi işlendi: uid=%s ürün=%s", uid, product_id)
     return True
+
+
+def reverse_refund(uid: str, product_id: str, event_id: str, *,
+                   transaction_id: str | None = None) -> dict[str, Any]:
+    """Geri alınan iade (``REFUND_REVERSED``): iadede düşülen krediyi
+    geri yükler. Defter kimliği ``reversal-{event_id}`` — satın almanın
+    (`credit_pack`: çıplak olay kimliği) ve iadenin (``refund-…``)
+    kayıtlarıyla çakışmaz; aynı olayın tekrarı ikinci kez yüklemez.
+
+    Yüklenen, PAKET ADEDİ DEĞİL iadede FİİLEN düşülen miktardır. İade,
+    kullanıcı krediyi harcamışken geldiyse kelepçe yüzünden az ya da hiç
+    düşülmemişti; mağaza parayı yeniden aldığında adedi yüklemek, kullanıcının
+    zaten kullandığı krediyi ona bir kez daha vermek olurdu.
+
+    Bağlı iade bulunamazsa (olayda işlem kimliği yok, ya da o işlemin iadesi
+    bu defterde hiç düşülmemiş — örn. bu kod canlıya çıkmadan önce gelip
+    atılan bir iade) HİÇBİR ŞEY yüklenmez: düşülmemiş kredi zaten
+    kullanıcıda duruyor. Sonuç ``eslesti=False`` ile döner; çağıran bunu
+    görünür kılar, çünkü işlem kimliği uyuşmazlığında doğru cevap elle
+    kredidir.
+
+    Dönüş: ``{"yeni": bu çağrı mı işledi, "eslesti": bağlı iade bulundu mu,
+    "yuklenen": eklenen kredi}``.
+    """
+    ref = _wallet_ref(uid)
+    if ref is None:
+        # credit_pack duruşu: 500 görüp yeniden denensin, kredi kaybolmasın.
+        raise RuntimeError("Firestore erisilemiyor; iade geri alma ertelendi.")
+
+    ledger_ref = ref.collection("ledger").document(f"reversal-{event_id}")
+    baglanti_ref = (ref.collection("ledger").document(
+        _iade_baglantisi_kimligi(transaction_id)) if transaction_id else None)
+
+    from google.cloud import firestore as gcf
+
+    client = firestore_client.get_client()
+    transaction = client.transaction()
+
+    @gcf.transactional
+    def _run(txn) -> dict[str, Any]:
+        onceki = ledger_ref.get(transaction=txn)
+        if onceki.exists:
+            kayit = onceki.to_dict() or {}
+            return {"yeni": False, "eslesti": bool(kayit.get("matched")),
+                    "yuklenen": int(kayit.get("amount", 0) or 0)}
+        baglanti = (baglanti_ref.get(transaction=txn)
+                    if baglanti_ref is not None else None)
+        bag = ((baglanti.to_dict() or {})
+               if baglanti is not None and baglanti.exists else None)
+        eslesti = (bag is not None and not bag.get("reversed")
+                   and bag.get("productId") == product_id)
+        yuklenen = max(int(bag.get("debited", 0) or 0), 0) if eslesti else 0
+        if eslesti:
+            snapshot = ref.get(transaction=txn)
+            data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+            txn.set(ref, {**data,
+                          "purchased": int(data.get("purchased", 0)) + yuklenen,
+                          "updatedAt": _now()})
+            # Aynı iade iki ayrı geri alma olayıyla iki kez geri yüklenmesin.
+            txn.set(baglanti_ref, {**bag, "reversed": True,
+                                   "reversedBy": str(event_id),
+                                   "reversedAt": _now()})
+        txn.set(ledger_ref, {"type": "refund_reversal",
+                             "productId": product_id, "amount": yuklenen,
+                             "matched": eslesti,
+                             "transactionId": transaction_id, "at": _now()})
+        return {"yeni": True, "eslesti": eslesti, "yuklenen": yuklenen}
+
+    sonuc = _run(transaction)
+    logger.info("İade geri alma: uid=%s ürün=%s sonuç=%s",
+                uid, product_id, sonuc)
+    return sonuc
 
 
 def reset_allowance(uid: str, expires_at: dt.datetime | None) -> None:

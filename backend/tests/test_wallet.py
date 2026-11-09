@@ -564,6 +564,164 @@ def test_iade_sifirda_kelepcelenir(depo):
     assert _cuzdan(depo)["purchased"] == 0
 
 
+# ---------------------------------------------------------------------------
+# U16: iade ve iadenin geri alınması (REFUND_REVERSED)
+# ---------------------------------------------------------------------------
+
+_ORTA = "rytho_tokens_medium"
+_ISLEM = "2000000123456789"
+
+
+def _baglanti(depo, islem=_ISLEM, uid="u1"):
+    return depo.get(f"users/{uid}/private/wallet/ledger/iade-islem-{islem}")
+
+
+def test_U16_iade_tekrari_iki_kez_DUSMEZ(depo):
+    """RevenueCat yeniden denemesi aynı olay kimliğini taşır (belge)."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.credit_pack("u1", "rytho_tokens_large", "evt-satin-2")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+
+    assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS["rytho_tokens_large"]
+
+
+def test_U16_iade_fiilen_dusuleni_isleme_baglar(depo):
+    """Kelepçe davranışı DEĞİŞMEDİ (harcanmışsa 0'da durur, borç yok);
+    yalnız fiilen düşülen miktar artık defterde ve işleme bağlı."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    _cuzdan_yaz(depo, **{**_cuzdan(depo), "purchased": 30})  # 70'i harcandı
+
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+
+    assert _cuzdan(depo)["purchased"] == 0
+    iade = depo["users/u1/private/wallet/ledger/refund-evt-iade"]
+    assert iade["amount"] == wallet.TOKEN_PACKS[_ORTA]   # paket adedi
+    assert iade["debited"] == 30                          # fiilen düşülen
+    assert iade["transactionId"] == _ISLEM
+    assert _baglanti(depo)["debited"] == 30
+    assert _baglanti(depo)["reversed"] is False
+
+
+def test_U16_geri_alma_DUSULENI_yukler_paket_adedini_degil(depo):
+    """Kullanıcı 100'lük paketin 70'ini harcamışken iade geldi: 30 düşüldü.
+    Mağaza iadeyi geri alınca 30 geri gelir — 100 gelseydi, iadede
+    kelepçe yüzünden kaybettiğimiz 70'i kullanıcıya İKİNCİ KEZ verirdik."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    _cuzdan_yaz(depo, **{**_cuzdan(depo), "purchased": 30})
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+
+    sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri",
+                                  transaction_id=_ISLEM)
+
+    assert sonuc == {"yeni": True, "eslesti": True, "yuklenen": 30}
+    assert _cuzdan(depo)["purchased"] == 30
+    assert _baglanti(depo)["reversed"] is True
+    assert _baglanti(depo)["reversedBy"] == "evt-geri"
+
+
+def test_U16_geri_alma_tam_iadeyi_tam_yukler(depo):
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+    assert _cuzdan(depo)["purchased"] == 0
+
+    wallet.reverse_refund("u1", _ORTA, "evt-geri", transaction_id=_ISLEM)
+
+    assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
+
+
+def test_U16_ayni_geri_alma_olayi_iki_kez_YUKLEMEZ(depo):
+    """Webhook yeniden denemesi: aynı olay kimliği → tek kredi."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+
+    birinci = wallet.reverse_refund("u1", _ORTA, "evt-geri",
+                                    transaction_id=_ISLEM)
+    ikinci = wallet.reverse_refund("u1", _ORTA, "evt-geri",
+                                   transaction_id=_ISLEM)
+
+    assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
+    assert birinci["yeni"] is True
+    # Tekrar işlenmiş sonucu döner: çağıran ikinci bir denetim izi yazmaz.
+    assert ikinci == {"yeni": False, "eslesti": True,
+                      "yuklenen": wallet.TOKEN_PACKS[_ORTA]}
+
+
+def test_U16_ayni_iade_IKI_AYRI_geri_alma_olayiyla_iki_kez_YUKLENMEZ(depo):
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+    wallet.reverse_refund("u1", _ORTA, "evt-geri-1", transaction_id=_ISLEM)
+
+    ikinci = wallet.reverse_refund("u1", _ORTA, "evt-geri-2",
+                                   transaction_id=_ISLEM)
+
+    assert ikinci["eslesti"] is False and ikinci["yuklenen"] == 0
+    assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
+
+
+def test_U16_geri_alma_defter_anahtari_satin_almayla_CAKISMAZ(depo):
+    """Satın almanın defter kaydı çıplak olay kimliği (`credit_pack`).
+    Geri almanın anahtarı ondan ayrık olmalı: aynı kimlik dizesi gelse
+    bile geri alma satın almanın kaydını "işlenmiş" sanıp yutmamalı,
+    satın almanın kaydı da ezilmemeli."""
+    wallet.credit_pack("u1", _ORTA, "E")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+
+    sonuc = wallet.reverse_refund("u1", _ORTA, "E", transaction_id=_ISLEM)
+
+    assert sonuc["yeni"] is True and sonuc["eslesti"] is True
+    assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
+    assert depo["users/u1/private/wallet/ledger/E"]["type"] == "credit"
+    assert (depo["users/u1/private/wallet/ledger/reversal-E"]["type"]
+            == "refund_reversal")
+
+
+def test_U16_eslesen_iade_YOKSA_kredi_UYDURULMAZ(depo):
+    """Bu defterde hiç düşülmemiş bir iadenin geri alınması (örn. iade bu
+    kod canlıya çıkmadan gelip atılmıştı): kredi zaten kullanıcıda —
+    yeniden yüklemek bedava paket olurdu."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+
+    sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri",
+                                  transaction_id=_ISLEM)
+
+    assert sonuc == {"yeni": True, "eslesti": False, "yuklenen": 0}
+    assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
+    iz = depo["users/u1/private/wallet/ledger/reversal-evt-geri"]
+    assert iz["matched"] is False and iz["amount"] == 0
+
+
+def test_U16_islem_kimligi_olmayan_geri_alma_eslesmez(depo):
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+
+    sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri")
+
+    assert sonuc["eslesti"] is False
+    assert _cuzdan(depo)["purchased"] == 0
+
+
+def test_U16_baska_urunun_iadesi_geri_almayla_eslesmez(depo):
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+
+    sonuc = wallet.reverse_refund("u1", "rytho_tokens_large", "evt-geri",
+                                  transaction_id=_ISLEM)
+
+    assert sonuc["eslesti"] is False
+    assert _cuzdan(depo)["purchased"] == 0
+
+
+def test_U16_islem_kimligindeki_bolu_yolu_bolmez(depo):
+    """`/` Firestore'da yol ayırıcı; işlem kimliği dışarıdan geliyor."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id="a/b")
+
+    assert _baglanti(depo, islem="a_b")["debited"] == wallet.TOKEN_PACKS[_ORTA]
+    assert wallet.reverse_refund("u1", _ORTA, "evt-geri",
+                                 transaction_id="a/b")["eslesti"] is True
+
+
 def test_taninmayan_urun_kredi_yuklemez(depo):
     assert wallet.credit_pack("u1", "bilinmeyen_urun", "evt-9") is False
     assert _cuzdan(depo) == {}

@@ -34,14 +34,29 @@ def sahte(monkeypatch):
              "audit": [], "mevcut_urun": None,
              # AD5: merge yazımları (private/revenueTotals) ayrı kovada —
              # abonelik kaydı her zaman düz `set(record)` ile yazılır.
-             "merge": []}
+             "merge": [],
+             # U16: iade geri alma çağrıları ve sahte cüzdanın döneceği sonuç.
+             "reversal": [], "reversal_islem": [],
+             "reversal_sonuc": {"yeni": True, "eslesti": True,
+                                "yuklenen": 50},
+             "refund_islem": []}
 
     monkeypatch.setattr(
         "api.billing.wallet.credit_pack",
         lambda uid, pid, eid: kayit["credit"].append((uid, pid, eid)) or True)
-    monkeypatch.setattr(
-        "api.billing.wallet.debit_refund",
-        lambda uid, pid, eid: kayit["refund"].append((uid, pid, eid)) or True)
+
+    def _iade(uid, pid, eid, *, transaction_id=None):
+        kayit["refund"].append((uid, pid, eid))
+        kayit["refund_islem"].append(transaction_id)
+        return True
+
+    def _geri_alma(uid, pid, eid, *, transaction_id=None):
+        kayit["reversal"].append((uid, pid, eid))
+        kayit["reversal_islem"].append(transaction_id)
+        return dict(kayit["reversal_sonuc"])
+
+    monkeypatch.setattr("api.billing.wallet.debit_refund", _iade)
+    monkeypatch.setattr("api.billing.wallet.reverse_refund", _geri_alma)
     monkeypatch.setattr(
         "api.billing.wallet.reset_allowance", lambda uid, exp: None)
     monkeypatch.setattr(
@@ -251,3 +266,164 @@ def test_expiration_olmayan_aktivasyonda_hak_yine_verilir(monkeypatch, sahte):
     # cuzdan katmaninda olculuyor (test_wallet.py), cunku burada
     # reset_allowance yamali.
     assert exp is None, "son kullanma uyduruldu: sonraki yenileme yutulur"
+
+
+# ---------------------------------------------------------------------------
+# U16 — iade RevenueCat'ten `CANCELLATION` olarak gelir, `REFUND` olarak DEĞİL
+#
+# Yükler RevenueCat'in belgesindeki örnek olaylara yakın kuruldu
+# (docs/integrations/webhooks/sample-events, "Refund"): `type`
+# CANCELLATION, `cancel_reason` CUSTOMER_SUPPORT, fiyat NEGATİF,
+# `transaction_id` dolu. Belgenin olay listesinde `REFUND` diye bir tür yok.
+# ---------------------------------------------------------------------------
+
+def _paket_iadesi(**ek):
+    return {"type": "CANCELLATION", "cancel_reason": "CUSTOMER_SUPPORT",
+            "app_user_id": "u", "product_id": "rytho_tokens_medium",
+            "id": "evt-iade-1", "store": "APP_STORE",
+            "transaction_id": "2000000123456789", "period_type": "NORMAL",
+            "price": -2.99, "price_in_purchased_currency": -139.99,
+            "currency": "TRY", "expiration_at_ms": None, **ek}
+
+
+@uygulama_gerekir
+@pytest.mark.parametrize("magaza,islem,sebep", [
+    ("APP_STORE", "2000000123456789", "CUSTOMER_SUPPORT"),
+    # Android: Play iadesi de aynı yoldan ve aynı şekille geliyor.
+    ("PLAY_STORE", "GPA.3312-4567-8901-23456", "CUSTOMER_SUPPORT"),
+    # Belgeye göre UNKNOWN = "Apple sebep bildirmedi". Yenilenmeyen
+    # satın almada kapatılacak yenileme yok; iptal = satın alma geri döndü.
+    ("APP_STORE", "2000000123456790", "UNKNOWN"),
+])
+def test_U16_paket_iadesi_CANCELLATION_ile_krediyi_duser(sahte, magaza,
+                                                       islem, sebep):
+    """Eskiden bu olay "Paket ürününde beklenmeyen olay" diye atılıyordu:
+    kullanıcı parasını geri alıp krediyi tutuyordu (bedava kredi yolu)."""
+    with TestClient(app) as client:
+        yanit = _gonder(client, _paket_iadesi(
+            store=magaza, transaction_id=islem, cancel_reason=sebep))
+
+    assert yanit.status_code == 200
+    assert yanit.json()["status"] == "ok"
+    assert sahte["refund"] == [("u", "rytho_tokens_medium", "evt-iade-1")]
+    # İşlem kimliği cüzdana geçer: geri alma (REFUND_REVERSED) iadeyi
+    # yalnız bununla bulabilir.
+    assert sahte["refund_islem"] == [islem]
+    # Paket iadesi aboneliğe DOKUNMAZ (Revize R1 değişmezi).
+    assert sahte["subscription_set"] == []
+    # Gelir defterine PARASAL iade olarak, panelin tanıdığı adla.
+    assert len(sahte["revenue"]) == 1
+    defter = sahte["revenue"][0]
+    assert defter["eventType"] == "REFUND"
+    assert defter["monetary"] is True
+    assert defter["price"] == -2.99
+    assert defter["cancelReason"] == sebep
+
+
+@uygulama_gerekir
+def test_U16_ayni_paket_iadesinin_tekrari_ayni_olay_kimligini_tasir(sahte):
+    """Belgeye göre yeniden denemeler AYNI `id`yi taşır; cüzdanın defteri
+    (`refund-{id}`) çift düşümü bu kimlikle engeller (test_wallet'ta
+    ölçülüyor). Webhook kimliği değiştirirse o kapı işe yaramaz."""
+    with TestClient(app) as client:
+        _gonder(client, _paket_iadesi())
+        _gonder(client, _paket_iadesi())
+
+    assert sahte["refund"] == [("u", "rytho_tokens_medium", "evt-iade-1")] * 2
+
+
+@uygulama_gerekir
+def test_U16_REFUND_takma_adi_hala_iade(sahte):
+    with TestClient(app) as client:
+        _gonder(client, _paket_iadesi(type="REFUND", cancel_reason=None))
+
+    assert sahte["refund"] == [("u", "rytho_tokens_medium", "evt-iade-1")]
+    assert sahte["revenue"][0]["eventType"] == "REFUND"
+
+
+def _geri_alma_olayi(**ek):
+    return {"type": "REFUND_REVERSED", "app_user_id": "u",
+            "product_id": "rytho_tokens_medium", "id": "evt-geri-1",
+            "store": "APP_STORE", "transaction_id": "2000000123456789",
+            "period_type": "NORMAL", "price": 2.99,
+            "price_in_purchased_currency": 139.99, "currency": "TRY", **ek}
+
+
+@uygulama_gerekir
+def test_U16_REFUND_REVERSED_krediyi_geri_yukler(sahte):
+    """Eskiden bu olay da "beklenmeyen olay" diye atılıyordu."""
+    with TestClient(app) as client:
+        yanit = _gonder(client, _geri_alma_olayi())
+
+    assert yanit.status_code == 200
+    assert yanit.json()["status"] == "ok"
+    assert sahte["reversal"] == [("u", "rytho_tokens_medium", "evt-geri-1")]
+    assert sahte["reversal_islem"] == ["2000000123456789"]
+    assert sahte["refund"] == []
+    assert sahte["subscription_set"] == []
+    # Gelir: parasal, kendi adıyla (REFUND değil — satış tarafına girer).
+    assert sahte["revenue"][0]["eventType"] == "REFUND_REVERSED"
+    assert sahte["revenue"][0]["monetary"] is True
+    # Eşleşen geri almada denetim izi YOK: elle yapılacak bir şey kalmadı.
+    assert sahte["audit"] == []
+
+
+@uygulama_gerekir
+def test_U16_eslesmeyen_REFUND_REVERSED_denetim_izi_birakir(sahte):
+    """Kredi yüklenmediyse bu sessiz kalmamalı: işlem kimliği uyuşmadıysa
+    kullanıcı ödedi ve krediyi elle almak zorunda."""
+    sahte["reversal_sonuc"] = {"yeni": True, "eslesti": False, "yuklenen": 0}
+    with TestClient(app) as client:
+        yanit = _gonder(client, _geri_alma_olayi())
+
+    assert yanit.status_code == 200
+    assert len(sahte["audit"]) == 1
+    iz = sahte["audit"][0]
+    assert iz["action"] == "billing.refund_reversal_unmatched"
+    assert iz["targetUid"] == "u"
+    assert iz["params"]["transactionId"] == "2000000123456789"
+    assert iz["params"]["eventId"] == "evt-geri-1"
+
+
+@uygulama_gerekir
+def test_U16_tekrarlanan_eslesmeyen_geri_alma_izi_cogaltmaz(sahte):
+    """Cüzdan olayı zaten işlediyse (`yeni=False`) ikinci iz yazılmaz."""
+    sahte["reversal_sonuc"] = {"yeni": False, "eslesti": False, "yuklenen": 0}
+    with TestClient(app) as client:
+        _gonder(client, _geri_alma_olayi())
+
+    assert sahte["audit"] == []
+
+
+@uygulama_gerekir
+def test_U16_abonelik_iadesi_CANCELLATION_ile_kapanir(sahte):
+    """Abonelik iadesi de CANCELLATION + CUSTOMER_SUPPORT. Son kullanma
+    geçmişte: erişim kapanır, kayıt "yenilenmeyecek ama açık" OLMAZ."""
+    with TestClient(app) as client:
+        yanit = _gonder(client, {
+            "type": "CANCELLATION", "cancel_reason": "CUSTOMER_SUPPORT",
+            "app_user_id": "u", "product_id": "rytho_plus_monthly",
+            "id": "evt-abonelik-iade", "price": -4.99,
+            "expiration_at_ms": 1601336705000})
+
+    assert yanit.status_code == 200
+    assert sahte["refund"] == []  # abonelik iadesi cüzdana dokunmaz
+    assert len(sahte["subscription_set"]) == 1
+    assert sahte["subscription_set"][0]["active"] is False
+
+
+@uygulama_gerekir
+def test_U16_yanlis_kimlikli_CANCELLATION_iadesi_abonelige_dokunmaz(sahte):
+    """KT2/K-4 ikizi artık iadenin GERÇEK şeklinde de çalışıyor: kayıtlı
+    abonelikle eşleşmeyen ürünün iadesi aboneliği söndürmez."""
+    sahte["mevcut_urun"] = "rytho_plus_monthly"
+    with TestClient(app) as client:
+        yanit = _gonder(client, {
+            "type": "CANCELLATION", "cancel_reason": "CUSTOMER_SUPPORT",
+            "app_user_id": "u", "product_id": "rytho_tokens_100",
+            "id": "evt-yanlis-iptal-iade", "price": -1.99})
+
+    assert yanit.status_code == 200
+    assert yanit.json()["status"] == "ignored"
+    assert sahte["subscription_set"] == []
+    assert sahte["revenue"][0]["eventType"] == "REFUND"

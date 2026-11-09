@@ -180,6 +180,10 @@ def depo(monkeypatch):
     monkeypatch.setattr(config, "REVENUECAT_WEBHOOK_SECRET", "anahtar")
     for ad in ("credit_pack", "debit_refund"):
         monkeypatch.setattr(f"api.billing.wallet.{ad}", lambda *a, **k: True)
+    # U16: cüzdan tarafı test_wallet'ta; burada yalnız gelir defteri.
+    monkeypatch.setattr(
+        "api.billing.wallet.reverse_refund",
+        lambda *a, **k: {"yeni": True, "eslesti": True, "yuklenen": 0})
     monkeypatch.setattr("api.billing.wallet.reset_allowance",
                         lambda uid, exp: None)
     # `event_id` anahtar sozcugu: devrin tekrar korumasi artik deftere bagli
@@ -263,6 +267,147 @@ def test_transfer_hedef_basina_kayit_ve_plan(depo):
     assert k["monetary"] is False
     assert depo.docs["users/hedef"]["plan"] == "plus"
     assert depo.docs["users/$RCAnonymousID:abc"]["plan"] == "free"
+
+
+# ---------------------------------------------------------------------------
+# U16: abonelik iadesi RevenueCat'ten `CANCELLATION` + `CUSTOMER_SUPPORT`
+# olarak gelir (belgedeki "Refund" örneği; fiyat NEGATİF). `REFUND` diye
+# bir olay türü yok — eski dallar yalnız takma ad.
+# ---------------------------------------------------------------------------
+
+_GECMIS_MS = 1601336705000          # belgedeki iade örneğinin son kullanması
+_GELECEK_MS = 4102444800000         # 2100-01-01
+
+
+def _abonelik_iadesi(**ek):
+    return {**_SATIS, "type": "CANCELLATION",
+            "cancel_reason": "CUSTOMER_SUPPORT", "id": "iade-1",
+            "price": -4.99, "price_in_purchased_currency": -239.99,
+            "store": "APP_STORE", **ek}
+
+
+@uygulama_gerekir
+@pytest.mark.parametrize("son_kullanma", [_GECMIS_MS, None],
+                         ids=["gecmiste", "yok"])
+def test_U16_abonelik_iadesi_parasal_REFUND_ve_erisim_kapanir(depo,
+                                                             son_kullanma):
+    with TestClient(app) as client:
+        yanit = _gonder(client, _abonelik_iadesi(
+            expiration_at_ms=son_kullanma))
+
+    assert yanit.status_code == 200
+    assert yanit.json()["active"] is False
+    kayit = depo.docs["revenueEvents/iade-1"]
+    assert kayit["eventType"] == "REFUND"
+    assert kayit["monetary"] is True
+    assert kayit["price"] == -4.99       # işaret ham kalır
+    assert kayit["cancelReason"] == "CUSTOMER_SUPPORT"
+    # Toplamlar iadeyi MUTLAK değerle iade kovasına yazar, satışa değil.
+    toplam = depo.docs["users/u/private/revenueTotals"]["PRODUCTION"]
+    assert toplam == {"refundsUsd": 4.99, "events": 1}
+    abonelik = depo.docs["users/u/private/subscription"]
+    assert abonelik["active"] is False
+    assert depo.docs["users/u"]["plan"] == "free"
+
+
+@uygulama_gerekir
+def test_U16_abonelik_iadesi_son_kullanma_ileride_ise_erisim_surer(depo):
+    """Belgeye göre iade aboneliği iptal etmeden de verilebilir; RevenueCat
+    son kullanmayı ileride bildiriyorsa erişim o tarihe kadar sürer — tarih
+    uydurulmaz, kısaltılmaz da. Gelir yine iade olarak girer."""
+    with TestClient(app) as client:
+        yanit = _gonder(client, _abonelik_iadesi(expiration_at_ms=_GELECEK_MS))
+
+    assert yanit.json()["active"] is True
+    assert depo.docs["users/u/private/subscription"]["active"] is True
+    assert depo.docs["revenueEvents/iade-1"]["eventType"] == "REFUND"
+
+
+@uygulama_gerekir
+def test_U16_iade_tekrari_tek_defter_kaydi(depo):
+    """Belgeye göre yeniden deneme aynı `id`yi taşır: defter dokümanı
+    ezilir, ikinci kayıt doğmaz. (`revenueTotals`'ın Increment'i tekrarda
+    iki kez artıyor — AD5'ten beri bütün parasal olaylarda böyle, U16'nın
+    dışı; bu test onu çivilemez.)"""
+    with TestClient(app) as client:
+        _gonder(client, _abonelik_iadesi(expiration_at_ms=_GECMIS_MS))
+        _gonder(client, _abonelik_iadesi(expiration_at_ms=_GECMIS_MS))
+
+    iadeler = [k for k in depo.docs if k.startswith("revenueEvents/")]
+    assert iadeler == ["revenueEvents/iade-1"]
+
+
+@uygulama_gerekir
+@pytest.mark.parametrize("sebep", ["UNSUBSCRIBE", "BILLING_ERROR",
+                                   "PRICE_INCREASE", None])
+def test_U16_siradan_iptal_DAVRANISINI_korur(depo, sebep):
+    """İade OLMAYAN iptal "yenilenmeyecek ama açık" kalır — son kullanma
+    taşımasa bile (bugünkü davranış). Bu test, iade dalının bütün
+    CANCELLATION'ları yutmasına karşı bekçi."""
+    with TestClient(app) as client:
+        yanit = _gonder(client, {**_SATIS, "type": "CANCELLATION",
+                                 "id": "iptal-1", "cancel_reason": sebep,
+                                 "price": 0.0})
+
+    assert yanit.json()["active"] is True
+    abonelik = depo.docs["users/u/private/subscription"]
+    assert abonelik["active"] is True
+    assert abonelik["willRenew"] is False
+    kayit = depo.docs["revenueEvents/iptal-1"]
+    assert kayit["eventType"] == "CANCELLATION"
+    assert kayit["monetary"] is False
+    assert "users/u/private/revenueTotals" not in depo.docs
+    assert depo.docs["users/u"]["plan"] == "plus"
+
+
+@uygulama_gerekir
+def test_U16_abonelik_iadesi_bekleyen_ortak_hakedisini_dusurur(depo):
+    """Ortaklık iade kapısı (`VOID_EVENT_TYPES`) yalnız REFUND adını
+    tanıyor. İade parasal olmayan CANCELLATION diye yazılsaydı iade
+    edilmiş abonenin hakedişi beklemede kalırdı."""
+    depo.docs["users/u/private/attribution"] = {"partnerId": "p-1"}
+    depo.docs["partnerQualifications/u"] = {"status": "pending",
+                                            "partnerId": "p-1"}
+    with TestClient(app) as client:
+        _gonder(client, _abonelik_iadesi(expiration_at_ms=_GECMIS_MS))
+
+    hakedis = depo.docs["partnerQualifications/u"]
+    assert hakedis["status"] == "void"
+    assert hakedis["voidReason"] == "REFUND"
+
+
+@uygulama_gerekir
+def test_U16_paket_iadesi_toplamda_iade_kovasina_girer(depo):
+    with TestClient(app) as client:
+        _gonder(client, {"type": "CANCELLATION",
+                         "cancel_reason": "CUSTOMER_SUPPORT",
+                         "app_user_id": "u", "id": "paket-iade-1",
+                         "product_id": "rytho_tokens_small",
+                         "transaction_id": "GPA.1-2-3", "store": "PLAY_STORE",
+                         "price": -1.99})
+
+    assert depo.docs["revenueEvents/paket-iade-1"]["eventType"] == "REFUND"
+    toplam = depo.docs["users/u/private/revenueTotals"]["PRODUCTION"]
+    assert toplam == {"refundsUsd": 1.99, "events": 1}
+    # Paket iadesi abonelik kaydı yazmaz.
+    assert "users/u/private/subscription" not in depo.docs
+
+
+@uygulama_gerekir
+def test_U16_paket_iade_geri_almasi_satis_kovasina_girer(depo):
+    """REFUND_REVERSED'te mağaza parayı yeniden aldı: fiyat belgenin
+    örneğinde POZİTİF, tür REFUND değil — önceki iadeyle neti düzeltir."""
+    with TestClient(app) as client:
+        _gonder(client, {"type": "REFUND_REVERSED", "app_user_id": "u",
+                         "id": "geri-1", "product_id": "rytho_tokens_small",
+                         "transaction_id": "200000001", "store": "APP_STORE",
+                         "price": 1.99})
+
+    kayit = depo.docs["revenueEvents/geri-1"]
+    assert kayit["eventType"] == "REFUND_REVERSED"
+    assert kayit["monetary"] is True
+    toplam = depo.docs["users/u/private/revenueTotals"]["PRODUCTION"]
+    assert toplam == {"grossUsd": 1.99, "events": 1}
 
 
 def test_plan_from_kurallari():
