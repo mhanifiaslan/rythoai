@@ -392,6 +392,7 @@ def _day_events(client, tarih: dt.date,
     para_birimi: dict[str, float] = {}
     paket_satis: dict[str, int] = {}
     iade = 0
+    iade_geri_alma = 0
     by_env: dict[str, dict[str, Any]] = {
         env: {"gross": 0.0, "refunds": 0.0, "count": 0, "byProduct": {},
               "byStore": {}, "byCountry": {},
@@ -441,7 +442,15 @@ def _day_events(client, tarih: dt.date,
             ham = float(veri.get("priceInPurchasedCurrency") or 0)
             para_birimi[pb] = para_birimi.get(pb, 0.0) + ham
             u = str(veri.get("productId") or "-")
-            if u.startswith("rytho_tokens_"):
+            # Satış YALNIZ `NON_RENEWING_PURCHASE`: paket ürünüyle gelen öteki
+            # parasal tür `REFUND_REVERSED` (U16) — iadesi geri alınan eski
+            # satış. Ürün önekine bakıp saymak onu ikinci bir satış yapıyor ve
+            # günün paket adedini şişiriyordu. Tutarı brüte girer (önceki
+            # iadeyle neti düzeltir), adedi ayrı sayılır.
+            if tur == "REFUND_REVERSED":
+                iade_geri_alma += 1
+            elif (tur == "NON_RENEWING_PURCHASE"
+                  and u.startswith("rytho_tokens_")):
                 paket_satis[u] = paket_satis.get(u, 0) + 1
             kova["gross"] = round(kova["gross"] + fiyat, 4)
             kova["count"] += 1
@@ -633,6 +642,9 @@ def _day_events(client, tarih: dt.date,
             "byCurrency": {k: round(v, 2) for k, v in para_birimi.items()},
             "packSalesToday": paket_satis,
             "refundsToday": iade,
+            # U16: geri alınan iade sayısı (abonelik + paket). refundsToday
+            # gibi PARASAL olay adedi; tutar zaten brütün içinde.
+            "refundReversalsToday": iade_geri_alma,
             # AD7: ortam ayrımı + kırılımlar. Üst düzey kırılımlar TÜM
             # ortamların toplamı; ortam başına olanlar `byEnv` içinde.
             "byEnv": by_env,

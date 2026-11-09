@@ -738,6 +738,23 @@ def debit_refund(uid: str, product_id: str, event_id: str, *,
     return True
 
 
+#: `reverse_refund`'ın sonuç durumu (``durum``). Eşleşmeyen geri almada
+#: elle yapılacak iş durumdan duruma TERS yönde — kimi "krediyi elle ver",
+#: kimi "verme, çift olur" — o yüzden webhook her birini ayrı denetim izi
+#: adına çevirir. Tek bir "eşleşmedi" izi bu kararı panele
+#: bırakamıyordu: iki zıt durumu aynı adla yazıyordu.
+GERI_ALMA_ESLESTI = "eslesti"
+GERI_ALMA_ISLEM_KIMLIGI_YOK = "islem_kimligi_yok"
+GERI_ALMA_DUSULMUS_IADE_YOK = "dusulmus_iade_yok"
+GERI_ALMA_ZATEN_GERI_ALINDI = "zaten_geri_alindi"
+GERI_ALMA_URUN_FARKLI = "urun_farkli"
+GERI_ALMA_BAGLANTI_YOK = "baglanti_yok"
+#: İade bu işlem kimliğiyle DÜŞÜLMÜŞ ama bu geri almaya bağlanamamış hâller.
+GERI_ALMA_BAGLANAMADI = frozenset({GERI_ALMA_ZATEN_GERI_ALINDI,
+                                   GERI_ALMA_URUN_FARKLI,
+                                   GERI_ALMA_BAGLANTI_YOK})
+
+
 def reverse_refund(uid: str, product_id: str, event_id: str, *,
                    transaction_id: str | None = None) -> dict[str, Any]:
     """Geri alınan iade (``REFUND_REVERSED``): iadede düşülen krediyi
@@ -750,15 +767,37 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
     düşülmemişti; mağaza parayı yeniden aldığında adedi yüklemek, kullanıcının
     zaten kullandığı krediyi ona bir kez daha vermek olurdu.
 
-    Bağlı iade bulunamazsa (olayda işlem kimliği yok, ya da o işlemin iadesi
-    bu defterde hiç düşülmemiş — örn. bu kod canlıya çıkmadan önce gelip
-    atılan bir iade) HİÇBİR ŞEY yüklenmez: düşülmemiş kredi zaten
-    kullanıcıda duruyor. Sonuç ``eslesti=False`` ile döner; çağıran bunu
-    görünür kılar, çünkü işlem kimliği uyuşmazlığında doğru cevap elle
-    kredidir.
+    Eşleşme YALNIZ ``ledger/iade-islem-{işlem}`` bağlantısıyla kurulur.
+    Eşleşmeyen her durumda HİÇBİR ŞEY yüklenmez — ama sebep ve elle
+    yapılacak iş durumdan duruma farklı, ``durum`` bunu taşır:
 
-    Dönüş: ``{"yeni": bu çağrı mı işledi, "eslesti": bağlı iade bulundu mu,
-    "yuklenen": eklenen kredi}``.
+    * ``islem_kimligi_yok`` — geri alma olayında işlem kimliği yok. Hangi
+      iadenin geri alındığı bu defterde ARANAMAZ; iadenin düşülüp
+      düşülmediği ÖLÇÜLEMEDİ — "düşülmedi, kredi zaten kullanıcıda" demek
+      de "düşüldü" demek de uydurma olurdu. Neyin geri yükleneceği
+      bilinmediği için yüklenmez; elle bakılır.
+    * ``dusulmus_iade_yok`` — bu işlem kimliğini taşıyan ``refund-*`` kaydı
+      yok: bu defter o işlemin iadesini BU KİMLİKLE düşmedi. Bir sebep,
+      iadenin bu kod canlıya çıkmadan gelip "beklenmeyen olay" diye
+      atılmasıdır — o zaman kredi zaten kullanıcıda ve yüklemek bedava
+      paket olur. Öteki: iade başka bir kimlikle (ya da kimliksiz)
+      düşüldü — RevenueCat belgesi iade ile geri almanın aynı
+      ``transaction_id``'yi taşıdığını yazmıyor — ve kullanıcı parayı
+      yeniden ödediği hâlde kredisiz kaldı; o zaman kredi ELLE verilir.
+      Hangisi olduğu buradan bilinemez; ayırmak için kullanıcının
+      ``refund-*`` kayıtlarına bakılır.
+    * ``zaten_geri_alindi`` / ``urun_farkli`` / ``baglanti_yok`` — iade bu
+      kimlikle DÜŞÜLMÜŞ ama bu geri almaya bağlanamadı: bağlantı başka bir
+      geri alma olayıyla zaten geri yüklendi (yeniden yüklemek çift kredi
+      olur — elle de VERİLMEZ); bağlı iade başka bir ürünündü; ya da
+      ``refund-*`` kaydı var ama bağlantı dokümanı yok (``debit_refund``
+      ikisini aynı transaction'da yazar — bu ancak elle değiştirilmiş
+      veride olur). Elle karar ``iadeDusulen`` ile verilir.
+
+    Dönüş: ``{"yeni": bu çağrı mı işledi, "eslesti", "yuklenen": eklenen
+    kredi, "durum", "iadeDusulen": bu kimlikle düşülmüş kredi (bilinmiyorsa
+    None)}``. Tekrarlanan olayda (``yeni=False``) ilk işlemin kaydından
+    okunur.
     """
     ref = _wallet_ref(uid)
     if ref is None:
@@ -780,7 +819,8 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
         if onceki.exists:
             kayit = onceki.to_dict() or {}
             return {"yeni": False, "eslesti": bool(kayit.get("matched")),
-                    "yuklenen": int(kayit.get("amount", 0) or 0)}
+                    "yuklenen": int(kayit.get("amount", 0) or 0),
+                    "durum": kayit.get("durum"), "iadeDusulen": None}
         baglanti = (baglanti_ref.get(transaction=txn)
                     if baglanti_ref is not None else None)
         bag = ((baglanti.to_dict() or {})
@@ -788,6 +828,39 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
         eslesti = (bag is not None and not bag.get("reversed")
                    and bag.get("productId") == product_id)
         yuklenen = max(int(bag.get("debited", 0) or 0), 0) if eslesti else 0
+        # Durum OKUMALARI yazımlardan önce: Firestore transaction'ı yazımdan
+        # sonra okumaya izin vermez.
+        iade_dusulen: int | None = None
+        if eslesti:
+            durum = GERI_ALMA_ESLESTI
+            iade_dusulen = yuklenen
+        elif not transaction_id:
+            durum = GERI_ALMA_ISLEM_KIMLIGI_YOK
+        elif bag is not None:
+            # Bağlantı yalnız `debit_refund` bu kimlikle bir iadeyi
+            # işlediğinde doğar: varlığı, iadenin bu defterde işlendiğinin
+            # kanıtı (düşülen 0 da olabilir — kelepçe).
+            durum = (GERI_ALMA_ZATEN_GERI_ALINDI if bag.get("reversed")
+                     else GERI_ALMA_URUN_FARKLI)
+            iade_dusulen = max(int(bag.get("debited", 0) or 0), 0)
+        else:
+            # Bağlantı yok; iadenin kendi kaydı bu kimliği taşıyor mu?
+            # Bağlantıya güvenip burada durmak, bağlantısı kaybolmuş bir
+            # düşümü "hiç düşülmedi" diye yazardı.
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            iadeler = [
+                (k.to_dict() or {}) for k in (
+                    ref.collection("ledger")
+                    .where(filter=FieldFilter("transactionId", "==",
+                                              transaction_id))
+                    .stream(transaction=txn))]
+            iadeler = [k for k in iadeler if k.get("type") == "refund"]
+            if iadeler:
+                durum = GERI_ALMA_BAGLANTI_YOK
+                iade_dusulen = sum(max(int(k.get("debited", 0) or 0), 0)
+                                   for k in iadeler)
+            else:
+                durum = GERI_ALMA_DUSULMUS_IADE_YOK
         if eslesti:
             snapshot = ref.get(transaction=txn)
             data = (snapshot.to_dict() or {}) if snapshot.exists else {}
@@ -800,9 +873,10 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
                                    "reversedAt": _now()})
         txn.set(ledger_ref, {"type": "refund_reversal",
                              "productId": product_id, "amount": yuklenen,
-                             "matched": eslesti,
+                             "matched": eslesti, "durum": durum,
                              "transactionId": transaction_id, "at": _now()})
-        return {"yeni": True, "eslesti": eslesti, "yuklenen": yuklenen}
+        return {"yeni": True, "eslesti": eslesti, "yuklenen": yuklenen,
+                "durum": durum, "iadeDusulen": iade_dusulen}
 
     sonuc = _run(transaction)
     logger.info("İade geri alma: uid=%s ürün=%s sonuç=%s",

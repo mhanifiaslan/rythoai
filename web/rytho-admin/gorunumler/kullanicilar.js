@@ -610,8 +610,41 @@
   var DEFTER = {
     debit: ['', '−', 'Harcama'], credit: ['altin', '+', 'Paket alımı'], promo: ['altin', '+', 'Promosyon kodu'],
     admin: ['altin', '+', 'Yönetici kredisi'], refund: ['madder', '−', 'Paket iadesi'],
-    spend_refund: ['altin', '+', 'Harcama iadesi'], allowance: ['altin', '+', 'Aylık hak']
+    spend_refund: ['altin', '+', 'Harcama iadesi'], allowance: ['altin', '+', 'Aylık hak'],
+    refund_reversal: ['altin', '+', 'İade geri alındı']
   };
+
+  /* Defterin GÖSTERİLEN satırları. `refund_link` bir hareket değil: iadeyi
+     mağaza işlemine bağlayan iç işaret (wallet.debit_refund) — iadenin
+     kendi `refund` satırı zaten listede. Süzülmezse aynı iade 360'ta iki
+     kez görünür, ikincisi ham tür adıyla ve "0 kredi" diye (bağlantının
+     `amount` alanı yok). */
+  function defterSatirlari(d) {
+    return (d.ledger || []).filter(function (k) { return k.type !== 'refund_link'; });
+  }
+
+  /* Satırın kredi sayısı. İadede `amount` PAKET ADEDİ, `debited` FİİLEN
+     düşülen: kullanıcı krediyi harcamışken gelen iade 0'da kelepçelenir
+     ve 100'lük paketin iadesi 30 düşmüş olabilir. Adedi basmak cüzdandan
+     düşmemiş krediyi düşmüş gösterirdi. `debited` U16'dan eski satırlarda
+     yok — orada elde yalnız adet var. */
+  function defterMiktari(k) {
+    if (k.type === 'refund' && k.debited != null) return Number(k.debited) || 0;
+    return Number(k.amount) || 0;
+  }
+
+  /* Satırın ayrıntısına eklenen not: düşülen adetten azsa paket adedi
+     (aradaki fark kelepçedir, kayıp değil), eşleşmeyen geri almada da
+     neden kredi yüklenmediği — "+0" tek başına okunamaz. */
+  function defterNotu(k) {
+    if (k.type === 'refund' && k.debited != null && Number(k.debited) !== Number(k.amount)) {
+      return 'paket adedi ' + (Number(k.amount) || 0);
+    }
+    if (k.type === 'refund_reversal' && k.matched === false) {
+      return 'eşleşmedi, kredi yüklenmedi' + (k.durum ? ' (' + k.durum + ')' : '');
+    }
+    return '';
+  }
 
   function zamanOlaylari(b, d) {
     var olaylar = [];
@@ -631,11 +664,13 @@
       });
     });
 
-    (d.ledger || []).forEach(function (k) {
+    defterSatirlari(d).forEach(function (k) {
       var t = DEFTER[k.type] || ['', '', String(k.type || '?')];
-      var miktar = Number(k.amount) || 0;
+      var miktar = defterMiktari(k);
       var alt = k.feature ? ozellikAdi(k.feature) : (k.productId ? 'paket ' + k.productId : (k.code ? 'kod ' + k.code
         : (k.reason ? '"' + k.reason + '"' + (k.adminUid ? ' · ' + String(k.adminUid).slice(0, 8) : '') : '')));
+      var not = defterNotu(k);
+      if (not) alt = alt ? alt + ' · ' + not : not;
       olaylar.push({ at: k.at, ts: ts(k.at), grup: 'cuzdan', sinif: t[0],
         baslik: t[2] + ' · ' + b.sayi(miktar) + ' kredi', alt: alt,
         tutar: t[1] ? t[1] + b.sayi(miktar) : b.sayi(miktar) });
@@ -985,13 +1020,15 @@
                 var t = DEFTER[k.type] || ['', '', String(k.type || '?')];
                 return b.rozet(t[2], t[0] === 'madder' ? 'hata' : (t[0] === 'altin' ? 'altin' : 'notr'));
               } },
-              { ad: 'amount', baslik: 'Kredi', hizala: 'sag', siralanir: true, bicim: function (k) {
+              { ad: 'amount', baslik: 'Kredi', hizala: 'sag', siralanir: true, deger: defterMiktari, bicim: function (k) {
                 var t = DEFTER[k.type] || ['', '', ''];
-                return '<span class="mono">' + b.e((t[1] || '') + b.sayi(Number(k.amount) || 0)) + '</span>';
+                return '<span class="mono">' + b.e((t[1] || '') + b.sayi(defterMiktari(k))) + '</span>';
               } },
               { ad: 'ayrinti', baslik: 'Ayrıntı', deger: function (k) { return k.feature || k.productId || k.code || k.reason || ''; },
                 bicim: function (k) {
+                  var not = defterNotu(k);
                   return b.e(k.feature ? ozellikAdi(k.feature) : (k.productId || k.code || k.reason || '—')) +
+                    (not ? ' <span class="dipnot">' + b.e(not) + '</span>' : '') +
                     (k.adminUid ? ' <span class="mono dipnot">' + b.e(String(k.adminUid).slice(0, 8)) + '</span>' : '');
                 } }
             ],
@@ -1000,7 +1037,7 @@
             bosMetin: 'Henüz cüzdan hareketi yok.'
           });
           el.querySelector('#k360-defter').appendChild(vt.el);
-          vt.guncelle(d.ledger || []);
+          vt.guncelle(defterSatirlari(d));
           return el;
         } },
         { ad: 'kullanim', etiket: 'Kullanım & Maliyet', icerik: function () {

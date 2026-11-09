@@ -369,20 +369,64 @@ def test_U16_REFUND_REVERSED_krediyi_geri_yukler(sahte):
 
 
 @uygulama_gerekir
-def test_U16_eslesmeyen_REFUND_REVERSED_denetim_izi_birakir(sahte):
-    """Kredi yüklenmediyse bu sessiz kalmamalı: işlem kimliği uyuşmadıysa
-    kullanıcı ödedi ve krediyi elle almak zorunda."""
-    sahte["reversal_sonuc"] = {"yeni": True, "eslesti": False, "yuklenen": 0}
+@pytest.mark.parametrize("durum,ad,dusulen", [
+    # Aranamadı: iadenin düşülüp düşülmediği ölçülemedi.
+    (wallet.GERI_ALMA_ISLEM_KIMLIGI_YOK,
+     "billing.refund_reversal_untraceable", None),
+    # Bu kimlikle düşülmüş iade yok: kredi kullanıcıda olabilir ya da
+    # iade başka kimlikle düşülüp kullanıcı kredisiz kalmış olabilir.
+    (wallet.GERI_ALMA_DUSULMUS_IADE_YOK,
+     "billing.refund_reversal_not_debited", None),
+    # İade bu kimlikle düşülmüş ama bağlanamadı — üç alt sebep tek ad,
+    # sebep `durum` parametresinde.
+    (wallet.GERI_ALMA_ZATEN_GERI_ALINDI,
+     "billing.refund_reversal_unlinked", 100),
+    (wallet.GERI_ALMA_URUN_FARKLI, "billing.refund_reversal_unlinked", 30),
+    (wallet.GERI_ALMA_BAGLANTI_YOK, "billing.refund_reversal_unlinked", 0),
+])
+def test_U16_eslesmeyen_REFUND_REVERSED_durumuna_gore_iz_birakir(
+        sahte, durum, ad, dusulen):
+    """Kredi yüklenmediyse bu sessiz kalmamalı — ama elle yapılacak iş
+    duruma göre ZIT: `zaten_geri_alindi`de elle kredi çift kredi,
+    `dusulmus_iade_yok`ta belki tek doğru cevap. Eskiden hepsi tek
+    `unmatched` adıyla yazılıyordu."""
+    sahte["reversal_sonuc"] = {"yeni": True, "eslesti": False, "yuklenen": 0,
+                               "durum": durum, "iadeDusulen": dusulen}
     with TestClient(app) as client:
         yanit = _gonder(client, _geri_alma_olayi())
 
     assert yanit.status_code == 200
     assert len(sahte["audit"]) == 1
     iz = sahte["audit"][0]
-    assert iz["action"] == "billing.refund_reversal_unmatched"
+    assert iz["action"] == ad
     assert iz["targetUid"] == "u"
     assert iz["params"]["transactionId"] == "2000000123456789"
     assert iz["params"]["eventId"] == "evt-geri-1"
+    assert iz["params"]["durum"] == durum
+    assert iz["params"]["iadeDusulen"] == dusulen
+
+
+def test_U16_eslesmeme_iz_adlari_birbirinden_AYRI():
+    """İki zıt durum (çift kredi riski / kredisiz kalmış kullanıcı) aynı
+    adla yazılırsa panel hangisi olduğunu söyleyemez."""
+    from api import billing
+    adlar = billing._GERI_ALMA_IZI
+    assert len({adlar[wallet.GERI_ALMA_ISLEM_KIMLIGI_YOK],
+                adlar[wallet.GERI_ALMA_DUSULMUS_IADE_YOK],
+                adlar[wallet.GERI_ALMA_ZATEN_GERI_ALINDI]}) == 3
+    # Eşleşen durum hiçbir iz adına çevrilmez.
+    assert wallet.GERI_ALMA_ESLESTI not in adlar
+
+
+@uygulama_gerekir
+def test_U16_taninmayan_durum_genel_iz_adina_duser(sahte):
+    """Cüzdan sözleşmesi değişip tanınmayan bir durum dönerse iz kaybolmaz."""
+    sahte["reversal_sonuc"] = {"yeni": True, "eslesti": False, "yuklenen": 0}
+    with TestClient(app) as client:
+        _gonder(client, _geri_alma_olayi())
+
+    assert [i["action"] for i in sahte["audit"]] == [
+        "billing.refund_reversal_unmatched"]
 
 
 @uygulama_gerekir

@@ -207,6 +207,25 @@ def test_toplama_gelir_ortam_ve_olay_sayilari(sahte):
     assert e["count"] == 2
 
 
+def test_U16_paket_iade_geri_almasi_SATIS_sayilmaz(sahte):
+    """REFUND_REVERSED paket ürünüyle gelen PARASAL bir olay ama satış
+    değil — iadesi geri alınan eski satış. Ürün önekine bakan sayım onu
+    ikinci bir paket satışı yapıyordu. Tutar brüte girer (önceki iadeyle
+    neti düzeltir), adet ayrı sayaçta."""
+    sahte.docs["revenueEvents/e7"] = {
+        "uid": "u2", "eventType": "REFUND_REVERSED", "price": 1.99,
+        "currency": "USD", "priceInPurchasedCurrency": 1.99,
+        "productId": "rytho_tokens_small", "at": _SIMDI}
+
+    d = stats_service.collect()
+
+    assert d["revenue"]["packSalesToday"] == {"rytho_tokens_small": 1}
+    assert d["revenue"]["refundReversalsToday"] == 1
+    assert d["revenue"]["refundsToday"] == 1
+    # 4.99 + 1.99 − 1.99 (iade) + 1.99 (geri alma)
+    assert d["revenue"]["grossToday"] == pytest.approx(6.98)
+
+
 def test_toplama_plan_kohort_mrr(sahte, monkeypatch):
     monkeypatch.setattr(config, "SUBSCRIPTION_PRICES_USD",
                         {"rytho_plus_monthly": 4.99, "rytho_plus_yearly": 36.0})

@@ -2,8 +2,10 @@
 
 Değişmezler:
 - Parasal olaylar (INITIAL_PURCHASE, RENEWAL, TRIAL_CONVERTED,
-  NON_RENEWING_PURCHASE, REFUND) `monetary=True` ile; parasal olmayanlar
-  (TRIAL_STARTED, CANCELLATION, …) `monetary=False, price=0` ile yazılır (AD5).
+  NON_RENEWING_PURCHASE, REFUND, REFUND_REVERSED) `monetary=True` ile;
+  parasal olmayanlar (TRIAL_STARTED, CANCELLATION, …) `monetary=False,
+  price=0` ile yazılır (AD5). İade CANCELLATION'ı (`CUSTOMER_SUPPORT`)
+  parasal REFUND olarak girer (U16).
 - `environment` her olayda (varsayılan PRODUCTION); parasal olay
   `private/revenueTotals.{ENV}`i Increment ile artırır; abonelik yazımı
   `users/{uid}.plan` aynasını günceller.
@@ -312,15 +314,181 @@ def test_U16_abonelik_iadesi_parasal_REFUND_ve_erisim_kapanir(depo,
 
 @uygulama_gerekir
 def test_U16_abonelik_iadesi_son_kullanma_ileride_ise_erisim_surer(depo):
-    """Belgeye göre iade aboneliği iptal etmeden de verilebilir; RevenueCat
-    son kullanmayı ileride bildiriyorsa erişim o tarihe kadar sürer — tarih
-    uydurulmaz, kısaltılmaz da. Gelir yine iade olarak girer."""
+    """İadede erişim RevenueCat'in bildirdiği son kullanmaya bağlanır —
+    tarih uydurulmaz, kısaltılmaz. Belgenin iade örneğinde son kullanma iade
+    anına çekilmiş (geçmişte) gelir; bu ileri tarih dalı yalnız savunma:
+    RevenueCat ileri bir tarih bildirirse ona uyulur. Gelir yine iade
+    olarak girer."""
     with TestClient(app) as client:
         yanit = _gonder(client, _abonelik_iadesi(expiration_at_ms=_GELECEK_MS))
 
     assert yanit.json()["active"] is True
     assert depo.docs["users/u/private/subscription"]["active"] is True
     assert depo.docs["revenueEvents/iade-1"]["eventType"] == "REFUND"
+
+
+@uygulama_gerekir
+@pytest.mark.parametrize("sebep", ["customer_support", "Customer_Support"])
+def test_U16_kucuk_harfli_CUSTOMER_SUPPORT_da_iadedir(depo, sebep):
+    """`cancel_reason` büyük harfe çevrilerek karşılaştırılıyor. Çevrim
+    düşerse küçük harfli iade "yenilenmeyecek ama açık" sıradan iptale
+    kayar: gelir şişkin kalır, parasını geri alan abone Plus'ı tutar."""
+    with TestClient(app) as client:
+        yanit = _gonder(client, _abonelik_iadesi(
+            cancel_reason=sebep, expiration_at_ms=_GECMIS_MS))
+
+    assert yanit.json()["active"] is False
+    kayit = depo.docs["revenueEvents/iade-1"]
+    assert kayit["eventType"] == "REFUND"
+    assert kayit["monetary"] is True
+    assert depo.docs["users/u/private/subscription"]["active"] is False
+
+
+@uygulama_gerekir
+@pytest.mark.parametrize("onceki", [True, False])
+def test_U16_abonelik_iadesi_willRenew_ZORLAMAZ_oncekini_korur(depo, onceki):
+    """Belge: `CUSTOMER_SUPPORT` yenileme tercihinin kapandığı anlamına
+    GELMEZ. İade yenilemeyi bilmez — önceki değer neyse o kalır. Eskiden
+    `False` yazılıyordu: yenilemesi açık abone "yenilenmeyecek" görünürdü."""
+    depo.docs["users/u/private/subscription"] = {
+        "active": True, "productId": "rytho_plus_monthly",
+        "willRenew": onceki}
+    with TestClient(app) as client:
+        _gonder(client, _abonelik_iadesi(expiration_at_ms=_GECMIS_MS))
+
+    abonelik = depo.docs["users/u/private/subscription"]
+    assert abonelik["active"] is False
+    assert abonelik["willRenew"] is onceki
+
+
+@uygulama_gerekir
+def test_U16_abonelik_iadesi_onceki_kayit_yoksa_willRenew_YAZMAZ(depo):
+    """Önceki değer yoksa yenileme bilinmiyor: alan yazılmaz, `status` ucu
+    `will_renew=None` döner. `False` yazmak ölçülmemiş bir şeyi söylemek."""
+    with TestClient(app) as client:
+        _gonder(client, _abonelik_iadesi(expiration_at_ms=_GECMIS_MS))
+
+    assert "willRenew" not in depo.docs["users/u/private/subscription"]
+
+
+# ---------------------------------------------------------------------------
+# U16 şüpheci turu: abonelikte REFUND_REVERSED. Belgenin örneği haftalık
+# abonelik, son kullanma olayın kendi anından ~39 sn önce (dönemin olağan
+# sonu) — yani geçmiş tarihli geri alma sıradan yoldur.
+# ---------------------------------------------------------------------------
+
+def _abonelik_geri_almasi(**ek):
+    return {**_SATIS, "type": "REFUND_REVERSED", "id": "geri-abone-1",
+            "price": 4.99, "price_in_purchased_currency": 239.99,
+            "store": "APP_STORE", **ek}
+
+
+@uygulama_gerekir
+def test_U16_abonelik_geri_almasi_gelire_satis_olarak_girer_erisimi_acar(depo):
+    """Mağaza parayı yeniden aldı ve son kullanma ileride: gelir parasal
+    (satış kovası, önceki iadeyle neti düzeltir), erişim açılır. Eskiden
+    "bilinmeyen olay" diye onaylanıp geçiliyordu — gelir iade olarak
+    kalıyor, erişim kapalı kalıyordu."""
+    with TestClient(app) as client:
+        _gonder(client, _abonelik_iadesi(expiration_at_ms=_GECMIS_MS))
+        assert depo.docs["users/u/private/subscription"]["active"] is False
+        yanit = _gonder(client, _abonelik_geri_almasi(
+            expiration_at_ms=_GELECEK_MS))
+
+    assert yanit.status_code == 200
+    assert yanit.json()["active"] is True
+    kayit = depo.docs["revenueEvents/geri-abone-1"]
+    assert kayit["eventType"] == "REFUND_REVERSED"
+    assert kayit["monetary"] is True
+    toplam = depo.docs["users/u/private/revenueTotals"]["PRODUCTION"]
+    assert toplam == {"refundsUsd": 4.99, "grossUsd": 4.99, "events": 2}
+    abonelik = depo.docs["users/u/private/subscription"]
+    assert abonelik["active"] is True
+    assert abonelik["expiresAt"].year == 2100
+    assert abonelik["lastEvent"] == "REFUND_REVERSED"
+    assert depo.docs["users/u"]["plan"] == "plus"
+
+
+@uygulama_gerekir
+@pytest.mark.parametrize("son_kullanma", [_GECMIS_MS, None],
+                         ids=["gecmiste", "yok"])
+def test_U16_abonelik_geri_almasi_son_kullanma_ileride_DEGILSE_dokunmaz(
+        depo, son_kullanma):
+    """Erişim yalnız ileri tarihte açılır; değilse kayda dokunulmaz —
+    geçmiş tarihle açık yazmak da kapalı yazmak da uydurma olurdu. Gelir
+    yine yazılır."""
+    onceki = {"active": False, "productId": "rytho_plus_monthly",
+              "lastEvent": "CANCELLATION", "willRenew": True}
+    depo.docs["users/u/private/subscription"] = dict(onceki)
+    with TestClient(app) as client:
+        yanit = _gonder(client, _abonelik_geri_almasi(
+            expiration_at_ms=son_kullanma))
+
+    assert yanit.status_code == 200
+    assert yanit.json()["status"] == "ok"
+    assert depo.docs["users/u/private/subscription"] == onceki
+    assert depo.docs["revenueEvents/geri-abone-1"]["eventType"] == (
+        "REFUND_REVERSED")
+    toplam = depo.docs["users/u/private/revenueTotals"]["PRODUCTION"]
+    assert toplam == {"grossUsd": 4.99, "events": 1}
+
+
+@uygulama_gerekir
+@pytest.mark.parametrize("onceki", [True, False])
+def test_U16_abonelik_geri_almasi_willRenew_KORUR(depo, onceki):
+    """Geri alma da yenileme hakkında bir şey söylemez; iki yönde de
+    önceki değer kalır."""
+    depo.docs["users/u/private/subscription"] = {
+        "active": False, "productId": "rytho_plus_monthly",
+        "willRenew": onceki}
+    with TestClient(app) as client:
+        _gonder(client, _abonelik_geri_almasi(expiration_at_ms=_GELECEK_MS))
+
+    assert depo.docs["users/u/private/subscription"]["willRenew"] is onceki
+
+
+@uygulama_gerekir
+def test_U16_abonelik_geri_almasi_tekrari_tek_defter_kaydi(depo):
+    with TestClient(app) as client:
+        _gonder(client, _abonelik_geri_almasi(expiration_at_ms=_GELECEK_MS))
+        _gonder(client, _abonelik_geri_almasi(expiration_at_ms=_GELECEK_MS))
+
+    kayitlar = [k for k in depo.docs if k.startswith("revenueEvents/")]
+    assert kayitlar == ["revenueEvents/geri-abone-1"]
+
+
+@uygulama_gerekir
+def test_U16_baska_urunun_geri_almasi_abonelige_DOKUNMAZ(depo):
+    """KT2/K-4 ikizi geri almada da: başka ürünün geri alınan iadesi
+    bugünkü aboneliğin kaydını o ürünle ezmemeli."""
+    onceki = {"active": True, "productId": "rytho_plus_yearly",
+              "willRenew": True}
+    depo.docs["users/u/private/subscription"] = dict(onceki)
+    with TestClient(app) as client:
+        yanit = _gonder(client, _abonelik_geri_almasi(
+            expiration_at_ms=_GELECEK_MS))
+
+    assert yanit.json()["status"] == "ignored"
+    assert depo.docs["users/u/private/subscription"] == onceki
+    assert depo.docs["revenueEvents/geri-abone-1"]["eventType"] == (
+        "REFUND_REVERSED")
+
+
+@uygulama_gerekir
+def test_U16_geri_alma_dusmus_ortak_hakedisini_GERI_ACMAZ(depo):
+    """Ortaklık hakedişinin `void`ını geri açmak ortak parası ve sahip
+    kararı bekliyor. Bu test kararı değil, karar verilene dek hiçbir şeyin
+    sessizce geri açılmadığını tutar."""
+    depo.docs["users/u/private/attribution"] = {"partnerId": "p-1"}
+    depo.docs["partnerQualifications/u"] = {"status": "pending",
+                                            "partnerId": "p-1"}
+    with TestClient(app) as client:
+        _gonder(client, _abonelik_iadesi(expiration_at_ms=_GECMIS_MS))
+        _gonder(client, _abonelik_geri_almasi(expiration_at_ms=_GELECEK_MS))
+
+    hakedis = depo.docs["partnerQualifications/u"]
+    assert hakedis["status"] == "void"
+    assert hakedis["voidReason"] == "REFUND"
 
 
 @uygulama_gerekir

@@ -69,6 +69,33 @@ class SahteKoleksiyon:
             ad = f"oto-{SahteKoleksiyon._oto_sayac}"
         return SahteDoc(self._depo, f"{self._yol}/{ad}")
 
+    def where(self, *args, filter=None):
+        """Yalnız `==`: cüzdanın tek sorgusu geri almanın işlem kimliği
+        araması (U16). Başka işleç gelirse sessizce yanlış küme dönmesin."""
+        if filter is not None:
+            alan, islem, deger = (filter.field_path, filter.op_string,
+                                  filter.value)
+        else:
+            alan, islem, deger = args
+        if islem != "==":
+            raise NotImplementedError(islem)
+        return SahteSorgu(self._depo, self._yol, alan, deger)
+
+
+class SahteSorgu:
+    def __init__(self, depo: dict, yol: str, alan: str, deger):
+        self._depo, self._yol = depo, yol
+        self._alan, self._deger = alan, deger
+
+    def stream(self, transaction=None):
+        # Yalnız koleksiyonun DOĞRUDAN çocukları — gerçek Firestore alt
+        # koleksiyonlara inmez.
+        onek = self._yol + "/"
+        for yol, veri in list(self._depo.items()):
+            if (yol.startswith(onek) and "/" not in yol[len(onek):]
+                    and (veri or {}).get(self._alan) == self._deger):
+                yield SahteAnlik(veri)
+
 
 class SahteTransaction:
     def set(self, ref, data):
@@ -614,7 +641,8 @@ def test_U16_geri_alma_DUSULENI_yukler_paket_adedini_degil(depo):
     sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri",
                                   transaction_id=_ISLEM)
 
-    assert sonuc == {"yeni": True, "eslesti": True, "yuklenen": 30}
+    assert sonuc == {"yeni": True, "eslesti": True, "yuklenen": 30,
+                     "durum": wallet.GERI_ALMA_ESLESTI, "iadeDusulen": 30}
     assert _cuzdan(depo)["purchased"] == 30
     assert _baglanti(depo)["reversed"] is True
     assert _baglanti(depo)["reversedBy"] == "evt-geri"
@@ -643,8 +671,10 @@ def test_U16_ayni_geri_alma_olayi_iki_kez_YUKLEMEZ(depo):
     assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
     assert birinci["yeni"] is True
     # Tekrar işlenmiş sonucu döner: çağıran ikinci bir denetim izi yazmaz.
+    # Durum ilk işlemin kaydından okunur; düşülen o kayıtta yok → None.
     assert ikinci == {"yeni": False, "eslesti": True,
-                      "yuklenen": wallet.TOKEN_PACKS[_ORTA]}
+                      "yuklenen": wallet.TOKEN_PACKS[_ORTA],
+                      "durum": wallet.GERI_ALMA_ESLESTI, "iadeDusulen": None}
 
 
 def test_U16_ayni_iade_IKI_AYRI_geri_alma_olayiyla_iki_kez_YUKLENMEZ(depo):
@@ -657,6 +687,12 @@ def test_U16_ayni_iade_IKI_AYRI_geri_alma_olayiyla_iki_kez_YUKLENMEZ(depo):
 
     assert ikinci["eslesti"] is False and ikinci["yuklenen"] == 0
     assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
+    # İade bu kimlikle düşülmüş VE zaten geri yüklenmiş: elle kredi ÇİFT
+    # kredi olur. "Hiç düşülmedi" denseydi panel tam tersini önerirdi.
+    assert ikinci["durum"] == wallet.GERI_ALMA_ZATEN_GERI_ALINDI
+    assert ikinci["iadeDusulen"] == wallet.TOKEN_PACKS[_ORTA]
+    iz = depo["users/u1/private/wallet/ledger/reversal-evt-geri-2"]
+    assert iz["durum"] == wallet.GERI_ALMA_ZATEN_GERI_ALINDI
 
 
 def test_U16_geri_alma_defter_anahtari_satin_almayla_CAKISMAZ(depo):
@@ -677,18 +713,36 @@ def test_U16_geri_alma_defter_anahtari_satin_almayla_CAKISMAZ(depo):
 
 
 def test_U16_eslesen_iade_YOKSA_kredi_UYDURULMAZ(depo):
-    """Bu defterde hiç düşülmemiş bir iadenin geri alınması (örn. iade bu
-    kod canlıya çıkmadan gelip atılmıştı): kredi zaten kullanıcıda —
-    yeniden yüklemek bedava paket olurdu."""
+    """Bu defterde bu kimlikle düşülmemiş bir iadenin geri alınması (örn.
+    iade bu kod canlıya çıkmadan gelip atılmıştı): kredi zaten kullanıcıda
+    olabilir — yeniden yüklemek bedava paket olurdu."""
     wallet.credit_pack("u1", _ORTA, "evt-satin")
 
     sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri",
                                   transaction_id=_ISLEM)
 
-    assert sonuc == {"yeni": True, "eslesti": False, "yuklenen": 0}
+    assert sonuc == {"yeni": True, "eslesti": False, "yuklenen": 0,
+                     "durum": wallet.GERI_ALMA_DUSULMUS_IADE_YOK,
+                     "iadeDusulen": None}
     assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
     iz = depo["users/u1/private/wallet/ledger/reversal-evt-geri"]
     assert iz["matched"] is False and iz["amount"] == 0
+    assert iz["durum"] == wallet.GERI_ALMA_DUSULMUS_IADE_YOK
+
+
+def test_U16_baska_kimlikle_dusulmus_iade_bu_kimlige_YAZILMAZ(depo):
+    """İade BAŞKA bir işlem kimliğiyle düşüldüyse "bu kimlikle düşülmüş
+    iade yok" doğru kalır — durum düşümü başka kimliğe bağlayıp kredi
+    uydurmaz. (Elle ayrım panelde, refund-* satırlarına bakılarak.)"""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id="baska-islem")
+
+    sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri",
+                                  transaction_id=_ISLEM)
+
+    assert sonuc["durum"] == wallet.GERI_ALMA_DUSULMUS_IADE_YOK
+    assert sonuc["yuklenen"] == 0
+    assert _cuzdan(depo)["purchased"] == 0
 
 
 def test_U16_islem_kimligi_olmayan_geri_alma_eslesmez(depo):
@@ -698,6 +752,23 @@ def test_U16_islem_kimligi_olmayan_geri_alma_eslesmez(depo):
     sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri")
 
     assert sonuc["eslesti"] is False
+    assert _cuzdan(depo)["purchased"] == 0
+    # İade GERÇEKTEN düşülmüş; kimliksiz olaydan bu aranamaz. Durum
+    # "ölçülemedi" olmalı — "düşülmüş iade yok" (= kredi kullanıcıda)
+    # demek burada yanlış olurdu.
+    assert sonuc["durum"] == wallet.GERI_ALMA_ISLEM_KIMLIGI_YOK
+    assert sonuc["iadeDusulen"] is None
+
+
+def test_U16_kimliksiz_geri_alma_kimliksiz_iadeye_BAGLANMAZ(depo):
+    """Kimliksiz iade `transactionId: None` yazar. Kimliksiz geri alma
+    arama yapsaydı None == None eşleşir ve İLGİSİZ bir iadeyi "bulurdu"."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    wallet.debit_refund("u1", _ORTA, "evt-iade")
+
+    sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri")
+
+    assert sonuc["durum"] == wallet.GERI_ALMA_ISLEM_KIMLIGI_YOK
     assert _cuzdan(depo)["purchased"] == 0
 
 
@@ -710,6 +781,34 @@ def test_U16_baska_urunun_iadesi_geri_almayla_eslesmez(depo):
 
     assert sonuc["eslesti"] is False
     assert _cuzdan(depo)["purchased"] == 0
+    assert sonuc["durum"] == wallet.GERI_ALMA_URUN_FARKLI
+    assert sonuc["iadeDusulen"] == wallet.TOKEN_PACKS[_ORTA]
+
+
+def test_U16_baglantisi_kaybolmus_iade_DUSULMUS_sayilir(depo):
+    """`refund-*` kaydı bu kimliği taşıyor ama bağlantı dokümanı yok (elle
+    silinmiş veri). Yalnız bağlantıya bakılsaydı düşülmüş iade "hiç
+    düşülmedi" diye yazılır ve panel krediyi kullanıcıda sanırdı."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    _cuzdan_yaz(depo, **{**_cuzdan(depo), "purchased": 40})
+    wallet.debit_refund("u1", _ORTA, "evt-iade", transaction_id=_ISLEM)
+    del depo[f"users/u1/private/wallet/ledger/iade-islem-{_ISLEM}"]
+
+    sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri",
+                                  transaction_id=_ISLEM)
+
+    assert sonuc["eslesti"] is False and sonuc["yuklenen"] == 0
+    assert sonuc["durum"] == wallet.GERI_ALMA_BAGLANTI_YOK
+    assert sonuc["iadeDusulen"] == 40
+    assert _cuzdan(depo)["purchased"] == 0
+
+
+def test_U16_baglanamadi_kumesi_uc_durumu_tasir():
+    """Webhook bu kümeyi tek bir iz adına çeviriyor; durum eklenip kümeye
+    girmezse o durum genel ada düşer."""
+    assert wallet.GERI_ALMA_BAGLANAMADI == {
+        wallet.GERI_ALMA_ZATEN_GERI_ALINDI, wallet.GERI_ALMA_URUN_FARKLI,
+        wallet.GERI_ALMA_BAGLANTI_YOK}
 
 
 def test_U16_islem_kimligindeki_bolu_yolu_bolmez(depo):
