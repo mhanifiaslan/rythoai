@@ -803,12 +803,84 @@ def test_U16_baglantisi_kaybolmus_iade_DUSULMUS_sayilir(depo):
     assert _cuzdan(depo)["purchased"] == 0
 
 
-def test_U16_baglanamadi_kumesi_uc_durumu_tasir():
-    """Webhook bu kümeyi tek bir iz adına çeviriyor; durum eklenip kümeye
-    girmezse o durum genel ada düşer."""
-    assert wallet.GERI_ALMA_BAGLANAMADI == {
-        wallet.GERI_ALMA_ZATEN_GERI_ALINDI, wallet.GERI_ALMA_URUN_FARKLI,
-        wallet.GERI_ALMA_BAGLANTI_YOK}
+def test_U16_eslesmemis_eski_geri_alma_kaydi_iade_SAYILMAZ(depo):
+    """`refund-*` araması işlem kimliğiyle yapılıyor ve geri alma kayıtları
+    (`reversal-*`) da aynı `transactionId`yi taşıyor. İlk geri alma
+    eşleşmediyse kaydı defterde kalır; ikinci geri alma onu iade sayarsa
+    `baglanti_yok` + `iadeDusulen` 0 yazar — "iade bu kimlikle düşülmüş,
+    bağlantısı kaybolmuş" der, ölçülen ise "bu kimlikle iade kaydı yok"."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    ilk = wallet.reverse_refund("u1", _ORTA, "evt-geri-1",
+                                transaction_id=_ISLEM)
+    assert ilk["durum"] == wallet.GERI_ALMA_DUSULMUS_IADE_YOK
+    onceki = depo["users/u1/private/wallet/ledger/reversal-evt-geri-1"]
+    assert onceki["transactionId"] == _ISLEM      # sorguya gerçekten takılır
+
+    ikinci = wallet.reverse_refund("u1", _ORTA, "evt-geri-2",
+                                   transaction_id=_ISLEM)
+
+    assert ikinci["durum"] == wallet.GERI_ALMA_DUSULMUS_IADE_YOK
+    assert ikinci["iadeDusulen"] is None
+    assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
+
+
+def _iade_aramasi_duser(monkeypatch):
+    """Teşhis sorgusunu (işlem kimliğiyle `refund-*` araması) düşürür."""
+    def _dus(self, transaction=None):
+        raise RuntimeError("sorgu düştü")
+    monkeypatch.setattr(SahteSorgu, "stream", _dus)
+
+
+def test_U16_iade_aramasi_duserse_durum_OLCULEMEDI_istisna_cikmaz(
+        depo, monkeypatch):
+    """Arama yalnız durumu ayırır; düşmesi eskiden istisnayı webhook'a
+    taşıyordu. Kredi yine yüklenmez, bakiye değişmez, kayıt "ölçülemedi"
+    der — "iade kaydı yok" demek ölçülmemiş bir yokluğu söylemek olurdu."""
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    _iade_aramasi_duser(monkeypatch)
+
+    sonuc = wallet.reverse_refund("u1", _ORTA, "evt-geri",
+                                  transaction_id=_ISLEM)
+
+    assert sonuc == {"yeni": True, "eslesti": False, "yuklenen": 0,
+                     "durum": wallet.GERI_ALMA_OLCULEMEDI,
+                     "iadeDusulen": None}
+    assert _cuzdan(depo)["purchased"] == wallet.TOKEN_PACKS[_ORTA]
+    iz = depo["users/u1/private/wallet/ledger/reversal-evt-geri"]
+    assert iz["matched"] is False and iz["amount"] == 0
+    assert iz["durum"] == wallet.GERI_ALMA_OLCULEMEDI
+
+
+def test_U16_iade_aramasi_duserse_webhook_200_gelir_ve_iz_yazilir(
+        depo, monkeypatch):
+    """Uçtan uca (gerçek `reverse_refund` + bu dosyanın sahtesi): teşhis
+    araması düşünce webhook eskiden 500 dönüyordu ve gelir kaydı — cüzdan
+    çağrısından SONRA yazıldığı için — hiç yazılmıyordu. Artık 200, gelir
+    defterde, iz kendi adıyla."""
+    try:
+        from fastapi.testclient import TestClient
+        from main import app
+    except Exception as exc:  # pragma: no cover - ortama bağlı
+        pytest.skip(f"FastAPI uygulaması içe aktarılamadı: {exc}")
+    from core import config
+    monkeypatch.setattr(config, "REVENUECAT_WEBHOOK_SECRET", "anahtar")
+    wallet.credit_pack("u1", _ORTA, "evt-satin")
+    _iade_aramasi_duser(monkeypatch)
+
+    with TestClient(app) as client:
+        yanit = client.post(
+            "/api/v1/billing/revenuecat", headers={"Authorization": "anahtar"},
+            json={"event": {"type": "REFUND_REVERSED", "app_user_id": "u1",
+                            "product_id": _ORTA, "id": "evt-geri",
+                            "transaction_id": _ISLEM, "store": "APP_STORE",
+                            "price": 2.99}})
+
+    assert yanit.status_code == 200
+    assert depo["revenueEvents/evt-geri"]["eventType"] == "REFUND_REVERSED"
+    izler = [v for k, v in depo.items() if k.startswith("adminAudit/")]
+    assert [i["action"] for i in izler] == [
+        "billing.refund_reversal_lookup_failed"]
+    assert izler[0]["params"]["durum"] == wallet.GERI_ALMA_OLCULEMEDI
 
 
 def test_U16_islem_kimligindeki_bolu_yolu_bolmez(depo):

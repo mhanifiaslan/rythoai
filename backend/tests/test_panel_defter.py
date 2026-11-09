@@ -12,6 +12,10 @@ yanlış gösteriyordu.
 * İade satırının `amount`ı PAKET ADEDİ; fiilen düşülen `debited`. Kullanıcı
   krediyi harcamışken gelen iade kelepçelenir (100'lük paketin iadesi 30
   düşmüş olabilir); adedi basmak düşmemiş krediyi düşmüş gösterir.
+* (U16 son tur) Eşleşmeyen geri almanın notu cüzdan durumunu HAM adıyla
+  basıyordu; `dusulmus_iade_yok` ölçülenden ("bu kimliği taşıyan iade
+  kaydı yok") fazlasını söylüyor. Not artık webhook iziyle aynı dili
+  kullanıyor.
 
 Panel bağımsız vanilla JS ve tarayıcıda koşan testi yok; davranış testi
 `node` varsa üç yardımcıyı gerçekten çalıştırır, yoksa atlanır (Windows
@@ -94,6 +98,11 @@ def _defter_haritasi(kod: str) -> str:
     return kod[bas:kod.index("};", bas) + 2]
 
 
+def _sebep_haritasi(kod: str) -> str:
+    bas = kod.index("  var GERI_ALMA_SEBEBI = {")
+    return kod[bas:kod.index("};", bas) + 2]
+
+
 # ---------------------------------------------------------------------------
 # Kaynak bekçileri — her makinede
 # ---------------------------------------------------------------------------
@@ -134,6 +143,20 @@ def test_kredi_sayisi_tek_yardimcidan_okunur():
     assert len(re.findall(r"defterMiktari\b", disarisi)) >= 3
 
 
+def test_geri_alma_sebebi_her_cuzdan_durumunu_tanir():
+    """Eşleşmeyen geri almanın notu durumu ÖLÇÜLENİN diliyle söyler; ham ad
+    (`dusulmus_iade_yok` = "düşülmüş iade yok") ölçülenden fazlasını
+    söylüyordu. Cüzdana yeni bir `GERI_ALMA_*` durumu eklenip haritaya
+    girmezse ham adıyla basılır — bu bekçi onu yakalar. Durumlar
+    modülden okunur, elle sayılmaz."""
+    from core import wallet
+    harita = _sebep_haritasi(_kod())
+    anahtarlar = set(re.findall(r"^\s*(\w+)\s*:", harita, re.M))
+    durumlar = {deger for ad, deger in vars(wallet).items()
+                if ad.startswith("GERI_ALMA_") and isinstance(deger, str)}
+    assert durumlar - {wallet.GERI_ALMA_ESLESTI} == anahtarlar
+
+
 # ---------------------------------------------------------------------------
 # Davranış — node varsa yardımcılar gerçekten koşturulur
 # ---------------------------------------------------------------------------
@@ -146,6 +169,7 @@ def test_yardimcilar_davranis():
     kod = _kod()
     betik = "\n".join([
         _defter_haritasi(kod),
+        _sebep_haritasi(kod),
         _fonksiyon(kod, "defterSatirlari"),
         _fonksiyon(kod, "defterMiktari"),
         _fonksiyon(kod, "defterNotu"),
@@ -156,7 +180,13 @@ def test_yardimcilar_davranis():
         " {id: 'reversal-e2', type: 'refund_reversal', amount: 30,"
         "  matched: true},"
         " {id: 'reversal-e3', type: 'refund_reversal', amount: 0,"
-        "  matched: false, durum: 'dusulmus_iade_yok'}]};",
+        "  matched: false, durum: 'dusulmus_iade_yok'},"
+        " {id: 'reversal-e4', type: 'refund_reversal', amount: 0,"
+        "  matched: false, durum: 'olculemedi'},"
+        " {id: 'reversal-e5', type: 'refund_reversal', amount: 0,"
+        "  matched: false, durum: 'yeni_durum'},"
+        " {id: 'reversal-e6', type: 'refund_reversal', amount: 0,"
+        "  matched: false, durum: 'toString'}]};",
         "var satirlar = defterSatirlari(d);",
         "console.log(JSON.stringify({",
         " kimlikler: satirlar.map(function (k) { return k.id; }),",
@@ -169,10 +199,17 @@ def test_yardimcilar_davranis():
     sonuc = json.loads(cikti)
 
     assert sonuc["kimlikler"] == ["refund-e1", "refund-eski", "reversal-e2",
-                                  "reversal-e3"]
+                                  "reversal-e3", "reversal-e4", "reversal-e5",
+                                  "reversal-e6"]
     # Fiilen düşülen 30; `debited` taşımayan eski satırda elde yalnız adet.
-    assert sonuc["miktar"] == [30, 50, 30, 0]
-    assert sonuc["not"] == ["paket adedi 100", "", "",
-                            "eşleşmedi, kredi yüklenmedi "
-                            "(dusulmus_iade_yok)"]
+    assert sonuc["miktar"] == [30, 50, 30, 0, 0, 0, 0]
+    assert sonuc["not"] == [
+        "paket adedi 100", "", "",
+        # Ölçülen: bu kimliği taşıyan iade kaydı yok — "düşülmedi" değil.
+        "eşleşmedi, kredi yüklenmedi (bu işlem kimliğiyle iade kaydı yok)",
+        "eşleşmedi, kredi yüklenmedi (iade kaydı aranamadı)",
+        # Tanınmayan durum ham adıyla — iz kaybolmaz.
+        "eşleşmedi, kredi yüklenmedi (yeni_durum)",
+        # Nesne prototipindeki ad haritadan okunmaz (fonksiyon metni basılmaz).
+        "eşleşmedi, kredi yüklenmedi (toString)"]
     assert sonuc["isaret"] == "+"

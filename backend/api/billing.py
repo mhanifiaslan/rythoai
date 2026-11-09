@@ -60,17 +60,32 @@ _CANCELLATION_EVENTS = {"CANCELLATION", "BILLING_ISSUE"}
 _REFUND_REVERSED_EVENT = "REFUND_REVERSED"
 
 #: Eşleşmeyen paket geri almasının denetim izi adı, cüzdanın `durum`una
-#: göre (bkz. `wallet.reverse_refund`). Adlar AYRI çünkü elle yapılacak iş
-#: zıt yönde: `not_debited`de kredi kullanıcıda olabilir ya da elle
-#: verilmesi gerekebilir (iadenin hangi kimlikle düşüldüğüne bakılır);
-#: `unlinked`de iade bu kimlikle işlenmiş — `zaten_geri_alindi` sebebinde
-#: elle kredi ÇİFT kredi olur; `untraceable`da iadenin düşülüp
-#: düşülmediği ölçülemedi.
+#: göre (bkz. `wallet.reverse_refund`). Ad panelde elle yapılacak işi
+#: söyler; o yüzden elle işi FARKLI iki durum aynı adı taşımaz, adı da
+#: ölçülenden fazlasını söylemez:
+#:
+#: * `already_reversed` — bu işlemin iadesi başka bir geri alma olayıyla
+#:   ZATEN geri yüklendi: elle kredi ÇİFT kredi olur, verilmez.
+#: * `unlinked` (`urun_farkli`, `baglanti_yok`) — iade bu kimlikle
+#:   düşülmüş ama bu geri almaya bağlanamadı (bağlı iade başka ürünün ya da
+#:   bağlantı dokümanı yok). Elle kredi gerekebilir; karar `iadeDusulen`
+#:   ile verilir. İkisinde iş aynı yönde, ad ortak.
+#: * `no_debit_for_txn` — ölçülen yalnız şu: bu işlem kimliğini taşıyan
+#:   `refund-*` kaydı yok. İadenin hiç düşülmediği ÖLÇÜLMEDİ (başka
+#:   kimlikle ya da kimliksiz düşülmüş olabilir); ayırmak için kullanıcının
+#:   `refund-*` kayıtlarına bakılır.
+#: * `untraceable` — olayda işlem kimliği yok, arama yapılamadı.
+#: * `lookup_failed` — `refund-*` araması düştü; bu kimlikle düşüm olup
+#:   olmadığı ölçülemedi.
 _GERI_ALMA_IZI = {
     wallet.GERI_ALMA_ISLEM_KIMLIGI_YOK: "billing.refund_reversal_untraceable",
-    wallet.GERI_ALMA_DUSULMUS_IADE_YOK: "billing.refund_reversal_not_debited",
-    **{d: "billing.refund_reversal_unlinked"
-       for d in wallet.GERI_ALMA_BAGLANAMADI},
+    wallet.GERI_ALMA_DUSULMUS_IADE_YOK:
+        "billing.refund_reversal_no_debit_for_txn",
+    wallet.GERI_ALMA_ZATEN_GERI_ALINDI:
+        "billing.refund_reversal_already_reversed",
+    wallet.GERI_ALMA_URUN_FARKLI: "billing.refund_reversal_unlinked",
+    wallet.GERI_ALMA_BAGLANTI_YOK: "billing.refund_reversal_unlinked",
+    wallet.GERI_ALMA_OLCULEMEDI: "billing.refund_reversal_lookup_failed",
 }
 
 
@@ -504,12 +519,19 @@ def _ortaklik_hakedisi(client, uid: str, event: dict[str, Any],
          bir `INITIAL_PURCHASE` hem `monetary=True` hem `isTrial=True`
          gelir; yani tek başına `monetary` para geçtiğini KANITLAMAZ.
       5. Kullanıcının bir ortağa atfı var.
+
+    İptal kuralında ise ürün listesi GEREKİYOR: iade türü (`REFUND`) paket
+    de taşır ve sahip kararıyla (2026-11-09) kredi paketinin iadesi
+    abonelik hakedişini düşürmez. Ürünlü karar
+    `partner_service.hakedisi_dusurur_mu`da — olgunlaştırma da onu okur.
     """
     from services import partner_service
 
     try:
         if event_type in partner_service.VOID_EVENT_TYPES:
-            partner_service.void_qualification(client, uid, event_type)
+            if partner_service.hakedisi_dusurur_mu(event_type,
+                                                   event.get("product_id")):
+                partner_service.void_qualification(client, uid, event_type)
             return
         if not partner_id:
             return
@@ -598,8 +620,11 @@ async def revenuecat_webhook(
         if event_type in ("REFUND", "CANCELLATION"):
             wallet.debit_refund(uid, product_id, event_id,
                                 transaction_id=islem_kimligi)
-            # Defterde tür REFUND: panel, kullanıcı toplamları ve ortaklık
-            # iade kapısı yalnız bu adı tanıyor. Belge iadenin fiyatını
+            # Defterde tür REFUND: panel ve kullanıcı toplamları yalnız bu
+            # adı tanıyor. Ortaklık iade kapısı bu adı görür ama paket
+            # ürününü BİLEREK saymaz — paket iadesi abonelik hakedişini
+            # düşürmez (sahip kararı 2026-11-09,
+            # `partner_service.hakedisi_dusurur_mu`). Belge iadenin fiyatını
             # NEGATİF veriyor; toplamlar `abs` alıyor, işaret ham kalır.
             _record_revenue_event(event, "REFUND", uid)
             return {"status": "ok", "event": event_type, "pack": product_id}
@@ -613,10 +638,11 @@ async def revenuecat_webhook(
             _record_revenue_event(event, event_type, uid)
             if sonuc.get("yeni") and not sonuc.get("eslesti"):
                 # Kredi YÜKLENMEDİ; elle ne yapılacağı cüzdanın `durum`una
-                # bağlı ve durumlar birbirinin tersi (bkz. `_GERI_ALMA_IZI`,
-                # `wallet.reverse_refund`). Panelin Sistem sekmesinde
-                # durumun KENDİ adıyla görünsün. Tanınmayan durum (cüzdan
-                # sözleşmesi değişirse) eski genel ada düşer — iz kaybolmaz.
+                # bağlı ve kimi durumda birbirinin tersi (bkz.
+                # `_GERI_ALMA_IZI`, `wallet.reverse_refund`). Panelin Sistem
+                # sekmesinde elle işi söyleyen adla görünsün. Tanınmayan
+                # durum (cüzdan sözleşmesi değişirse) eski genel ada düşer
+                # — iz kaybolmaz.
                 durum = sonuc.get("durum")
                 logger.error("REFUND_REVERSED eşleşmedi (%s): uid=%s ürün=%s "
                              "işlem=%s — kredi yüklenmedi.",

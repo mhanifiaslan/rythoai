@@ -226,6 +226,37 @@ def test_U16_paket_iade_geri_almasi_SATIS_sayilmaz(sahte):
     assert d["revenue"]["grossToday"] == pytest.approx(6.98)
 
 
+def test_U16_PRODUCTION_iade_geri_almasi_ortam_brutune_ve_urun_kirilimina_girer(
+        sahte):
+    """Geri alma parasal ve satış tarafında: ortam kovasının `gross`una,
+    ürün kırılımına ve kullanıcının PRODUCTION gelirine girer; iade
+    kovasına (`refunds`) GİRMEZ. Yukarıdaki test ortamsız (eski = SANDBOX)
+    olayla yalnız günün toplamını ve sayaçları tutuyordu — canlı olay
+    PRODUCTION taşır ve panelin gelir özeti (`admin_service`) brütü,
+    iadeyi ve ürün kırılımını ortam kovasından okur."""
+    sahte.docs["revenueEvents/e7"] = {
+        "uid": "u2", "eventType": "REFUND_REVERSED", "price": 1.99,
+        "currency": "USD", "priceInPurchasedCurrency": 1.99,
+        "productId": "rytho_tokens_small", "store": "APP_STORE",
+        "environment": "PRODUCTION", "monetary": True, "at": _SIMDI}
+
+    d = stats_service.collect()
+    prod = d["revenue"]["byEnv"]["PRODUCTION"]
+
+    assert prod["gross"] == pytest.approx(1.99)
+    assert prod["refunds"] == 0
+    assert prod["count"] == 1
+    assert prod["byProduct"] == {
+        "rytho_tokens_small": {"gross": 1.99, "count": 1}}
+    assert prod["eventCounts"]["REFUND_REVERSED"] == 1
+    # Genel ürün kırılımı: SANDBOX satışı (e2) + PRODUCTION geri alma (e7).
+    # SANDBOX iadesi (e3) ürün kırılımına girmez — iade kovasında.
+    assert d["revenue"]["byProduct"]["rytho_tokens_small"] == {
+        "gross": 3.98, "count": 2}
+    e = sahte.docs[f"adminEconomics/{_BUGUN}"]
+    assert e["users"]["u2"]["r"] == pytest.approx(1.99)
+
+
 def test_toplama_plan_kohort_mrr(sahte, monkeypatch):
     monkeypatch.setattr(config, "SUBSCRIPTION_PRICES_USD",
                         {"rytho_plus_monthly": 4.99, "rytho_plus_yearly": 36.0})

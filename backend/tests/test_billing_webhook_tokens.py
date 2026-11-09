@@ -373,16 +373,23 @@ def test_U16_REFUND_REVERSED_krediyi_geri_yukler(sahte):
     # Aranamadı: iadenin düşülüp düşülmediği ölçülemedi.
     (wallet.GERI_ALMA_ISLEM_KIMLIGI_YOK,
      "billing.refund_reversal_untraceable", None),
-    # Bu kimlikle düşülmüş iade yok: kredi kullanıcıda olabilir ya da
-    # iade başka kimlikle düşülüp kullanıcı kredisiz kalmış olabilir.
+    # Ölçülen: bu işlem kimliğini taşıyan `refund-*` kaydı yok. Kredi
+    # kullanıcıda olabilir ya da iade başka kimlikle düşülüp kullanıcı
+    # kredisiz kalmış olabilir — ad "düşülmedi" demez.
     (wallet.GERI_ALMA_DUSULMUS_IADE_YOK,
-     "billing.refund_reversal_not_debited", None),
-    # İade bu kimlikle düşülmüş ama bağlanamadı — üç alt sebep tek ad,
-    # sebep `durum` parametresinde.
+     "billing.refund_reversal_no_debit_for_txn", None),
+    # Bu kimliğin iadesi başka bir geri almayla ZATEN yüklendi: elle kredi
+    # çift kredi — kendi adı var, "elle kredi gerekebilir" hâllerine
+    # karışmaz.
     (wallet.GERI_ALMA_ZATEN_GERI_ALINDI,
-     "billing.refund_reversal_unlinked", 100),
+     "billing.refund_reversal_already_reversed", 100),
+    # İade bu kimlikle düşülmüş ama bağlanamadı; elle iş aynı yönde (kredi
+    # gerekebilir) — iki alt sebep tek ad, sebep `durum` parametresinde.
     (wallet.GERI_ALMA_URUN_FARKLI, "billing.refund_reversal_unlinked", 30),
     (wallet.GERI_ALMA_BAGLANTI_YOK, "billing.refund_reversal_unlinked", 0),
+    # `refund-*` araması düştü: bu kimlikle düşüm olup olmadığı ölçülemedi.
+    (wallet.GERI_ALMA_OLCULEMEDI,
+     "billing.refund_reversal_lookup_failed", None),
 ])
 def test_U16_eslesmeyen_REFUND_REVERSED_durumuna_gore_iz_birakir(
         sahte, durum, ad, dusulen):
@@ -404,18 +411,38 @@ def test_U16_eslesmeyen_REFUND_REVERSED_durumuna_gore_iz_birakir(
     assert iz["params"]["eventId"] == "evt-geri-1"
     assert iz["params"]["durum"] == durum
     assert iz["params"]["iadeDusulen"] == dusulen
+    # Kredi eşleşmese de mağaza parayı yeniden aldı: gelir her durumda yazılır.
+    assert [k["eventType"] for k in sahte["revenue"]] == ["REFUND_REVERSED"]
 
 
 def test_U16_eslesmeme_iz_adlari_birbirinden_AYRI():
-    """İki zıt durum (çift kredi riski / kredisiz kalmış kullanıcı) aynı
-    adla yazılırsa panel hangisi olduğunu söyleyemez."""
+    """Elle işi farklı iki durum aynı adla yazılırsa panel hangisi olduğunu
+    söyleyemez. En pahalı karışma: `zaten_geri_alindi`de elle kredi ÇİFT
+    kredi, `baglanti_yok`/`urun_farkli`da elle kredi gerekebilir — bir tur
+    boyunca üçü tek `unlinked` adını taşıdı."""
     from api import billing
     adlar = billing._GERI_ALMA_IZI
+    zaten = adlar[wallet.GERI_ALMA_ZATEN_GERI_ALINDI]
+    assert adlar[wallet.GERI_ALMA_BAGLANTI_YOK] != zaten
+    assert adlar[wallet.GERI_ALMA_URUN_FARKLI] != zaten
     assert len({adlar[wallet.GERI_ALMA_ISLEM_KIMLIGI_YOK],
                 adlar[wallet.GERI_ALMA_DUSULMUS_IADE_YOK],
-                adlar[wallet.GERI_ALMA_ZATEN_GERI_ALINDI]}) == 3
+                zaten,
+                adlar[wallet.GERI_ALMA_BAGLANTI_YOK],
+                adlar[wallet.GERI_ALMA_OLCULEMEDI]}) == 5
     # Eşleşen durum hiçbir iz adına çevrilmez.
     assert wallet.GERI_ALMA_ESLESTI not in adlar
+
+
+def test_U16_her_eslesmeme_durumunun_kendi_iz_adi_var():
+    """Cüzdana yeni bir `GERI_ALMA_*` durumu eklenip haritaya girmezse iz
+    genel `unmatched` adına düşer ve panel elle işi söyleyemez. Durumlar
+    modülden okunur — elle sayılan liste yeni durumu kaçırırdı."""
+    from api import billing
+    durumlar = {deger for ad, deger in vars(wallet).items()
+                if ad.startswith("GERI_ALMA_") and isinstance(deger, str)}
+    assert wallet.GERI_ALMA_OLCULEMEDI in durumlar
+    assert durumlar - {wallet.GERI_ALMA_ESLESTI} == set(billing._GERI_ALMA_IZI)
 
 
 @uygulama_gerekir

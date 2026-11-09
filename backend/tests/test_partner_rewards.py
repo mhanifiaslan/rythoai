@@ -377,6 +377,33 @@ def test_iade_bekleyen_hakedisi_iptal_eder(depo):
     assert depo["partnerQualifications/u1"]["status"] == ps.STATUS_VOID
 
 
+@pytest.mark.parametrize("paket", sorted(ps.wallet.TOKEN_PACKS))
+def test_paket_iadesi_abonelik_hakedisini_DUSURMEZ(depo, paket):
+    """Sahip kararı (2026-11-09): kredi paketi iadesi ortağın ABONELİK
+    hakedişini iptal etmez. Webhook paket iadesini de deftere `REFUND`
+    adıyla yazıyor; tür kümesine bakan kapı abonelik iadesiyle paketi
+    ayıramıyor ve ortağın kazandığı aboneyi bir kredi paketinin iadesi
+    yüzünden düşürüyordu."""
+    _ortak(depo)
+    _tetikle(depo)
+    _tetikle(depo, tur="REFUND", urun=paket)
+    kayit = depo["partnerQualifications/u1"]
+    assert kayit["status"] == ps.STATUS_PENDING
+    assert "voidReason" not in kayit
+
+
+@pytest.mark.parametrize("urun", ["rytho_plus_monthly", None,
+                                  "rytho_tokens_yanlis"])
+def test_paket_LISTESINDE_olmayan_urunun_iadesi_hala_dusurur(depo, urun):
+    """Karar yalnız `wallet.TOKEN_PACKS`taki paketler için: abonelik ürünü,
+    ürünsüz eski kayıt ve listede olmayan bir kimlik (yazım sapması —
+    paket olduğu ölçülmedi) hakedişi düşürmeye devam eder."""
+    _ortak(depo)
+    _tetikle(depo)
+    _tetikle(depo, tur="REFUND", urun=urun)
+    assert depo["partnerQualifications/u1"]["status"] == ps.STATUS_VOID
+
+
 def test_iptal_hakedisi_DUSURMEZ(depo):
     """`CANCELLATION` = otomatik yenileme kapatıldı, para iadesi DEĞİL.
     O ayın parası bizde kaldı; ortak o aboneyi gerçekten kazandı."""
@@ -420,6 +447,45 @@ def test_olgunlastirma_kacirilan_iadeyi_yakalar(depo):
     sayac = ps.mature_qualifications(now=simdi)
     assert sayac["iptal"] == 1
     assert depo["partnerQualifications/u1"]["status"] == ps.STATUS_VOID
+
+
+def test_olgunlastirma_paket_iadesini_SAYMAZ(depo):
+    """Olgunlaştırmadaki ikinci bakış webhook'la AYNI kuralı okur: pencere
+    içindeki kredi paketi iadesi abonelik hakedişini düşürmez (sahip kararı
+    2026-11-09). Ayrı yazılsaydı hakediş webhook'ta ayakta kalıp 15 gün
+    sonra burada aynı paket iadesiyle düşerdi."""
+    _ortak(depo)
+    _tetikle(depo)
+    alindi = depo["partnerQualifications/u1"]["purchasedAt"]
+    depo["revenueEvents/paket-iade"] = {
+        "uid": "u1", "eventType": "REFUND", "productId": "rytho_tokens_small",
+        "at": alindi + dt.timedelta(days=3)}
+    simdi = depo["partnerQualifications/u1"]["maturesAt"] + \
+        dt.timedelta(seconds=1)
+    sayac = ps.mature_qualifications(now=simdi)
+    assert sayac["iptal"] == 0 and sayac["kesinlesen"] == 1
+    assert depo["partnerQualifications/u1"]["status"] == ps.STATUS_QUALIFIED
+
+
+def test_olgunlastirma_abonelik_iadesini_hala_yakalar(depo):
+    """Ürün süzgeci abonelik iadesini kaçırmamalı: ürünü yazılı abonelik
+    iadesi pencere içindeyse hakediş yine düşer."""
+    _ortak(depo)
+    _tetikle(depo)
+    alindi = depo["partnerQualifications/u1"]["purchasedAt"]
+    depo["revenueEvents/paket-iade"] = {
+        "uid": "u1", "eventType": "REFUND", "productId": "rytho_tokens_small",
+        "at": alindi + dt.timedelta(days=2)}
+    depo["revenueEvents/abone-iade"] = {
+        "uid": "u1", "eventType": "REFUND", "productId": "rytho_plus_monthly",
+        "at": alindi + dt.timedelta(days=3)}
+    simdi = depo["partnerQualifications/u1"]["maturesAt"] + \
+        dt.timedelta(seconds=1)
+    sayac = ps.mature_qualifications(now=simdi)
+    assert sayac["iptal"] == 1
+    kayit = depo["partnerQualifications/u1"]
+    assert kayit["status"] == ps.STATUS_VOID
+    assert kayit["voidReason"] == "refund_detected"
 
 
 def test_olgunlastirma_idempotent(depo):

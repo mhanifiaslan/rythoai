@@ -131,12 +131,18 @@ TRANSIENT_REASONS = frozenset({"unavailable"})
 #: `NON_RENEWING_PURCHASE` olarak geliyor, yani ürün listesi gerekmiyor.
 REWARD_EVENT_TYPES = frozenset({"INITIAL_PURCHASE", "TRIAL_CONVERTED"})
 
-#: Bekleyen hakedişi İPTAL EDEN olaylar.
+#: Bekleyen hakedişi İPTAL EDEN olay türleri — tür tek başına yetmez, ürün
+#: de süzülür: kararın tek kapısı `hakedisi_dusurur_mu`.
 #:
-#: `CANCELLATION` BİLEREK YOK: RevenueCat'te iptal "otomatik yenilemeyi
-#: kapattı" demektir, para iadesi değil — kullanıcı dönem sonuna kadar
-#: erişimini sürdürür ve o ayın parası bizde kalır. Ortak o aboneyi
-#: gerçekten kazandı; iptali ceza saymak haksız olurdu.
+#: Küme gelir defterinin (`revenueEvents`) TÜR ADLARIYLA karşılaştırılır.
+#: `CANCELLATION` BİLEREK YOK: defterde bu adla duran kayıt yalnız
+#: "otomatik yenileme kapandı"dır (parasal değil) — kullanıcı dönem sonuna
+#: kadar erişimini sürdürür ve o ayın parası bizde kalır; ortak o aboneyi
+#: gerçekten kazandı, iptali ceza saymak haksız olurdu. RevenueCat İADEYİ
+#: de `CANCELLATION` olarak yollar (abonelikte `cancel_reason=
+#: CUSTOMER_SUPPORT`, pakette her CANCELLATION) ama webhook onu deftere ve
+#: bu kapıya `REFUND` adıyla yazar (api/billing.py) — iade buraya `REFUND`
+#: olarak girer, `CANCELLATION` eklemek yalnız yenilemeyi kapatanı vururdu.
 #:
 #: `EXPIRATION` ise 15 günlük pencere içinde anormaldir (aylık abonelik
 #: 30 gün sürer): erken sona erme pratikte iade ya da tahsilat hatasıdır.
@@ -553,12 +559,37 @@ def void_qualification(client, uid: str, reason: str) -> bool:
         return False
 
 
-def _iade_var_mi(client, uid: str, sonra: dt.datetime) -> bool:
-    """`sonra`dan beri bu kullanıcıda iade/erken-sona-erme olayı var mı?
+def hakedisi_dusurur_mu(event_type: Any, product_id: Any) -> bool:
+    """Bu gelir olayı bekleyen ABONELİK hakedişini düşürür mü?
 
-    Webhook kaçırılmış olabilir diye olgunlaşmada ikinci kez bakılır.
-    `revenueEvents(uid ASC, at DESC)` composite indeksi ZATEN var
-    (infra/firestore.indexes.json), yeni indeks gerekmiyor.
+    Webhook (`api/billing._ortaklik_hakedisi`) ve olgunlaştırmadaki ikinci
+    bakış (`_iade_var_mi`) kuralı BURADAN okur. İkisi ayrı yazılsaydı biri
+    paketi sayıp öteki saymayabilirdi: hakediş webhook'ta ayakta kalır, 15
+    gün sonra olgunlaştırmada aynı paket iadesiyle düşerdi.
+
+    Kredi paketi (`wallet.TOKEN_PACKS`) olayı DÜŞÜRMEZ — sahip kararı
+    2026-11-09: paket iadesi ortağın abonelik hakedişini iptal etmez. Ödül
+    yalnız abonelik alımından doğar (`REWARD_EVENT_TYPES`); paket iadesi o
+    alımı geri almaz. Hakedişi abonelik ürününün iadesi ve `EXPIRATION`
+    düşürür.
+
+    Kimliği paket listesinde OLMAYAN ürün (boş alanlı eski kayıt ya da
+    yazım sapması — KT2/K-4) düşürmeye devam eder: paket olduğu ölçülmedi
+    ve karar yalnız listedeki paketler için verildi.
+    """
+    if str(event_type or "") not in VOID_EVENT_TYPES:
+        return False
+    return str(product_id or "") not in wallet.TOKEN_PACKS
+
+
+def _iade_var_mi(client, uid: str, sonra: dt.datetime) -> bool:
+    """`sonra`dan beri bu kullanıcıda hakedişi düşüren bir olay var mı?
+
+    Webhook kaçırılmış olabilir diye olgunlaşmada ikinci kez bakılır; ne
+    sayılacağı webhook'la AYNI kapıdan (`hakedisi_dusurur_mu`) geçer —
+    kredi paketinin iadesi burada da sayılmaz. `revenueEvents(uid ASC,
+    at DESC)` composite indeksi ZATEN var (infra/firestore.indexes.json),
+    yeni indeks gerekmiyor.
     """
     from google.cloud.firestore_v1.base_query import FieldFilter
     try:
@@ -566,7 +597,9 @@ def _iade_var_mi(client, uid: str, sonra: dt.datetime) -> bool:
                   .where(filter=FieldFilter("uid", "==", uid))
                   .where(filter=FieldFilter("at", ">=", sonra))
                   .stream()):
-            if (g.to_dict() or {}).get("eventType") in VOID_EVENT_TYPES:
+            veri = g.to_dict() or {}
+            if hakedisi_dusurur_mu(veri.get("eventType"),
+                                   veri.get("productId")):
                 return True
     except Exception as exc:
         # Sorgu düşerse hakedişi kesinleştirmek YERİNE beklemede bırakmak

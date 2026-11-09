@@ -739,20 +739,21 @@ def debit_refund(uid: str, product_id: str, event_id: str, *,
 
 
 #: `reverse_refund`'ın sonuç durumu (``durum``). Eşleşmeyen geri almada
-#: elle yapılacak iş durumdan duruma TERS yönde — kimi "krediyi elle ver",
-#: kimi "verme, çift olur" — o yüzden webhook her birini ayrı denetim izi
-#: adına çevirir. Tek bir "eşleşmedi" izi bu kararı panele
-#: bırakamıyordu: iki zıt durumu aynı adla yazıyordu.
+#: elle yapılacak iş durumdan duruma farklı, kimi zaman TERS yönde — kimi
+#: "kredi elle gerekebilir", `zaten_geri_alindi` ise "verme, çift olur".
+#: Webhook durumları denetim izi adlarına çevirir (`api/billing.
+#: _GERI_ALMA_IZI`) ve elle işi farklı iki durum aynı adı TAŞIMAZ. Tek ortak
+#: ad `urun_farkli` + `baglanti_yok`: ikisinde de iade bu kimlikle düşülmüş
+#: ama bu geri almaya bağlanamamış, elle karar ``iadeDusulen`` ile — iş aynı
+#: yönde. (Önceki turda `zaten_geri_alindi` de o ada katılıyordu ve panel
+#: çift kredi riskini "elle kredi gerekebilir" hâlinden ayıramıyordu.)
 GERI_ALMA_ESLESTI = "eslesti"
 GERI_ALMA_ISLEM_KIMLIGI_YOK = "islem_kimligi_yok"
 GERI_ALMA_DUSULMUS_IADE_YOK = "dusulmus_iade_yok"
 GERI_ALMA_ZATEN_GERI_ALINDI = "zaten_geri_alindi"
 GERI_ALMA_URUN_FARKLI = "urun_farkli"
 GERI_ALMA_BAGLANTI_YOK = "baglanti_yok"
-#: İade bu işlem kimliğiyle DÜŞÜLMÜŞ ama bu geri almaya bağlanamamış hâller.
-GERI_ALMA_BAGLANAMADI = frozenset({GERI_ALMA_ZATEN_GERI_ALINDI,
-                                   GERI_ALMA_URUN_FARKLI,
-                                   GERI_ALMA_BAGLANTI_YOK})
+GERI_ALMA_OLCULEMEDI = "olculemedi"
 
 
 def reverse_refund(uid: str, product_id: str, event_id: str, *,
@@ -776,23 +777,29 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
       düşülmediği ÖLÇÜLEMEDİ — "düşülmedi, kredi zaten kullanıcıda" demek
       de "düşüldü" demek de uydurma olurdu. Neyin geri yükleneceği
       bilinmediği için yüklenmez; elle bakılır.
-    * ``dusulmus_iade_yok`` — bu işlem kimliğini taşıyan ``refund-*`` kaydı
-      yok: bu defter o işlemin iadesini BU KİMLİKLE düşmedi. Bir sebep,
-      iadenin bu kod canlıya çıkmadan gelip "beklenmeyen olay" diye
-      atılmasıdır — o zaman kredi zaten kullanıcıda ve yüklemek bedava
-      paket olur. Öteki: iade başka bir kimlikle (ya da kimliksiz)
-      düşüldü — RevenueCat belgesi iade ile geri almanın aynı
-      ``transaction_id``'yi taşıdığını yazmıyor — ve kullanıcı parayı
-      yeniden ödediği hâlde kredisiz kaldı; o zaman kredi ELLE verilir.
-      Hangisi olduğu buradan bilinemez; ayırmak için kullanıcının
+    * ``dusulmus_iade_yok`` — ölçülen yalnız şu: bu işlem kimliğini taşıyan
+      ``refund-*`` kaydı YOK (webhook izi
+      ``billing.refund_reversal_no_debit_for_txn``). İadenin hiç
+      düşülmediği ölçülmedi. Bir olasılık, iadenin bu kod canlıya çıkmadan
+      gelip "beklenmeyen olay" diye atılmasıdır — o zaman kredi zaten
+      kullanıcıda ve yüklemek bedava paket olur. Öteki: iade başka bir
+      kimlikle (ya da kimliksiz) düşüldü — RevenueCat belgesi iade ile geri
+      almanın aynı ``transaction_id``'yi taşıdığını yazmıyor — ve kullanıcı
+      parayı yeniden ödediği hâlde kredisiz kaldı; o zaman kredi ELLE
+      verilir. Hangisi olduğu buradan bilinemez; ayırmak için kullanıcının
       ``refund-*`` kayıtlarına bakılır.
-    * ``zaten_geri_alindi`` / ``urun_farkli`` / ``baglanti_yok`` — iade bu
-      kimlikle DÜŞÜLMÜŞ ama bu geri almaya bağlanamadı: bağlantı başka bir
-      geri alma olayıyla zaten geri yüklendi (yeniden yüklemek çift kredi
-      olur — elle de VERİLMEZ); bağlı iade başka bir ürünündü; ya da
+    * ``zaten_geri_alindi`` — iade bu kimlikle düşülmüş ve bağlantısı
+      başka bir geri alma olayıyla ZATEN geri yüklenmiş. Yeniden yüklemek
+      çift kredi olur — elle de VERİLMEZ.
+    * ``urun_farkli`` / ``baglanti_yok`` — iade bu kimlikle DÜŞÜLMÜŞ ama
+      bu geri almaya bağlanamadı: bağlı iade başka bir ürünündü; ya da
       ``refund-*`` kaydı var ama bağlantı dokümanı yok (``debit_refund``
       ikisini aynı transaction'da yazar — bu ancak elle değiştirilmiş
       veride olur). Elle karar ``iadeDusulen`` ile verilir.
+    * ``olculemedi`` — bağlantı yok ve ``refund-*`` araması DÜŞTÜ: bu
+      kimlikle düşüm olup olmadığı ölçülemedi. Arama yalnız durumu ayırmak
+      için yapılır (krediyi ve bakiyeyi değiştirmez); düşmesi webhook'u
+      düşürmez, durum bu adla yazılır ve elle bakılır.
 
     Dönüş: ``{"yeni": bu çağrı mı işledi, "eslesti", "yuklenen": eklenen
     kredi, "durum", "iadeDusulen": bu kimlikle düşülmüş kredi (bilinmiyorsa
@@ -848,14 +855,31 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
             # Bağlantıya güvenip burada durmak, bağlantısı kaybolmuş bir
             # düşümü "hiç düşülmedi" diye yazardı.
             from google.cloud.firestore_v1.base_query import FieldFilter
-            iadeler = [
-                (k.to_dict() or {}) for k in (
-                    ref.collection("ledger")
-                    .where(filter=FieldFilter("transactionId", "==",
-                                              transaction_id))
-                    .stream(transaction=txn))]
-            iadeler = [k for k in iadeler if k.get("type") == "refund"]
-            if iadeler:
+            try:
+                iadeler = [
+                    (k.to_dict() or {}) for k in (
+                        ref.collection("ledger")
+                        .where(filter=FieldFilter("transactionId", "==",
+                                                  transaction_id))
+                        .stream(transaction=txn))]
+            except Exception as exc:
+                # Bu arama YALNIZ teşhis: eşleşme zaten yok, kredi
+                # yüklenmeyecek; sonuç yalnız `durum`u ayırır. Düşmesi
+                # eskiden istisnayı webhook'a taşıyıp 500 döndürüyordu ve
+                # gelir kaydı (webhook'ta bu çağrıdan SONRA) hiç
+                # yazılmıyordu. Kapı yalnız aramanın istisnasını tutar;
+                # aynı arıza commit'i de düşürürse webhook yine 500 döner.
+                logger.warning("İade araması düştü (uid=%s işlem=%s): %s",
+                               uid, transaction_id, exc)
+                iadeler = None
+            # Aynı `transactionId`yi geri alma kayıtları (`reversal-*`) da
+            # taşır: eşleşmemiş eski bir geri almayı iade saymak "iade
+            # düşülmüş, bağlantısı yok" yazardı.
+            if iadeler is not None:
+                iadeler = [k for k in iadeler if k.get("type") == "refund"]
+            if iadeler is None:
+                durum = GERI_ALMA_OLCULEMEDI
+            elif iadeler:
                 durum = GERI_ALMA_BAGLANTI_YOK
                 iade_dusulen = sum(max(int(k.get("debited", 0) or 0), 0)
                                    for k in iadeler)

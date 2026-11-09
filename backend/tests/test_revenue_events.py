@@ -371,6 +371,55 @@ def test_U16_abonelik_iadesi_onceki_kayit_yoksa_willRenew_YAZMAZ(depo):
     assert "willRenew" not in depo.docs["users/u/private/subscription"]
 
 
+@uygulama_gerekir
+@pytest.mark.parametrize("onceki", [True, False, None],
+                         ids=["acik", "kapali", "kayit-yok"])
+def test_U16_REFUND_takma_adi_da_willRenew_ZORLAMAZ(depo, onceki):
+    """`REFUND` takma adı da iadedir ve yenileme hakkında bir şey söylemez.
+    Koruma `iade` bayrağına bağlı, `CANCELLATION`a değil: yalnız
+    `CUSTOMER_SUPPORT`a bağlansaydı takma ad "yenilenecek" (`True`)
+    yazardı — kapalı yenileme açık, bilinmeyen yenileme ölçülmüş görünürdü."""
+    if onceki is not None:
+        depo.docs["users/u/private/subscription"] = {
+            "active": True, "productId": "rytho_plus_monthly",
+            "willRenew": onceki}
+    with TestClient(app) as client:
+        yanit = _gonder(client, {**_SATIS, "type": "REFUND",
+                                 "id": "iade-takma",
+                                 "expiration_at_ms": _GECMIS_MS})
+
+    assert yanit.json()["active"] is False
+    abonelik = depo.docs["users/u/private/subscription"]
+    if onceki is None:
+        assert "willRenew" not in abonelik
+    else:
+        assert abonelik["willRenew"] is onceki
+    assert depo.docs["revenueEvents/iade-takma"]["eventType"] == "REFUND"
+
+
+@uygulama_gerekir
+def test_paket_iadesi_bekleyen_abonelik_hakedisini_DUSURMEZ(depo):
+    """Sahip kararı (2026-11-09), uçtan uca: paket iadesi webhook'ta
+    deftere `REFUND` adıyla girer ve ortaklık kapısına ulaşır; kapı ürünü
+    süzüp abonelik hakedişine dokunmaz. Gelir yine iade kovasında."""
+    depo.docs["users/u/private/attribution"] = {"partnerId": "p-1"}
+    depo.docs["partnerQualifications/u"] = {"status": "pending",
+                                            "partnerId": "p-1"}
+    with TestClient(app) as client:
+        _gonder(client, {"type": "CANCELLATION",
+                         "cancel_reason": "CUSTOMER_SUPPORT",
+                         "app_user_id": "u", "id": "paket-iade-2",
+                         "product_id": "rytho_tokens_small",
+                         "transaction_id": "GPA.1-2-4", "store": "PLAY_STORE",
+                         "price": -1.99})
+
+    assert depo.docs["revenueEvents/paket-iade-2"]["eventType"] == "REFUND"
+    assert depo.docs["revenueEvents/paket-iade-2"]["partnerId"] == "p-1"
+    hakedis = depo.docs["partnerQualifications/u"]
+    assert hakedis["status"] == "pending"
+    assert "voidReason" not in hakedis
+
+
 # ---------------------------------------------------------------------------
 # U16 şüpheci turu: abonelikte REFUND_REVERSED. Belgenin örneği haftalık
 # abonelik, son kullanma olayın kendi anından ~39 sn önce (dönemin olağan
