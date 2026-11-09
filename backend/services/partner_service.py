@@ -135,14 +135,21 @@ REWARD_EVENT_TYPES = frozenset({"INITIAL_PURCHASE", "TRIAL_CONVERTED"})
 #: de süzülür: kararın tek kapısı `hakedisi_dusurur_mu`.
 #:
 #: Küme gelir defterinin (`revenueEvents`) TÜR ADLARIYLA karşılaştırılır.
-#: `CANCELLATION` BİLEREK YOK: defterde bu adla duran kayıt yalnız
-#: "otomatik yenileme kapandı"dır (parasal değil) — kullanıcı dönem sonuna
-#: kadar erişimini sürdürür ve o ayın parası bizde kalır; ortak o aboneyi
-#: gerçekten kazandı, iptali ceza saymak haksız olurdu. RevenueCat İADEYİ
-#: de `CANCELLATION` olarak yollar (abonelikte `cancel_reason=
-#: CUSTOMER_SUPPORT`, pakette her CANCELLATION) ama webhook onu deftere ve
-#: bu kapıya `REFUND` adıyla yazar (api/billing.py) — iade buraya `REFUND`
-#: olarak girer, `CANCELLATION` eklemek yalnız yenilemeyi kapatanı vururdu.
+#: `CANCELLATION` BİLEREK YOK: BUGÜNKÜ webhook'un deftere bu adla yazdığı
+#: kayıt yalnız "otomatik yenileme kapandı"dır (parasal değil) — kullanıcı
+#: dönem sonuna kadar erişimini sürdürür ve o ayın parası bizde kalır;
+#: ortak o aboneyi gerçekten kazandı, iptali ceza saymak haksız olurdu.
+#: RevenueCat İADEYİ de `CANCELLATION` olarak yollar (abonelikte
+#: `cancel_reason=CUSTOMER_SUPPORT`, pakette her CANCELLATION) ve bugünkü
+#: webhook onu deftere ve bu kapıya `REFUND` adıyla yazar (api/billing.py)
+#: — iade buraya `REFUND` olarak girer, `CANCELLATION` eklemek yalnız
+#: yenilemeyi kapatanı vururdu. ⚠️ Bu "yalnız" U16'dan ÖNCE yazılmış
+#: kayıtlar için geçerli DEĞİL: o dönemin backend'i abonelik iadesini de
+#: parasal olmayan `CANCELLATION` olarak deftere yazıyordu (U16 öncesi
+#: `api/billing.py` `_NON_MONETARY_EVENTS`, kaynaktan okundu; üretimde
+#: böyle kaç kayıt olduğu sayılmadı). O kayıtlarda iade ile yenilemeyi
+#: kapatmak tür adından ayırt edilmez — ayıran yalnız (varsa)
+#: `cancelReason` alanı ve bu kapı ona bakmaz.
 #:
 #: `EXPIRATION` ise 15 günlük pencere içinde anormaldir (aylık abonelik
 #: 30 gün sürer): erken sona erme pratikte iade ya da tahsilat hatasıdır.
@@ -575,7 +582,14 @@ def hakedisi_dusurur_mu(event_type: Any, product_id: Any) -> bool:
 
     Kimliği paket listesinde OLMAYAN ürün (boş alanlı eski kayıt ya da
     yazım sapması — KT2/K-4) düşürmeye devam eder: paket olduğu ölçülmedi
-    ve karar yalnız listedeki paketler için verildi.
+    ve karar yalnız listedeki paketler için verildi. Bu İHTİYATLI bir
+    varsayılan, sahip kararı DEĞİL: karar "yalnız abonelik iadesi
+    düşürür"dü ve liste dışı/boş kimlikli iade o kararın kapsamadığı,
+    üzerine karar verilmemiş bir kenar. Örnek: Play'de kimliği bir harf
+    sapmış bir kredi paketinin (KT2/K-4 vakası) deftere `REFUND` olarak
+    yazılan iadesi gerçekte paket iadesidir ama burada abonelik iadesi
+    gibi hakedişi düşürür. Kenar sahibe sorulmadan genişletilmez ya da
+    daraltılmaz.
     """
     if str(event_type or "") not in VOID_EVENT_TYPES:
         return False

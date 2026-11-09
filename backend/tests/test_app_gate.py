@@ -545,6 +545,62 @@ def test_rules_appbuild_listede_ve_degismez():
             in kurallar), "değişmezlik eşitlik ile kurulmamış."
 
 
+def _kurallar_yorumsuz() -> str:
+    """Kural dosyası, yorumları atılmış ve boşlukları teke inmiş.
+
+    test_engelleme'deki tek geçişin aynısı (depo deseni: her bekçi kendi
+    kopyasını taşır). Yorum atılmazsa korumayı ANLATAN yorum — bu dosyada
+    `sunucuAlaniDegismedi('platform')` yorumda da geçebilir — koruma
+    silinse bile bekçiyi geçirirdi (CLAUDE.md §5).
+    """
+    import re
+    metin = _repo_dosyasi("infra", "firestore.rules")
+    metin = re.sub(r"//[^\n]*|/\*.*?\*/", " ", metin, flags=re.S)
+    return " ".join(metin.split())
+
+
+@pytest.mark.parametrize("baslik", ["iOS", "android"])
+def test_rules_surum_aynasinin_her_alani_sunucu_alani_platform_dahil(
+        monkeypatch, baslik):
+    """`platform` sunucu alanı: sürüm aynası (`remember_build`) onu
+    `appBuild` ile ÇİFT yazıyor ve K9 doğrulaması + "eşiğin altında"
+    sayımı çifti okuyor. Alan `hasOnly` listesindeydi ama
+    `sunucuAlanlariDegismedi()`de YOKTU: kimlikli kullanıcı kendi
+    profilindeki platformu SDK ile değiştirebiliyordu — iOS'ta gördüğü
+    sürümü "android" yazıp Android eşiğinin K9 kanıtı yapabilir, ya da iOS
+    sayımına girip çıkabilirdi. `appBuild` aynı sebeple değişmezdi; çiftin
+    yarısı korunuyordu.
+
+    Alan listesi elle sayılmaz, aynanın GERÇEK yazımından okunur: aynaya
+    yeni bir alan eklenip kurala girmezse bu test kızarır."""
+    import re
+    depo = SahteFirestore({"users/u1": {}})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    app_gate.remember_build("u1", 54, baslik)
+    yazilan = set(depo.docs["users/u1"])
+    # Tanık: ayna platformu gerçekten yazıyor — boş küme bekçiyi kör
+    # bırakırdı.
+    assert {"appBuild", "platform"} <= yazilan
+
+    kurallar = _kurallar_yorumsuz()
+    bas = kurallar.index("function sunucuAlanlariDegismedi()")
+    govde = kurallar[kurallar.index("{", bas) + 1:kurallar.index("}", bas)]
+    degismez = set(re.findall(
+        r"sunucuAlaniDegismedi\(\s*['\"](\w+)['\"]\s*\)", govde))
+    assert yazilan - degismez == set(), (
+        "sürüm aynasının yazdığı alan istemciye açık: "
+        f"{sorted(yazilan - degismez)}")
+
+    kullanici = kurallar.index("match /users/{uid}")
+    liste_bas = kurallar.index("hasOnly([", kullanici)
+    liste = kurallar[liste_bas:kurallar.index("])", liste_bas)]
+    for alan in yazilan:
+        # Listede olmazsa istemcinin merge yazımları düşer (KT1).
+        assert re.search(rf"['\"]{alan}['\"]", liste), alan
+    kural = kurallar[kullanici:kurallar.index("allow delete", kullanici)]
+    assert "sunucuAlanlariDegismedi()" in kural
+
+
 def test_deploy_betigi_min_build_envini_yazmaz():
     """Sıcak anahtarın varlık sebebi: `--set-env-vars` içindeki
     `RYTHO_MIN_BUILD=0` her deploy'da elle verilen eşiği sessizce
@@ -720,7 +776,8 @@ def test_hermetik_pin_ios_esigini_de_sifirlar(monkeypatch):
 ])
 def test_ayna_platformu_istemcinin_yazimiyla_yazar(monkeypatch, baslik,
                                                     beklenen):
-    """Değer istemcinin KENDİ yazımı: U29'dan önce profile yalnız
+    """Yazılan, gelen dizge değil sözlüğün sabiti ("ios" de "iOS" olur) ve
+    sabit resmî istemcinin yazımıyla AYNI: U29'dan önce profile yalnız
     `device._claim` yazıyordu, normalizasyonsuz, ve mobil istemci "iOS"
     yolluyor (`device_session.dart`, koddan okundu — üretimdeki kayıtlar
     sayılmadı); adminStats platform kırılımı ham değere göre sayıyor —

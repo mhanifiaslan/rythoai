@@ -16,6 +16,10 @@ yanlış gösteriyordu.
   basıyordu; `dusulmus_iade_yok` ölçülenden ("bu kimliği taşıyan iade
   kaydı yok") fazlasını söylüyor. Not artık webhook iziyle aynı dili
   kullanıyor.
+* (U16 kapanış) Sistem sekmesi aynı durumu webhook izinin `durum`
+  parametresinde HÂLÂ ham basıyordu. Sebep metni artık tek kopya:
+  `sozluk.js` `GERI_ALMA_DURUMU` / `geriAlmaSebebi`; 360 notu ve denetim
+  izi ayrıntısı (`parametreDegeri('durum', …)`) ikisi de oradan okur.
 
 Panel bağımsız vanilla JS ve tarayıcıda koşan testi yok; davranış testi
 `node` varsa üç yardımcıyı gerçekten çalıştırır, yoksa atlanır (Windows
@@ -37,8 +41,10 @@ from pathlib import Path
 
 import pytest
 
-_KULLANICILAR = (Path(__file__).resolve().parents[2]
-                 / "web" / "rytho-admin" / "gorunumler" / "kullanicilar.js")
+_PANEL = Path(__file__).resolve().parents[2] / "web" / "rytho-admin"
+_KULLANICILAR = _PANEL / "gorunumler" / "kullanicilar.js"
+_SOZLUK = _PANEL / "sozluk.js"
+_SISTEM = _PANEL / "gorunumler" / "sistem.js"
 
 
 def _yorumsuz(kaynak: str) -> str:
@@ -82,8 +88,8 @@ def _yorumsuz(kaynak: str) -> str:
     return "".join(cikti)
 
 
-def _kod() -> str:
-    return _yorumsuz(_KULLANICILAR.read_text(encoding="utf-8"))
+def _kod(yol: Path = _KULLANICILAR) -> str:
+    return _yorumsuz(yol.read_text(encoding="utf-8"))
 
 
 def _fonksiyon(kod: str, ad: str) -> str:
@@ -99,7 +105,9 @@ def _defter_haritasi(kod: str) -> str:
 
 
 def _sebep_haritasi(kod: str) -> str:
-    bas = kod.index("  var GERI_ALMA_SEBEBI = {")
+    """Sebep haritası `sozluk.js`te (tek kopya) — `kod` o dosyanın
+    yorumsuz metni olmalı."""
+    bas = kod.index("  var GERI_ALMA_DURUMU = {")
     return kod[bas:kod.index("};", bas) + 2]
 
 
@@ -150,11 +158,37 @@ def test_geri_alma_sebebi_her_cuzdan_durumunu_tanir():
     girmezse ham adıyla basılır — bu bekçi onu yakalar. Durumlar
     modülden okunur, elle sayılmaz."""
     from core import wallet
-    harita = _sebep_haritasi(_kod())
+    harita = _sebep_haritasi(_kod(_SOZLUK))
     anahtarlar = set(re.findall(r"^\s*(\w+)\s*:", harita, re.M))
     durumlar = {deger for ad, deger in vars(wallet).items()
                 if ad.startswith("GERI_ALMA_") and isinstance(deger, str)}
     assert durumlar - {wallet.GERI_ALMA_ESLESTI} == anahtarlar
+
+
+def test_geri_alma_sebebi_TEK_kopya_iki_gosterim_de_sozlukten():
+    """360 defter notu ve Sistem sekmesindeki webhook izi aynı durumu
+    basıyor. Harita bir dönem yalnız 360'ta yaşadı ve Sistem ham adı
+    basıyordu (`dusulmus_iade_yok` — "düşülmüş iade yok", ölçülmemiş
+    anlam). İkinci bir kopya ayrışır: 360 haritayı yerelde tutamaz, notu
+    sözlüğün `geriAlmaSebebi`nden okur; sözlük `durum` parametresini
+    adıyla ve değerini aynı yardımcıdan basar."""
+    kullanicilar = _kod()
+    assert "GERI_ALMA_" not in kullanicilar, \
+        "360 sebep haritasının yerel kopyasını taşıyor"
+    for durum in ("dusulmus_iade_yok", "olculemedi", "zaten_geri_alindi"):
+        assert durum not in kullanicilar, durum
+    assert re.search(r"S\(\)\.geriAlmaSebebi\(\s*k\.durum\s*\)",
+                     _fonksiyon(kullanicilar, "defterNotu"))
+    sozluk = _kod(_SOZLUK)
+    parametre = sozluk[sozluk.index("  var PARAMETRE = {"):]
+    parametre = parametre[:parametre.index("};")]
+    assert re.search(r"\bdurum\s*:\s*'[^']+'", parametre), \
+        "PARAMETRE'de `durum` adı yok"
+    assert re.search(r"anahtar\s*===\s*'durum'\s*\)\s*return\s+"
+                     r"geriAlmaSebebi\(",
+                     _fonksiyon(sozluk, "parametreDegeri"))
+    # Sistem'in denetim izi ayrıntısı değeri sözlükten geçirir (ham basmaz).
+    assert "S().parametreDegeri(a, params[a])" in _kod(_SISTEM)
 
 
 # ---------------------------------------------------------------------------
@@ -168,8 +202,13 @@ _NODE = shutil.which("node")
 def test_yardimcilar_davranis():
     kod = _kod()
     betik = "\n".join([
+        # Sözlük tarayıcıdaki gibi `window.RY`'ye kurulur; 360'ın `S()`
+        # yardımcısı (kullanicilar.js) oradan okur.
+        "var window = {};",
+        _SOZLUK.read_text(encoding="utf-8"),
+        "var RY = window.RY;",
+        "function S() { return RY.sozluk; }",
         _defter_haritasi(kod),
-        _sebep_haritasi(kod),
         _fonksiyon(kod, "defterSatirlari"),
         _fonksiyon(kod, "defterMiktari"),
         _fonksiyon(kod, "defterNotu"),
@@ -192,7 +231,12 @@ def test_yardimcilar_davranis():
         " kimlikler: satirlar.map(function (k) { return k.id; }),",
         " miktar: satirlar.map(defterMiktari),",
         " not: satirlar.map(defterNotu),",
-        " isaret: DEFTER.refund_reversal[1]}));",
+        " isaret: DEFTER.refund_reversal[1],",
+        # Sistem sekmesi: webhook izinin `durum` parametresi.
+        " izAdi: S().parametreAdi('durum'),",
+        " izDegeri: ['dusulmus_iade_yok', 'olculemedi', 'zaten_geri_alindi',"
+        "   'yeni_durum', 'toString'].map(function (d) {"
+        "     return S().parametreDegeri('durum', d); })}));",
     ])
     cikti = subprocess.run([_NODE, "-e", betik], capture_output=True,
                            text=True, timeout=30, check=True).stdout
@@ -213,3 +257,8 @@ def test_yardimcilar_davranis():
         # Nesne prototipindeki ad haritadan okunmaz (fonksiyon metni basılmaz).
         "eşleşmedi, kredi yüklenmedi (toString)"]
     assert sonuc["isaret"] == "+"
+    # Denetim izi: ad Türkçe, değer 360 notuyla AYNI metin (tek kopya).
+    assert sonuc["izAdi"] == "Eşleşmeme sebebi"
+    assert sonuc["izDegeri"] == [
+        "bu işlem kimliğiyle iade kaydı yok", "iade kaydı aranamadı",
+        "bu iade zaten geri yüklenmiş", "yeni_durum", "toString"]

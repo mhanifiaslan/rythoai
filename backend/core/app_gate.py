@@ -69,20 +69,28 @@ PLATFORM_HEADER = "x-device-platform"
 PLATFORM_IOS = "ios"
 PLATFORM_VARSAYILAN = "varsayilan"
 
-#: Profildeki `users/{uid}.platform` yazımı: başlık küçük harfe indirilip
-#: bu sözlükten geçer. Alanın TEK yazanı sürüm aynası (`remember_build`),
-#: `appBuild` ile AYNI `update`'te; `core/device._claim` U29 son turundan
-#: beri profile yazmıyor (gerekçe orada: çift ayrı yazılınca bozulabiliyordu).
-#: Değerler istemcinin KENDİ yazımı ("iOS", "android"): U29'dan önce alanı
-#: yalnız `_claim` yazıyordu, normalizasyonsuz — değer açık devirde
-#: `/device/claim` gövdesinin `platform`'undan, otomatik devralmada
-#: `X-Device-Platform` başlığından geliyordu ve mobil istemci ikisini de
+#: Profildeki `users/{uid}.platform` yazımı. Alanın TEK yazanı sürüm aynası
+#: (`remember_build`), `appBuild` ile AYNI `update`'te; `core/device._claim`
+#: U29 son turundan beri profile yazmıyor (gerekçe orada: çift ayrı
+#: yazılınca bozulabiliyordu).
+#:
+#: Bugünkü değerin KAYNAĞI: aynı isteğin `X-Device-Platform` başlığı —
+#: `core/auth.get_current_user` onu, `X-App-Build` de varsa,
+#: `remember_build`'e geçirir; başlık burada boşlukları atılıp küçük harfe
+#: indirilir ve bu sözlükten geçer. Yazılan, istemcinin gönderdiği ham dizge
+#: DEĞİL, sözlüğün sabit değeridir ("IOS" gelse de "iOS" yazılır).
+#:
+#: Sabit değerler ("iOS", "android") resmî istemcinin gönderdiği yazımla
+#: AYNI seçildi: mobil istemci başlığı (ve `/device/claim` gövdesini)
 #: `defaultTargetPlatform.name`'den dolduruyor (`device_session.dart`
-#: `devicePlatform`, koddan okundu; üretimdeki kayıtlar SAYILMADI).
-#: adminStats platform kırılımı ham değere göre sayıyor: kanonik "ios"
-#: yazmak, o istemcinin bıraktığı "iOS" kayıtlarıyla tek platformu iki
-#: satıra bölerdi. Listede olmayan değer YAZILMAZ: başlık istemcinin
-#: denetiminde, profil dokümanına keyfî dizge girmesin.
+#: `devicePlatform`, koddan okundu). U29'dan önce alanı yalnız `_claim`
+#: yazıyordu, normalizasyonsuz ve ham — açık devirde gövdenin `platform`'u,
+#: ilk sahiplenme ve otomatik devralmada (`enforce_single_device`) yine
+#: `X-Device-Platform` başlığı; yani o dönemin resmî istemci kayıtları da
+#: bu yazımda (üretimdeki kayıtlar SAYILMADI). adminStats platform kırılımı
+#: ham değere göre sayıyor: kanonik "ios" yazmak, o kayıtların "iOS"uyla tek
+#: platformu iki satıra bölerdi. Listede olmayan değer YAZILMAZ: başlık
+#: istemcinin denetiminde, profil dokümanına keyfî dizge girmesin.
 _AYNA_PLATFORM = {"ios": "iOS", "android": "android"}
 
 #: iOS eşiğinin doğrulaması ve sayımı `platform in` ile bu yazımları süzer:
@@ -381,13 +389,18 @@ def build_seen_at_or_above(value: int, platform: Any = None) -> bool | None:
     * Varsayılan (Android): platformu iOS OLMAYAN kullanıcı — `android`,
       iOS kümesi dışında herhangi bir değer ya da platform alanı hiç
       olmayan profil. **Platformu kaydedilmemiş profiller Android kanıtı
-      sayılır** (bilerek): U29'a kadar sürüm aynası platform yazmıyordu,
-      o dönemin profilleri platformsuz; kapıda da başlıksız/tanınmayan
-      istek varsayılan eşiğe düşüyor. iOS kullanıcısı kanıt DEĞİL: U29'un
-      ters yönü — iPad'de 55 açılınca, Play'de 55 yokken Android eşiği 55'e
-      yazılabiliyordu ve her Android kullanıcısı mağazada olmayan pakete
-      kilitlenirdi. Kaydedilmemişi de kapsayan bir sorgu yok (`not-in`
-      alanı olmayan dokümanı dışlar), o yüzden süzme bellekte:
+      sayılır** (bilerek): U29'a kadar sürüm aynası platform yazmıyordu;
+      alanı yalnız `device._claim` yazıyordu — ücretli abonenin cihaz
+      kaydında (ilk sahiplenme ya da devir), platform biliniyorsa. Yani
+      o dönemde ücretsiz kullanıcıların ve cihaz kaydı hiç yazılmamış
+      abonelerin profilleri platformsuzdu (koddan; üretim sayılmadı) ve
+      sürüm aynası yeniden yazana kadar öyle kalır; kapıda da
+      başlıksız/tanınmayan istek varsayılan eşiğe düşüyor. iOS kullanıcısı
+      kanıt DEĞİL: U29'un ters yönü — iPad'de 55 açılınca, Play'de 55
+      yokken Android eşiği 55'e yazılabiliyordu ve her Android kullanıcısı
+      mağazada olmayan pakete kilitlenirdi. Kaydedilmemişi de kapsayan bir
+      sorgu yok (`not-in` alanı olmayan dokümanı dışlar), o yüzden süzme
+      bellekte:
 
       1. `appBuild >= value` sorgusu (tek alan dizini, otomatik) en çok
          `K9_ORNEKLEM` kayıt döndürür.

@@ -745,8 +745,9 @@ def debit_refund(uid: str, product_id: str, event_id: str, *,
 #: _GERI_ALMA_IZI`) ve elle işi farklı iki durum aynı adı TAŞIMAZ. Tek ortak
 #: ad `urun_farkli` + `baglanti_yok`: ikisinde de iade bu kimlikle düşülmüş
 #: ama bu geri almaya bağlanamamış, elle karar ``iadeDusulen`` ile — iş aynı
-#: yönde. (Önceki turda `zaten_geri_alindi` de o ada katılıyordu ve panel
-#: çift kredi riskini "elle kredi gerekebilir" hâlinden ayıramıyordu.)
+#: yönde. (Önceki turda `zaten_geri_alindi` de o ada katılıyordu ve
+#: denetim izinin EYLEM ADI çift kredi riskini "elle kredi gerekebilir"
+#: hâlinden ayıramıyordu; ayrım yalnız izin ham `durum` parametresindeydi.)
 GERI_ALMA_ESLESTI = "eslesti"
 GERI_ALMA_ISLEM_KIMLIGI_YOK = "islem_kimligi_yok"
 GERI_ALMA_DUSULMUS_IADE_YOK = "dusulmus_iade_yok"
@@ -799,7 +800,15 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
     * ``olculemedi`` — bağlantı yok ve ``refund-*`` araması DÜŞTÜ: bu
       kimlikle düşüm olup olmadığı ölçülemedi. Arama yalnız durumu ayırmak
       için yapılır (krediyi ve bakiyeyi değiştirmez); düşmesi webhook'u
-      düşürmez, durum bu adla yazılır ve elle bakılır.
+      düşürmez, durum bu adla yazılır ve elle bakılır. Bedeli, bilerek
+      kabul edilen: eski yolda arama düşünce webhook 500 dönüyordu ve
+      RevenueCat olayı YENİDEN deniyordu — geçici bir arızada sonraki
+      deneme durumu ölçebilirdi (ama düşen denemede gelir kaydı
+      yazılmıyordu). Bu yolda ``reversal-{olay}`` kaydı ``olculemedi`` ile
+      yazılır ve webhook 200 döner; aynı olayın herhangi bir tekrarı o
+      kaydı okuyup döner. Yani geçici bir arıza da KALICI bir
+      ``olculemedi`` bırakır, kendiliğinden düzelmez — elle bakış onu
+      ``refund-*`` kayıtlarından ayırır.
 
     Dönüş: ``{"yeni": bu çağrı mı işledi, "eslesti", "yuklenen": eklenen
     kredi, "durum", "iadeDusulen": bu kimlikle düşülmüş kredi (bilinmiyorsa
@@ -866,9 +875,12 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
                 # Bu arama YALNIZ teşhis: eşleşme zaten yok, kredi
                 # yüklenmeyecek; sonuç yalnız `durum`u ayırır. Düşmesi
                 # eskiden istisnayı webhook'a taşıyıp 500 döndürüyordu ve
-                # gelir kaydı (webhook'ta bu çağrıdan SONRA) hiç
-                # yazılmıyordu. Kapı yalnız aramanın istisnasını tutar;
-                # aynı arıza commit'i de düşürürse webhook yine 500 döner.
+                # gelir kaydı (webhook'ta bu çağrıdan SONRA) o denemede
+                # yazılmıyordu; RevenueCat olayı yeniden deniyordu. Kapı
+                # yalnız aramanın istisnasını tutar; aynı arıza commit'i
+                # de düşürürse webhook yine 500 döner. Commit geçerse kayıt
+                # `olculemedi` ile KALICI olur — geçici arıza da; bedel
+                # docstring'de.
                 logger.warning("İade araması düştü (uid=%s işlem=%s): %s",
                                uid, transaction_id, exc)
                 iadeler = None

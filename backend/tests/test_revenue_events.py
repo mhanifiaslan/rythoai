@@ -579,9 +579,11 @@ def test_U16_siradan_iptal_DAVRANISINI_korur(depo, sebep):
 
 @uygulama_gerekir
 def test_U16_abonelik_iadesi_bekleyen_ortak_hakedisini_dusurur(depo):
-    """Ortaklık iade kapısı (`VOID_EVENT_TYPES`) yalnız REFUND adını
-    tanıyor. İade parasal olmayan CANCELLATION diye yazılsaydı iade
-    edilmiş abonenin hakedişi beklemede kalırdı."""
+    """Ortaklık iade kapısı tür + ürün kapısıdır
+    (`partner_service.hakedisi_dusurur_mu`): tür olarak iadede yalnız
+    REFUND adını tanır, ürün olarak kredi paketini saymaz. Abonelik iadesi
+    parasal olmayan CANCELLATION diye yazılsaydı tür kapısından geçmez ve
+    iade edilmiş abonenin hakedişi beklemede kalırdı."""
     depo.docs["users/u/private/attribution"] = {"partnerId": "p-1"}
     depo.docs["partnerQualifications/u"] = {"status": "pending",
                                             "partnerId": "p-1"}

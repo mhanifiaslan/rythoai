@@ -105,7 +105,8 @@
   EYLEMLER.forEach(function (x) { EYLEM[x[0]] = x; });
 
   /* Denetim kaydı `params` anahtarları → ad. Değerler `parametreDegeri`
-     ile ayrıca çevrilir (ortam, tür, durum, evet/hayır). */
+     ile ayrıca çevrilir (ortam, tür, durum, iade geri alma sebebi,
+     evet/hayır). */
   var PARAMETRE = {
     reason: 'Gerekçe', email: 'E-posta', type: 'Tür', force: 'Saat penceresi yok sayıldı',
     filters: 'Süzgeçler', days: 'Gün', env: 'Ortam', amount: 'Miktar', kind: 'Bağlantı türü',
@@ -114,10 +115,33 @@
     grant: 'Erişim', from: 'Başlangıç', to: 'Bitiş', date: 'Gün', currency: 'Para birimi',
     rewardTry: 'Ödül (₺)', active: 'Aktif', contact: 'İletişim', uid: 'Hesap',
     plan: 'Plan', language: 'Dil', platform: 'Platform', disabled: 'Devre dışı',
-    activeSince: 'Şu tarihten beri aktif', minPayout: 'Alt sınır', payoutCurrency: 'Ödeme birimi'
+    activeSince: 'Şu tarihten beri aktif', minPayout: 'Alt sınır', payoutCurrency: 'Ödeme birimi',
+    durum: 'Eşleşmeme sebebi'
   };
   var SEVIYE = { info: 'Bilgi', warn: 'Uyarı' };
   var BAGLANTI = { reset: 'Şifre sıfırlama', verify: 'E-posta doğrulama' };
+
+  /* Eşleşmeyen iade geri almasının sebebi (`wallet.reverse_refund` `durum`).
+     İki yerde görünür: Kullanıcı 360 defter notu ve Sistem sekmesinde
+     webhook izinin (`api/billing._GERI_ALMA_IZI`) `durum` parametresi. Tek
+     kopya burada; Sistem eskiden ham adı basıyordu ve `dusulmus_iade_yok`
+     ("düşülmüş iade yok") ölçülenden fazlasını söylüyordu — ölçülen
+     yalnız "bu işlem kimliğini taşıyan iade kaydı yok". Metin ÖLÇÜLENİ
+     söyler. Tanınmayan durum ham adıyla döner (iz kaybolmasın); nesne
+     prototipindeki adlar (`toString`…) haritadan OKUNMAZ, ham kalır. */
+  var GERI_ALMA_DURUMU = {
+    islem_kimligi_yok: 'olayda işlem kimliği yok',
+    dusulmus_iade_yok: 'bu işlem kimliğiyle iade kaydı yok',
+    zaten_geri_alindi: 'bu iade zaten geri yüklenmiş',
+    urun_farkli: 'bağlı iade başka ürünün',
+    baglanti_yok: 'iade kaydı var, bağlantısı yok',
+    olculemedi: 'iade kaydı aranamadı'
+  };
+  function geriAlmaSebebi(d) {
+    if (d == null || d === '') return '';
+    var s = String(d);
+    return Object.prototype.hasOwnProperty.call(GERI_ALMA_DURUMU, s) ? GERI_ALMA_DURUMU[s] : s;
+  }
 
   /* Dikkat zili kalemleri (admin_service.attention `tur`). Eski/alternatif
      anahtarlar aynı kaleme bağlanır; rota ve seviye sunucudan gelirse o
@@ -180,6 +204,7 @@
     if (anahtar === 'plan') return PLAN[s] || s;
     if (anahtar === 'language') return DIL[s] || s;
     if (anahtar === 'platform') return PLATFORM[s] || s;
+    if (anahtar === 'durum') return geriAlmaSebebi(s);
     return s;
   }
 
@@ -202,6 +227,7 @@
     eylem: function (k) { return EYLEM[k] || [k, String(k || '—'), 'denetim', '']; },
     parametreAdi: function (k) { return PARAMETRE[k] || String(k); },
     parametreDegeri: parametreDegeri,
+    geriAlmaSebebi: geriAlmaSebebi,
     evetHayir: evetHayir,
     dikkat: dikkat,
     bildirimTurleriKaydet: bildirimTurleriKaydet,

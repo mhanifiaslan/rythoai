@@ -480,13 +480,23 @@ def test_profil_platformu_surum_aynasinin_yazimiyla_yazilir(
                                  "otomatik_devralma"])
 @pytest.mark.parametrize("gelen", ["android", "iOS", "web", "x" * 500, "",
                                    None])
+@pytest.mark.parametrize("profil", [{"appBuild": 55, "platform": "iOS"},
+                                    {"appBuild": 55}],
+                         ids=["platformlu", "platformsuz"])
 def test_cihaz_devri_profil_platformunu_degistirmez(depo, monkeypatch, yol,
-                                                    gelen):
+                                                    gelen, profil):
     """`_claim`e ulaşan üç yolun hiçbiri profildeki `platform`'a dokunmaz:
     tanınan değer de ("android" iOS'u ezmez), tanınmayan da. Cihaz kaydı
     yine olur ve ham değeri taşır. Profili ezen bir devir (`appBuild`,
-    `platform`) çiftini bozardı — gerekçe `core/device._claim`."""
-    depo["users/u1"] = {"appBuild": 55, "platform": "iOS"}
+    `platform`) çiftini bozardı — gerekçe `core/device._claim`.
+
+    Platformu OLMAYAN profil ayrı bir hâl: "yalnız boşsa doldur" diyen bir
+    devir platformlu profilde hiçbir şey yazmaz ve o hâli yeşil geçer, ama
+    platformsuz profile tek başına `platform` yazar — `appBuild`'in hangi
+    platformda görüldüğünü bilmeden: (55, ?) çifti devrin platformuyla
+    örneğin (55, iOS) olur ve K9'a o platformun kanıtı diye girer. O
+    yüzden iki profil de koşulur."""
+    depo["users/u1"] = dict(profil)
     if yol == "acik_devir":
         assert device.claim_device("u1", "cihaz-b", auth_time=900,
                                    platform=gelen) == {"claimed": True}
@@ -500,7 +510,7 @@ def test_cihaz_devri_profil_platformunu_degistirmez(depo, monkeypatch, yol,
                                      platform=gelen)
     assert _kayit(depo)["deviceId"] == "cihaz-b"
     assert _kayit(depo)["platform"] == (gelen or None)
-    assert depo["users/u1"] == {"appBuild": 55, "platform": "iOS"}
+    assert depo["users/u1"] == profil
     assert _profil_yazimlari(depo) == []
 
 

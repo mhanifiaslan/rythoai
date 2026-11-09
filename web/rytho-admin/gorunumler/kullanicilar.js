@@ -633,30 +633,17 @@
     return Number(k.amount) || 0;
   }
 
-  /* Eşleşmeyen geri almanın sebebi (`wallet.reverse_refund` `durum`), webhook
-     izinin (`api/billing._GERI_ALMA_IZI`) diliyle: metin ÖLÇÜLENİ söyler.
-     `dusulmus_iade_yok`ta ölçülen "bu işlem kimliğini taşıyan iade kaydı
-     yok"tur, "iade düşülmedi" değil — ham ad tam bu fazlayı söylüyordu.
-     Tanınmayan durum ham adıyla basılır (iz kaybolmasın). */
-  var GERI_ALMA_SEBEBI = {
-    islem_kimligi_yok: 'olayda işlem kimliği yok',
-    dusulmus_iade_yok: 'bu işlem kimliğiyle iade kaydı yok',
-    zaten_geri_alindi: 'bu iade zaten geri yüklenmiş',
-    urun_farkli: 'bağlı iade başka ürünün',
-    baglanti_yok: 'iade kaydı var, bağlantısı yok',
-    olculemedi: 'iade kaydı aranamadı'
-  };
-
   /* Satırın ayrıntısına eklenen not: düşülen adetten azsa paket adedi
      (aradaki fark kelepçedir, kayıp değil), eşleşmeyen geri almada da
-     neden kredi yüklenmediği — "+0" tek başına okunamaz. */
+     neden kredi yüklenmediği — "+0" tek başına okunamaz. Sebep metni
+     sözlükten (`geriAlmaSebebi`): Sistem sekmesindeki webhook izi aynı
+     durumu basıyor, iki kopya ayrışırdı. */
   function defterNotu(k) {
     if (k.type === 'refund' && k.debited != null && Number(k.debited) !== Number(k.amount)) {
       return 'paket adedi ' + (Number(k.amount) || 0);
     }
     if (k.type === 'refund_reversal' && k.matched === false) {
-      var sebep = !k.durum ? '' : (Object.prototype.hasOwnProperty.call(GERI_ALMA_SEBEBI, k.durum)
-        ? GERI_ALMA_SEBEBI[k.durum] : String(k.durum));
+      var sebep = S().geriAlmaSebebi(k.durum);
       return 'eşleşmedi, kredi yüklenmedi' + (sebep ? ' (' + sebep + ')' : '');
     }
     return '';

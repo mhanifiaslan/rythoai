@@ -488,6 +488,58 @@ def test_olgunlastirma_abonelik_iadesini_hala_yakalar(depo):
     assert kayit["voidReason"] == "refund_detected"
 
 
+def test_olgunlastirma_nitelik_veren_alim_ve_iptal_varken_KESINLESIR(depo):
+    """Olgunlaştırmanın gelir defteri taraması `at >= purchasedAt` ile
+    yapılır ve hakedişi DOĞURAN alımın kendi kaydı da o pencerededir:
+    webhook ikisini aynı `event_timestamp_ms`ten yazar (api/billing.py
+    `_record_revenue_event` `at`, `_ortaklik_hakedisi` `purchased_at`).
+    `hakedisi_dusurur_mu` olay türüne bakmasaydı her abonelik alımı kendi
+    hakedişini düşürürdü (ürünü paket listesinde değil) — yani HER ödül
+    iptal olurdu; `CANCELLATION`ı sayarsa yenilemeyi kapatan, parası
+    bizde kalan abonenin ödülü düşerdi. Webhook bu iki kusurdan
+    etkilenmez (kapıyı çağırmadan önce `VOID_EVENT_TYPES`'ı kendisi
+    soruyor); olgunlaştırma yalnız `hakedisi_dusurur_mu`ya güveniyor —
+    tam takımın tür satırını tutmamasının sebebi buydu."""
+    _ortak(depo)
+    _tetikle(depo)
+    alindi = depo["partnerQualifications/u1"]["purchasedAt"]
+    depo["revenueEvents/ilk-alim"] = {
+        "uid": "u1", "eventType": "INITIAL_PURCHASE",
+        "productId": "rytho_plus_monthly", "monetary": True, "at": alindi}
+    depo["revenueEvents/iptal"] = {
+        "uid": "u1", "eventType": "CANCELLATION",
+        "productId": "rytho_plus_monthly", "monetary": False,
+        "at": alindi + dt.timedelta(days=4)}
+    simdi = depo["partnerQualifications/u1"]["maturesAt"] + \
+        dt.timedelta(seconds=1)
+    sayac = ps.mature_qualifications(now=simdi)
+    assert sayac["iptal"] == 0 and sayac["kesinlesen"] == 1
+    kayit = depo["partnerQualifications/u1"]
+    assert kayit["status"] == ps.STATUS_QUALIFIED
+    assert "voidReason" not in kayit
+
+
+@pytest.mark.parametrize("tur", ["INITIAL_PURCHASE", "TRIAL_CONVERTED",
+                                 "RENEWAL", "CANCELLATION",
+                                 "REFUND_REVERSED", "", None])
+@pytest.mark.parametrize("urun", ["rytho_plus_monthly", None])
+def test_hakedisi_dusurur_mu_dusuren_tur_disinda_FALSE(tur, urun):
+    """Tür kapısının kendisi: düşüren kümenin (`REFUND`, `EXPIRATION`)
+    dışındaki hiçbir tür, ürünü paket listesinde OLMASA bile hakedişi
+    düşürmez. Ürün süzgeci yalnız düşüren türlerde devreye girer; tür
+    kapısı silinirse abonelik ürünlü her olay (alım, yenileme, iptal,
+    iadenin geri alınması — mağaza parayı YENİDEN aldı) ödülü düşürürdü."""
+    assert ps.hakedisi_dusurur_mu(tur, urun) is False
+
+
+@pytest.mark.parametrize("tur", sorted(ps.VOID_EVENT_TYPES))
+def test_hakedisi_dusurur_mu_dusuren_turde_abonelik_urunuyle_TRUE(tur):
+    """Yukarıdaki FALSE'ların karşı tanığı: aynı ürünle düşüren türler
+    hâlâ düşürür — FALSE'lar her şeyi FALSE döndüren bir kapıdan
+    gelmiyor."""
+    assert ps.hakedisi_dusurur_mu(tur, "rytho_plus_monthly") is True
+
+
 def test_olgunlastirma_idempotent(depo):
     """İkinci koşu aynı kaydı `pending` bulamaz — `Increment` değil,
     durum alanı üzerinden."""
