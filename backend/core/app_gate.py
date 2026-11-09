@@ -70,19 +70,25 @@ PLATFORM_IOS = "ios"
 PLATFORM_VARSAYILAN = "varsayilan"
 
 #: Profildeki `users/{uid}.platform` yazımı: başlık küçük harfe indirilip
-#: bu sözlükten geçer. Alanı İKİ yazan var — sürüm aynası
-#: (`remember_build`) ve ücretli abonenin cihaz devri (`core/device._claim`)
-#: — ikisi de `ayna_platformu`'ndan geçer. Değerler istemcinin KENDİ yazımı
-#: ("iOS", "android"), çünkü U29'dan önce `_claim` ham başlığı yazıyordu ve
-#: üretimdeki eski kayıtlar o yazımda; adminStats platform kırılımını ham
-#: değere göre sayıyor — kanonik "ios" yazmak tek platformu iki satıra
-#: bölerdi. Listede olmayan değer YAZILMAZ: başlık istemcinin denetiminde,
-#: profil dokümanına keyfî dizge girmesin.
+#: bu sözlükten geçer. Alanın TEK yazanı sürüm aynası (`remember_build`),
+#: `appBuild` ile AYNI `update`'te; `core/device._claim` U29 son turundan
+#: beri profile yazmıyor (gerekçe orada: çift ayrı yazılınca bozulabiliyordu).
+#: Değerler istemcinin KENDİ yazımı ("iOS", "android"): U29'dan önce alanı
+#: yalnız `_claim` yazıyordu, normalizasyonsuz — değer açık devirde
+#: `/device/claim` gövdesinin `platform`'undan, otomatik devralmada
+#: `X-Device-Platform` başlığından geliyordu ve mobil istemci ikisini de
+#: `defaultTargetPlatform.name`'den dolduruyor (`device_session.dart`
+#: `devicePlatform`, koddan okundu; üretimdeki kayıtlar SAYILMADI).
+#: adminStats platform kırılımı ham değere göre sayıyor: kanonik "ios"
+#: yazmak, o istemcinin bıraktığı "iOS" kayıtlarıyla tek platformu iki
+#: satıra bölerdi. Listede olmayan değer YAZILMAZ: başlık istemcinin
+#: denetiminde, profil dokümanına keyfî dizge girmesin.
 _AYNA_PLATFORM = {"ios": "iOS", "android": "android"}
 
 #: iOS eşiğinin doğrulaması ve sayımı `platform in` ile bu yazımları süzer:
-#: `_claim` U29 şüpheci turuna kadar ham başlığı yazıyordu, eski kayıtlarda
-#: başka büyük/küçük harf bulunabilir.
+#: `_claim` U29 şüpheci turuna kadar istemcinin gönderdiği ham değeri
+#: yazıyordu (gövde ya da başlık; istemcinin denetiminde) — resmî istemci
+#: "iOS" yollasa da eski kayıtlarda başka harf hâlleri dışlanamaz.
 IOS_AYNA_DEGERLERI = ("iOS", "ios", "IOS")
 
 #: Varsayılan (Android) K9 doğrulamasının bellekte süzdüğü örneklem boyu —
@@ -188,7 +194,8 @@ def platform_anahtari(raw: Any) -> str:
 
 def ayna_platformu(raw: Any) -> str | None:
     """Profilin `platform` alanına yazılacak değer; tanınmayan/başlıksız →
-    None (yazılmaz). Sürüm aynası ve `device._claim` ikisi de buradan."""
+    None (yazılmaz). Alanı yazan tek yol sürüm aynası (`remember_build`);
+    memo kıyası ve panel süzgecinin açılımı da aynı sözlükten okur."""
     if not isinstance(raw, str):
         return None
     return _AYNA_PLATFORM.get(raw.strip().lower())
@@ -207,8 +214,8 @@ def platform_yazimlari(deger: Any) -> tuple[str, ...]:
     yazımların HEPSİNE açar.
 
     Panel `ios` yolluyor, profilde ise istemcinin yazımı `iOS` duruyor
-    (sürüm aynası ve cihaz devri ikisi de onu yazar; eski `_claim`
-    kayıtlarında ham başlığın başka harf hâlleri olabilir). Tam eşitlik
+    (sürüm aynası onu yazar; U29 şüpheci turuna kadar profile yazan
+    `_claim` ham değeri yazıyordu, başka harf hâlleri dışlanamaz). Tam eşitlik
     iOS süzgecini HER ZAMAN boş döndürüyordu — kullanıcı listesinde de CSV
     dışa aktarımında da. `ios` (harf/boşluk duyarsız) → `IOS_AYNA_DEGERLERI`;
     `android` → ("android",); tanınmayan değer olduğu gibi tek yazım (elle
@@ -371,19 +378,31 @@ def build_seen_at_or_above(value: int, platform: Any = None) -> bool | None:
       ikisi de 54); Android'de 60 görülmüşken iOS eşiğine yazılan 60
       doğrulamayı geçer ve her iOS kullanıcısını kilitlerdi. Bileşik dizin
       ŞART.
-    * Varsayılan (Android): platformu iOS OLMAYAN kullanıcı — `android`
-      ya da bilinmiyor (kapıda da başlıksız/tanınmayan istek varsayılan
-      eşiğe düşüyor). iOS kullanıcısı kanıt DEĞİL: U29'un ters yönü —
-      iPad'de 55 açılınca, Play'de 55 yokken Android eşiği 55'e
+    * Varsayılan (Android): platformu iOS OLMAYAN kullanıcı — `android`,
+      iOS kümesi dışında herhangi bir değer ya da platform alanı hiç
+      olmayan profil. **Platformu kaydedilmemiş profiller Android kanıtı
+      sayılır** (bilerek): U29'a kadar sürüm aynası platform yazmıyordu,
+      o dönemin profilleri platformsuz; kapıda da başlıksız/tanınmayan
+      istek varsayılan eşiğe düşüyor. iOS kullanıcısı kanıt DEĞİL: U29'un
+      ters yönü — iPad'de 55 açılınca, Play'de 55 yokken Android eşiği 55'e
       yazılabiliyordu ve her Android kullanıcısı mağazada olmayan pakete
-      kilitlenirdi. "Bilinmiyor"u dışlayan bir sorgu (`not-in`) alanı
-      olmayan dokümanı da dışlar, o yüzden süzme bellekte: `appBuild >=
-      value` (tek alan dizini, otomatik) ilk `K9_ORNEKLEM` kaydı okunur;
-      iOS olmayan biri varsa True, örneklem dolmadıysa o sürümün üstündeki
-      HERKES görülmüştür ve hepsi iOS → False. Yalnız örneklemin tamamı
-      iOS ise sayıma geçilir: toplam − iOS (bileşik dizin). Yani dizin
-      yokken varsayılan doğrulama, eşiğin üstünde `K9_ORNEKLEM` ya da
-      daha fazla iOS kullanıcısı olmadıkça ÇALIŞIR; o durumda None.
+      kilitlenirdi. Kaydedilmemişi de kapsayan bir sorgu yok (`not-in`
+      alanı olmayan dokümanı dışlar), o yüzden süzme bellekte:
+
+      1. `appBuild >= value` sorgusu (tek alan dizini, otomatik) en çok
+         `K9_ORNEKLEM` kayıt döndürür.
+      2. Aralarında `ios_kaydi_mi` False olan biri varsa → True.
+      3. Yoksa ve dönen kayıt `K9_ORNEKLEM`'den AZSA → False: o sürümün
+         üstündeki herkes okundu, hepsi iOS.
+      4. Yoksa (örneklem DOLU ve tamamı iOS) sayım: toplam − iOS
+         (`_ios_suzgeci`, bileşik dizin) > 0.
+
+      Varsayılan yolda None: istemci yok ya da gövde fırlattı — örneklem
+      sorgusu ya da 4. adımın sayımlarından biri düştü (iOS sayımında
+      bileşik dizin yok/derleniyor). Yani
+      dizin yokken varsayılan doğrulama YALNIZ 4. adımda None verir;
+      eşiğin üstünde `K9_ORNEKLEM` kadar iOS kullanıcısı olması tek başına
+      yetmez, örneklemde iOS olmayan biri dönerse sonuç 2. adımda True.
     """
     anahtar = platform_anahtari(platform)
     try:
@@ -490,6 +509,12 @@ def remember_build(uid: str, build: int, platform: Any = None) -> None:
     değil, kural değişikliği gerektirmez. Tanınmayan platform yazılmaz
     (`ayna_platformu`); aynı hesabı iki platformda kullanan kişide alan
     "son yazılan platform"dur.
+
+    U29 son turundan beri alanın TEK yazanı burası: `_claim` profile
+    yazmıyor. Çift (`appBuild`, `platform`) yalnız bu tek `update`'te
+    birlikte gider; ikinci bir yazan, memo'su instance başına olduğu için
+    bu yazım atlandığında platformu tek başına değiştirip çifti
+    bozabiliyordu (senaryo `core/device._claim` içinde).
 
     ⚠️ **`update`, `set(merge=True)` DEĞİL** (bulgu B9, ölçüldü
     2026-09-18). Firestore'da `set(merge=True)` doküman yoksa onu YARATIR.

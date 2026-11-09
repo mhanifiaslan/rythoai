@@ -209,3 +209,14 @@ def test_dikkat_zili_olculemeyen_kalemi_sayi_yerine_tire_basar():
     assert "b.sayi(ilk.sayi)" not in genel
     assert genel.count("dikkatSayisi(b, ") == 3   # tanım + liste + bant
     assert genel.count("olculemedi: m.olculemedi === true") == 2
+
+
+def test_dipnot_kayitsiz_platformu_android_kaniti_sayar_der():
+    """Varsayılan (Android) K9 platformu kaydedilmemiş profili kanıt sayar
+    — bilerek (U29'a kadar sürüm aynası platform yazmıyordu). O dönemde
+    iOS'ta açılan bir sürüm de platformsuz yazılmış olabilir; dipnot
+    yalnız "iOS dışında bir cihazda" deseydi operatör Android eşiğinin
+    yalnız Android'de görülen sürümle doğrulandığını sanardı. Sunucunun
+    400 metniyle aynı cümle (test_admin_min_build)."""
+    assert ("platformu kaydedilmemiş profiller ' + b.e(android) + "
+            "' kanıtı sayılır") in _kod()

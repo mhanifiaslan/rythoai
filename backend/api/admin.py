@@ -907,8 +907,11 @@ def min_build_set(req: MinBuildRequest,
     """Eşiği yazar (K9 doğrulaması, owner): `min_build > 0` ise
     `appBuild >= min_build` olan EN AZ BİR kullanıcı canlı görülmüş olmalı
     — iOS eşiğinde (U29) o kullanıcının platformu iOS olmalı, varsayılan
-    eşikte iOS OLMAMALI (android ya da bilinmiyor). Görülmediyse 400,
-    doğrulanamadıysa 503; ikisinde de eşik yazılmaz.
+    eşikte iOS OLMAMALI: `android` ya da platformu kaydedilmemiş.
+    Platformu kaydedilmemiş profiller (U29'a kadar sürüm aynası platform
+    yazmıyordu) Android kanıtı SAYILIR — bilerek; gerekçe
+    `app_gate.build_seen_at_or_above`. 400 metni de bunu söyler.
+    Görülmediyse 400, doğrulanamadıysa 503; ikisinde de eşik yazılmaz.
 
     Yazım hatasıyla (350 yerine 35) herkesi kilitlemek böyle imkânsızlaşır;
     operatörün kendi cihazında açtığı yeni sürüm şartı sağlar. Sıfır (geri
@@ -941,8 +944,9 @@ def min_build_set(req: MinBuildRequest,
                 detail=("Eşiğin üstünde hiç iOS kullanıcısı görülmedi — önce "
                         "yeni sürümü bir iOS cihazda aç." if ios else
                         "Eşiğin üstünde iOS dışında hiç kullanıcı görülmedi "
-                        "— iOS'ta açılan sürüm bu eşiği doğrulamaz; önce "
-                        "yeni sürümü bir Android cihazda aç."))
+                        "— iOS'ta açılan sürüm bu eşiği doğrulamaz, "
+                        "platformu kaydedilmemiş profiller Android kanıtı "
+                        "sayılır; önce yeni sürümü bir Android cihazda aç."))
     # Varsayılan eşiğin izi U29 öncesiyle birebir aynı kalır; yalnız iOS
     # yazımı platformu taşır (panel denetim izinde "· iOS" der).
     parametreler: dict[str, Any] = {"min_build": req.min_build,

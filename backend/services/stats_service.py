@@ -219,9 +219,10 @@ def _snapshot_users(client, tarih: dt.date,
         dil[d] = dil.get(d, 0) + 1
         tz = str(veri.get("timezone") or "-")
         saat_dilimi[tz] = saat_dilimi.get(tz, 0) + 1
-        # Platform aynası (AP-turu: core/device._claim; U29'dan beri sürüm
-        # aynası da — core/app_gate.remember_build); alanı olmayan eski
-        # kullanıcılar dürüstçe "bilinmiyor".
+        # Platform aynası (AP-turu'nda core/device._claim yazıyordu; U29
+        # son turundan beri TEK yazanı sürüm aynası —
+        # core/app_gate.remember_build); alanı olmayan eski kullanıcılar
+        # dürüstçe "bilinmiyor".
         pf = str(veri.get("platform") or "bilinmiyor")
         platformlar[pf] = platformlar.get(pf, 0) + 1
         # Sürüm aynası (PBZ, core/auth.get_current_user yazar). Başlık

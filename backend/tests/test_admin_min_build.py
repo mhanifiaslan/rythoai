@@ -444,6 +444,31 @@ def test_android_k9_ios_kullanicisiyla_gecmez(depo):
     assert "minBuild" not in dokuman
 
 
+def test_android_k9_platformu_kaydedilmemis_profili_kanit_sayar_ve_soyler(
+        depo):
+    """U29'a kadar sürüm aynası platform yazmıyordu: o dönemin profilleri
+    platformsuz ve varsayılan (Android) K9'da kanıt SAYILIR — bilerek
+    (kapıda da başlıksız istek varsayılan eşiğe düşüyor). Ama o dönemde
+    bir iOS cihazda açılan sürüm de platformsuz yazılmış olabilir; operatör
+    "iOS dışında biri görüldü"nün bunu kapsadığını bilmeli. Davranış
+    kalır, 400 metni kuralı açıkça söyler."""
+    kural = "platformu kaydedilmemiş profiller Android kanıtı sayılır"
+    depo.docs["users/i1"] = {"appBuild": 56, "platform": "iOS"}
+    with TestClient(app) as client:
+        red = client.post(YOL, json={"min_build": 56,
+                                     "reason": "kural testi"},
+                          headers=_baslik("kayitsiz-red"))
+        assert red.status_code == 400
+        assert kural in red.json()["detail"]
+        assert "config/app" not in depo.docs
+        depo.docs["users/u1"] = {"appBuild": 56}     # platform alanı yok
+        kabul = client.post(YOL, json={"min_build": 56,
+                                       "reason": "kural testi"},
+                            headers=_baslik("kayitsiz-kabul"))
+    assert kabul.status_code == 200, kabul.text
+    assert depo.docs["config/app"]["minBuild"] == 56
+
+
 class FailedPrecondition(Exception):
     """`google.api_core.exceptions.FailedPrecondition`'ın adaşı: bileşik
     dizin yokken ya da derlenirken Firestore'un verdiği yanıt."""

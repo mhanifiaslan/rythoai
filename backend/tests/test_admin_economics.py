@@ -314,6 +314,32 @@ def test_attention_esik_sayimi_olculemeyince_kalem_kaybolmaz(depo,
     assert kalem["sayi"] > 0          # panelin `sayi > 0` süzgecinden geçer
 
 
+def test_attention_olculemeyen_kalem_eski_panele_ad_ve_aciklama_tasir(
+        depo, monkeypatch):
+    """Kalemin Türkçe adı ve "—" kuralı panele U29 şüpheci turunda girdi;
+    hosting Android 54'ün yayın gününe kadar kilitli, canlıdaki panelin
+    sözlüğünde bu kalem yok. Eski panel sözlükte karşılığı olmayan kalemi
+    sunucunun `label`/`detail`'ıyla çizer (zil ikisini, Genel listesi
+    yalnız `detail`'ı) ve sayı sütununa "1" yazar: alanlar olmasa zilde ham
+    anahtar ve açıklamasız "1" görünürdü. `label` sözlükteki etiketle
+    AYNI — iki kopya ayrışırsa eski ve yeni panel aynı kalemi iki adla
+    gösterir."""
+    import re
+    from pathlib import Path
+
+    monkeypatch.setattr(app_gate, "current_min_build", lambda: 40)
+    monkeypatch.setattr(app_gate, "count_below", lambda esik: None)
+    kalem = {k["tur"]: k
+             for k in admin_service.attention()}["belowMinUnmeasured"]
+    sozluk = (Path(__file__).resolve().parents[2] / "web" / "rytho-admin"
+              / "sozluk.js").read_text(encoding="utf-8")
+    eslesme = re.search(r"belowMinUnmeasured: \{ etiket: '([^']+)'", sozluk)
+    assert eslesme, "sözlükte belowMinUnmeasured etiketi yok"
+    assert kalem["label"] == eslesme.group(1)
+    assert "dizini" in kalem["detail"]
+    assert "1 kullanıcı sayısı değil" in kalem["detail"]
+
+
 def test_attention_esik_altinda_sifir_kalem_yok(depo, monkeypatch):
     """Ölçülen sıfır "ölçülemedi" DEĞİL: hiçbir kalem çıkmaz."""
     monkeypatch.setattr(app_gate, "current_min_build", lambda: 40)

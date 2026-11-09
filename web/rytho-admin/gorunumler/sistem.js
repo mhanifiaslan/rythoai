@@ -169,7 +169,8 @@
         : '<p class="dipnot">Eşiği yalnız sahip yazar.</p>') +
       '<p class="dipnot">Sunucu 0\'dan büyük eşiği ancak o sürümü o platformda bir kullanıcıda görmüşse kabul eder: ' +
       'önce yeni sürümü bir cihazda açıp giriş yap (' + b.e(android) + ' eşiği için ' + b.e(ios) + ' dışında bir cihazda — ' +
-      b.e(ios) + '\'ta görülen sürüm sayılmaz; ' + b.e(ios) + ' eşiği için bir ' + b.e(ios) + ' cihazda). ' +
+      b.e(ios) + '\'ta görülen sürüm sayılmaz, platformu kaydedilmemiş profiller ' + b.e(android) + ' kanıtı sayılır; ' +
+      b.e(ios) + ' eşiği için bir ' + b.e(ios) + ' cihazda). ' +
       'Doğrulama yapılamazsa (veritabanı dizini hazır değilse) eşik yazılmaz. ' +
       'Sıra: veritabanı kuralları → sunucu → mağazadaki paket → eşik.</p>' +
       '<p class="dipnot"><b>' + b.e(ios) + ' eşiği App Store\'da canlı ve onaylı en yeni ' + b.e(ios) +

@@ -55,7 +55,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from core import app_gate, entitlements
+from core import entitlements
 from core import firestore as firestore_client
 from core.i18n import DEFAULT as DEFAULT_LANG
 from core.messages import text
@@ -184,10 +184,11 @@ def _stored(uid: str, *, refresh: bool = False) -> Claim | None | _Unknown:
 
 def _claim(uid: str, device_id: str, *, auth_time: int,
            platform: str | None) -> bool:
-    """Kaydı bu cihaza yazar; yazıldıysa True.
+    """Kaydı (`private/device`) bu cihaza yazar; yazıldıysa True. Profilin
+    `platform` alanına DOKUNMAZ — tek yazanı sürüm aynası (gövdedeki yorum).
 
-    `platform` HER ZAMAN yazılır — bilinmiyorsa `None`. Eski değeri korumak
-    (merge'de alanı atlamak) denendi ve yanlıştı: `_claim` cihaz
+    `platform` kayda HER ZAMAN yazılır — bilinmiyorsa `None`. Eski değeri
+    korumak (merge'de alanı atlamak) denendi ve yanlıştı: `_claim` cihaz
     DEĞİŞTİĞİNDE çağrılır, "eski değer" kaybeden cihazın platformudur ve
     409 başlığı onu "öbür cihaz" diye söylerdi — Android'de oturumu iPhone
     alan kullanıcı ekranda "android cihazında giriş yapıldı" okurdu.
@@ -217,29 +218,33 @@ def _claim(uid: str, device_id: str, *, auth_time: int,
     _remember(uid, Claim(device_id=device_id, platform=yeni_platform,
                          claimed_at=simdi.timestamp()))
 
-    # Platform aynası (AP-turu): private/** istemciye ve toplu istatistik
-    # taramasına kapalı/pahalı; adminStats'ın platform kırılımı profildeki
-    # bu tek alandan beslenir. Best-effort — cihaz devri bunun yüzünden
-    # düşmez. Alanı olmayan eski kullanıcılar "bilinmiyor" sayılır.
+    # Profildeki `users/{uid}.platform` BURADA YAZILMAZ (U29 son tur). O
+    # alanın TEK yazanı sürüm aynası (`app_gate.remember_build`), çünkü
+    # alan `appBuild` ile ÇİFT olarak okunuyor: K9 doğrulaması ve "eşiğin
+    # altında" sayımı "şu sürüm şu platformda görüldü mü" diye soruyor.
+    # Burada ayrı yazıldığında çift bozulabiliyordu: sürüm aynasının memo'su
+    # instance başına (`app_gate._build_memo`); başka bir instance iPad'in
+    # (55, iOS) çiftini yazmışken bu instance'ın hâlâ taze memo'su Android
+    # 54'ü "zaten yazıldı" sayıp atlıyor, devir ise yalnız `platform:
+    # android` yazıyordu → profil (55, android) ve iOS'a özgü bir sürüm
+    # Android K9 kanıtı sayılabiliyordu (koddan çıkarıldı; üretimde böyle
+    # bir profil aranmadı).
     #
-    # Değer sürüm aynasıyla AYNI normalizasyondan geçer (U29 şüpheci
-    # turu): aynı alanı `app_gate.remember_build` de yazıyor ve iOS
-    # eşiğinin K9 doğrulaması/sayımı, Android doğrulamasının iOS dışlaması
-    # bu alana bakıyor. Ham değer yazılırken istemcinin gönderdiği keyfî
-    # dizge (`/device/claim` gövdesinin `platform`'u uzunluk sınırı
-    # taşımıyor) profile giriyordu, "ios"/"iOS" ikiliği adminStats'ta tek
-    # platformu iki satıra bölebiliyordu. Tanınmayan değer
-    # profile YAZILMAZ; `private/device`'taki ham değer (409 ekranının
-    # "öbür cihaz" metni) bundan etkilenmez.
-    ayna = app_gate.ayna_platformu(platform)
-    if ayna is not None:
-        try:
-            client = firestore_client.get_client()
-            if client is not None:
-                client.collection("users").document(uid).set(
-                    {"platform": ayna}, merge=True)
-        except Exception as exc:
-            logger.warning("Platform aynası yazılamadı (%s): %s", uid, exc)
+    # Kapsam daralmıyor: `_claim`e ulaşan her yol (`require_plus` ve
+    # `api/chat.py` → `enforce_single_device`; `POST /device/claim` →
+    # `claim_device`) önce `core.auth.get_current_user`'dan geçer ve
+    # sürüm aynası AYNI istekte, `X-App-Build` varsa, `X-Device-Platform`
+    # başlığından yazar. Mobil istemci gövdedeki `platform`'u da o başlığı
+    # da `devicePlatform()`'tan doldurur (`device_session.dart`, koddan
+    # okundu). Derleme numarasını okuyamayan istemci `X-App-Build`
+    # göndermez (`app_config.dart` `appBuildInterceptor`); o istemcinin
+    # platformu profile artık girmez — sürümsüz platform K9'a zaten kanıt
+    # olamaz.
+    #
+    # Yan etki, bilerek: buradaki `set(merge=True)` profil dokümanı YOKSA
+    # onu yaratıyordu (B9 sınıfı — sürüm aynası bu yüzden `update`
+    # kullanır). `private/device`'taki ham değer (409 ekranının "öbür
+    # cihaz" metni) yukarıda yazılmaya devam eder.
     return True
 
 

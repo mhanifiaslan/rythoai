@@ -1061,9 +1061,27 @@ def attention() -> list[dict[str, Any]]:
                 # `sayi` 1 kullanıcı sayısı DEĞİL, panelin `sayi > 0`
                 # süzgecinden geçme işareti; `olculemedi` bayrağıyla panel
                 # sayı yerine "—" basar.
+                #
+                # `label`/`detail` ESKİ panel için: kalemin Türkçe adı ve
+                # "—" kuralı panele U29 şüpheci turunda girdi, hosting ise
+                # Android 54'ün yayın gününe kadar kilitli. Sözlükte
+                # karşılığı olmayan kalemi eski panel sunucunun alanlarıyla
+                # çizer (koddan okundu, `ba6108b`; canlıdaki sürüm
+                # ölçülmedi): zil (`app.js` `dikkatNormalize`) `label` +
+                # `detail` basar; Genel listesi (`genel.js` `dikkatListesi`)
+                # `label`'ı OKUMAZ — ham anahtar kalır — ama `detail`'ı
+                # basar. İkisi de sayı sütununa "1" yazar, o yüzden `detail`
+                # onun kullanıcı sayısı olmadığını söyler. Yeni panelde
+                # sözlük önce gelir, bu alanlar görünmez; `label` sözlükteki
+                # etiketle AYNI (bekçi: test_admin_economics).
                 kalemler.append({"tur": "belowMinUnmeasured", "sayi": 1,
                                  "rota": "#/sistem", "seviye": "uyari",
-                                 "olculemedi": True})
+                                 "olculemedi": True,
+                                 "label": "Eşik altı sürüm ölçülemedi",
+                                 "detail": ("Sayım yürütülemedi — veritabanı "
+                                            "dizini hazır mı? (Sistem → "
+                                            "Veritabanı dizinleri). Yandaki "
+                                            "1 kullanıcı sayısı değil.")})
             else:
                 ekle("belowMin", int(n), "#/sistem", "bilgi")
     except Exception as exc:

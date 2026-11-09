@@ -61,9 +61,20 @@ class _SahteDoc:
     def set(self, data, merge=False):
         if self._depo.get("__yaz_hata__"):
             raise RuntimeError("firestore yazılamadı")
+        self._depo.setdefault("__yazimlar__", []).append(
+            (self._yol, "set", dict(data)))
         mevcut = dict(self._depo.get(self._yol) or {}) if merge else {}
         mevcut.update(data)
         self._depo[self._yol] = mevcut
+
+    def update(self, data):
+        """Gerçek Firestore gibi: doküman YOKSA yazmaz, fırlatır — sürüm
+        aynasının (`app_gate.remember_build`) B9 sözleşmesi."""
+        if self._yol not in self._depo:
+            raise LookupError(f"Doküman yok: {self._yol}")
+        self._depo.setdefault("__yazimlar__", []).append(
+            (self._yol, "update", dict(data)))
+        self._depo[self._yol] = {**self._depo[self._yol], **data}
 
     def delete(self):
         self._depo.pop(self._yol, None)
@@ -171,9 +182,9 @@ def test_kayit_yoksa_sahiplenir_authtime_ile(depo):
     assert k["platform"] == "ios"
     assert k["claimedAt"] == _t(1000)
     assert k["lastSeenAt"] == _t(1000)
-    # Platform aynası profile de düşer (adminStats kırılımı) — sürüm
-    # aynasının yazımıyla: kayıttaki ham "ios" profilde "iOS".
-    assert depo["users/u1"]["platform"] == "iOS"
+    # Profil platformunu cihaz devri YAZMAZ (tek yazanı sürüm aynası) ve
+    # profil dokümanını yaratmaz (B9 sınıfı).
+    assert "users/u1" not in depo
 
 
 def test_ayni_cihaz_gecer(depo):
@@ -422,36 +433,125 @@ def test_force_release_firestore_yokken_firlatir(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Profil platform aynası: sürüm aynasıyla AYNI yazım (U29 şüpheci turu)
+# Profil platformu: TEK yazanı sürüm aynası (U29 son tur)
 # ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def surum_aynasi():
+    """`app_gate`'in sürüm memo'su temiz başlar ve temiz biter (depo
+    fikstürü `core.firestore.get_client`'ı zaten bu sahteye bağladı —
+    app_gate aynı modül nesnesini kullanıyor)."""
+    from core import app_gate
+
+    app_gate.reset_memo()
+    yield app_gate
+    app_gate.reset_memo()
+
+
+def _profil_yazimlari(depo, uid="u1"):
+    return [(tur, veri) for yol, tur, veri in depo.get("__yazimlar__", [])
+            if yol == f"users/{uid}"]
+
 
 @pytest.mark.parametrize("gelen,beklenen", [
     ("ios", "iOS"), ("iOS", "iOS"), (" IOS ", "iOS"),
     ("android", "android"), ("Android", "android"),
 ])
-def test_profil_platformu_surum_aynasinin_yazimiyla_yazilir(depo, gelen,
-                                                             beklenen):
-    """`users/{uid}.platform`'u iki yol yazıyor: sürüm aynası ve cihaz
-    devri. Devir ham değeri yazınca "ios"/"iOS" ikiliği adminStats'ta tek
-    platformu iki satıra bölüyordu ve iki yolun yazımı ayrışıyordu. Aynı
-    normalizasyon: `app_gate.ayna_platformu`. `private/device`'taki ham
-    değer (409 ekranının kaynağı) dokunulmaz."""
-    from core import app_gate
-
+def test_profil_platformu_surum_aynasinin_yazimiyla_yazilir(
+        depo, surum_aynasi, gelen, beklenen):
+    """`users/{uid}.platform`'u U29 şüpheci turuna kadar iki yol yazıyordu
+    (sürüm aynası ve cihaz devri); devir ham değeri yazınca "ios"/"iOS"
+    ikiliği adminStats'ta tek platformu iki satıra bölebiliyordu ve iki
+    yolun yazımı ayrışabiliyordu. Şimdi profile yalnız sürüm aynası yazar
+    (`app_gate.ayna_platformu` yazımıyla); ardından gelen devir profile
+    dokunmaz, `private/device`'taki ham değer (409 ekranının kaynağı)
+    olduğu gibi yazılır."""
+    depo["users/u1"] = {"language": "tr"}
+    surum_aynasi.remember_build("u1", 55, gelen)
     device.claim_device("u1", "cihaz-a", auth_time=900, platform=gelen)
-    assert depo["users/u1"]["platform"] == beklenen
-    assert app_gate.ayna_platformu(gelen) == beklenen
+    assert depo["users/u1"] == {"language": "tr", "appBuild": 55,
+                                "platform": beklenen}
     assert _kayit(depo)["platform"] == gelen
+    assert _profil_yazimlari(depo) == [
+        ("update", {"appBuild": 55, "platform": beklenen})]
 
 
-@pytest.mark.parametrize("gelen", ["web", "macOS", "x" * 500, ""])
-def test_taninmayan_platform_profile_yazilmaz_bilineni_ezmez(depo, gelen):
-    """`/device/claim` gövdesinin `platform`'u uzunluk sınırı taşımıyor ve
-    istemcinin denetiminde: tanınmayan değer profil dokümanına GİRMEZ ve
-    sürüm aynasının yazdığı bilinen platformu EZMEZ. Cihaz devri yine
-    olur."""
-    depo["users/u1"] = {"platform": "iOS", "appBuild": 55}
-    assert device.claim_device("u1", "cihaz-a", auth_time=900,
-                               platform=gelen) == {"claimed": True}
-    assert depo["users/u1"] == {"platform": "iOS", "appBuild": 55}
+@pytest.mark.parametrize("yol", ["acik_devir", "ilk_sahiplenme",
+                                 "otomatik_devralma"])
+@pytest.mark.parametrize("gelen", ["android", "iOS", "web", "x" * 500, "",
+                                   None])
+def test_cihaz_devri_profil_platformunu_degistirmez(depo, monkeypatch, yol,
+                                                    gelen):
+    """`_claim`e ulaşan üç yolun hiçbiri profildeki `platform`'a dokunmaz:
+    tanınan değer de ("android" iOS'u ezmez), tanınmayan da. Cihaz kaydı
+    yine olur ve ham değeri taşır. Profili ezen bir devir (`appBuild`,
+    `platform`) çiftini bozardı — gerekçe `core/device._claim`."""
+    depo["users/u1"] = {"appBuild": 55, "platform": "iOS"}
+    if yol == "acik_devir":
+        assert device.claim_device("u1", "cihaz-b", auth_time=900,
+                                   platform=gelen) == {"claimed": True}
+    elif yol == "ilk_sahiplenme":
+        device.enforce_single_device("u1", "cihaz-b", auth_time=900,
+                                     platform=gelen)
+    else:
+        _sahiplen(depo, "cihaz-a", auth_time=900, platform="iOS")
+        monkeypatch.setattr(device, "_now", lambda: _t(2000))
+        device.enforce_single_device("u1", "cihaz-b", auth_time=1500,
+                                     platform=gelen)
+    assert _kayit(depo)["deviceId"] == "cihaz-b"
+    assert _kayit(depo)["platform"] == (gelen or None)
+    assert depo["users/u1"] == {"appBuild": 55, "platform": "iOS"}
+    assert _profil_yazimlari(depo) == []
+
+
+@pytest.mark.parametrize("yol", ["acik_devir", "ilk_sahiplenme"])
+def test_cihaz_devri_profil_dokumani_yaratmaz(depo, yol):
+    """B9 sınıfı: silinmiş hesabın jetonu bir saate kadar geçerli; devrin
+    eski `set(merge=True)` yazımı yoksa `users/{uid}`'yi YARATIYORDU.
+    Cihaz kaydı (`private/device`) yazılır, profil dokümanı doğmaz."""
+    if yol == "acik_devir":
+        device.claim_device("u1", "cihaz-a", auth_time=900, platform="iOS")
+    else:
+        device.enforce_single_device("u1", "cihaz-a", auth_time=900,
+                                     platform="iOS")
     assert _kayit(depo)["deviceId"] == "cihaz-a"
+    assert "users/u1" not in depo
+
+
+def test_bayat_surum_memosu_ciftini_bozamaz(depo, surum_aynasi, monkeypatch):
+    """Bulgunun kendisi (iki Cloud Run instance'ı). Instance B iPad'in
+    isteğinde (55, iOS) çiftini yazdı. Instance A'nın sürüm memo'su ise
+    hâlâ Android 54'ü taze tutuyor: Android cihazın isteğinde
+    `get_current_user` "zaten yazıldı" deyip aynayı atlar ve ardından
+    otomatik devralma gelir. Devir eskiden yalnız `platform: android`
+    yazıyordu → profil (55, android): iOS'a özgü 55, Android eşiğinin K9
+    kanıtı sayılırdı. Çift yalnız sürüm aynasının TEK `update`'iyle
+    yazılır ve bozulmaz."""
+    app_gate = surum_aynasi
+    depo["users/u1"] = {"language": "tr"}
+
+    # Instance A: Android 54 yazıldı, memo taze.
+    app_gate.remember_build("u1", 54, "android")
+    a_memo = dict(app_gate._build_memo)
+    # Instance B: iPad 55 (kendi memo'su — A'nınkine dokunmaz).
+    app_gate._build_memo.clear()
+    app_gate.remember_build("u1", 55, "iOS")
+    app_gate._build_memo.clear()
+    app_gate._build_memo.update(a_memo)
+
+    # Instance A'ya Android isteği: get_current_user'ın kapısı + devralma.
+    _sahiplen(depo, "cihaz-ipad", auth_time=900, platform="iOS")
+    monkeypatch.setattr(device, "_now", lambda: _t(2000))
+    if not app_gate.build_remembered("u1", 54, "android"):
+        app_gate.remember_build("u1", 54, "android")
+    device.enforce_single_device("u1", "cihaz-android", auth_time=1500,
+                                 platform="android")
+
+    assert _kayit(depo)["deviceId"] == "cihaz-android"
+    assert depo["users/u1"] == {"language": "tr", "appBuild": 55,
+                                "platform": "iOS"}
+    # Her profil yazımı çifti BİRLİKTE taşır; tek başına platform yazımı yok.
+    assert _profil_yazimlari(depo) == [
+        ("update", {"appBuild": 54, "platform": "android"}),
+        ("update", {"appBuild": 55, "platform": "iOS"}),
+    ]

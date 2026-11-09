@@ -176,8 +176,9 @@ def test_onboarding_yarim_satirda_false_doner(depo):
 
 def test_ios_suzgeci_profildeki_iOS_yazimini_bulur(depo):
     """Panel `platform=ios` yolluyor; profilde istemcinin yazımı `iOS`
-    duruyor (sürüm aynası ve cihaz devri), eski `_claim` kayıtlarında ham
-    `ios` olabilir. Tam eşitlik iOS süzgecini HER ZAMAN boş döndürüyordu.
+    duruyor (sürüm aynası yazar), U29 şüpheci turundan önceki `_claim`
+    kayıtlarında ham `ios` olabilir. Tam eşitlik iOS süzgecini HER ZAMAN
+    boş döndürüyordu.
     Süzgeç modu `in` ile iki yazımı da kapsar; Android eskisi gibi."""
     depo.docs["users/u2"].update({"platform": "iOS"})
     depo.docs["users/u4"].update({"platform": "ios"})

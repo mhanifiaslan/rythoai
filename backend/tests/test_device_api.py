@@ -191,8 +191,9 @@ def test_claim_auth_time_ve_platform_yazar(depo):
     assert k["authTime"] == 1500
     assert k["platform"] == "ios"
     assert k["claimedAt"] == _t(1000)
-    # Ayna sürüm aynasının yazımıyla (app_gate.ayna_platformu): "iOS".
-    assert depo.docs["users/u1"]["platform"] == "iOS"
+    # Profil platformu bu uçtan YAZILMAZ (tek yazanı sürüm aynası —
+    # core/device._claim gerekçesi); profil dokümanı da doğmaz (B9 sınıfı).
+    assert "users/u1" not in depo.docs
 
 
 def test_claim_basliksiz_400(depo):

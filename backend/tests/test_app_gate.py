@@ -720,11 +720,12 @@ def test_hermetik_pin_ios_esigini_de_sifirlar(monkeypatch):
 ])
 def test_ayna_platformu_istemcinin_yazimiyla_yazar(monkeypatch, baslik,
                                                     beklenen):
-    """Değer istemcinin KENDİ yazımı: U29'dan önce `device._claim` ham
-    başlığı ("iOS") yazıyordu, üretimdeki eski kayıtlar o yazımda ve
-    adminStats platform kırılımı ham değere göre sayıyor — kanonik "ios"
-    yazmak tek platformu iki satıra bölerdi. `_claim` de artık aynı
-    normalizasyondan geçiyor (test_device)."""
+    """Değer istemcinin KENDİ yazımı: U29'dan önce profile yalnız
+    `device._claim` yazıyordu, normalizasyonsuz, ve mobil istemci "iOS"
+    yolluyor (`device_session.dart`, koddan okundu — üretimdeki kayıtlar
+    sayılmadı); adminStats platform kırılımı ham değere göre sayıyor —
+    kanonik "ios" yazmak tek platformu iki satıra bölerdi. `_claim` artık
+    profile hiç yazmıyor (test_device)."""
     depo = SahteFirestore({"users/u1": {"language": "tr"}})
     monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
     app_gate.remember_build("u1", 54, baslik)

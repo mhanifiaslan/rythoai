@@ -153,7 +153,8 @@ service cloud.firestore {
           // permission-denied ile düşüyordu (faceConsent olayının aynısı;
           // motor merge'de SONUÇ dokümana bakar). O2'de kapatıldı.
           'residenceCity', 'residenceNation',
-          // Platform aynası (AP4): SUNUCU yazar (device claim, Admin SDK)
+          // Platform aynası (AP4): SUNUCU yazar (Admin SDK; AP4'te device
+          // claim, U29 son turundan beri yalnız sürüm aynası)
           // ama motor merge'de SONUÇ dokümana baktığı için alan listede
           // olmazsa İSTEMCİNİN sonraki tüm profil yazımları düşer —
           // faceConsent/residenceCity vakalarının ÜÇÜNCÜSÜ (KT1'de canlıda
