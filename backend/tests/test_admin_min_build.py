@@ -448,9 +448,9 @@ def test_android_k9_platformu_kaydedilmemis_profili_kanit_sayar_ve_soyler(
         depo):
     """U29'a kadar sürüm aynası platform yazmıyordu; alanı yalnız
     `device._claim` ücretli abonenin cihaz kaydında (ilk sahiplenme ya da
-    devir) yazıyordu. Ücretsiz kullanıcıların ve cihaz kaydı hiç yazılmamış
-    abonelerin o dönemki profilleri platformsuz (koddan; üretim
-    sayılmadı) ve varsayılan (Android) K9'da kanıt SAYILIR — bilerek
+    devir) yazıyordu ve alan sonra silinmiyordu. Cihaz kaydı (ücretli
+    abonelikte) hiç yazılmamış hesapların o dönemki profilleri platformsuz
+    (koddan; üretim sayılmadı) ve varsayılan (Android) K9'da kanıt SAYILIR — bilerek
     (kapıda da başlıksız istek varsayılan eşiğe düşüyor). Ama o dönemde
     bir iOS cihazda açılan sürüm de platformsuz yazılmış olabilir; operatör
     "iOS dışında biri görüldü"nün bunu kapsadığını bilmeli. Davranış

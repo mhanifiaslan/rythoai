@@ -107,11 +107,16 @@ service cloud.firestore {
       return sunucuAlaniDegismedi('appBuild')
         // `platform` sürüm aynasının ÇİFTİNİN öbür yarısı (U29): K9 ve
         // "eşiğin altında" sayımı (appBuild, platform) çiftini okuyor.
-        // Alan hasOnly'de AP4'ten beri vardı ama burada YOKTU — kimlikli
-        // kullanıcı kendi profilindeki platformu SDK ile yazabiliyordu;
-        // iOS'ta görülen bir sürümü "android" yazıp Android eşiğinin K9
-        // kanıtı yapabilir ya da tersine iOS sayımını bozabilirdi. Resmî
-        // istemci alanı profile hiç yazmıyor (grep, 2026-11-09).
+        // Alan hasOnly'de KT1'den (328d380) beri vardı ama burada YOKTU —
+        // kimlikli kullanıcı kendi profilindeki platformu SDK ile
+        // yazabiliyordu; iOS'ta görülen bir sürümü "android" yazıp Android
+        // eşiğinin K9 kanıtı yapabilir ya da tersine iOS sayımını
+        // bozabilirdi. Resmî istemci alanı profile hiç yazmıyor (grep,
+        // 2026-11-09). Bu satır DEĞİŞTİRMEYİ ve EKLEMEYİ kapatır; SİLMEYİ
+        // kapatmaz: sunucuAlaniDegismedi alanın yokluğuna izin veriyor
+        // (emülatörde ölçüldü) ve platformsuz profil Android K9 kanıtı
+        // sayılır. Kapatmak ortak yardımcının anlamını dokuz alanda
+        // birden değiştirir — açık madde, sahip kararı.
         && sunucuAlaniDegismedi('platform')
         && sunucuAlaniDegismedi('emailLower')
         && sunucuAlaniDegismedi('usernameLower')

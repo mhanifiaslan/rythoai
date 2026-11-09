@@ -601,6 +601,29 @@ def test_rules_surum_aynasinin_her_alani_sunucu_alani_platform_dahil(
     assert "sunucuAlanlariDegismedi()" in kural
 
 
+def test_rules_sunucu_alanlari_yalniz_VE_ile_baglanir():
+    """Ad bekçisi bağlacı görmüyordu: `&& sunucuAlaniDegismedi('platform')`
+    `||` yapılınca kural dosyasını okuyan yedi test dosyası yeşil kaldı,
+    oysa öncelik yüzünden zincir `appBuild değişmedi || (…)` olur ve
+    appBuild'e dokunmayan her yazımda plan, authDisabled, platform dahil
+    bütün sunucu alanları istemciye açılır (doğrulayıcı emülatörde ölçtü,
+    2026-11-09). Gövdeden çağrılar atılınca geriye yalnız `return`, `&&`
+    ve `;` kalmalı — `||`, `!` ya da `true` sızması kızarır."""
+    import re
+    kurallar = _kurallar_yorumsuz()
+    bas = kurallar.index("function sunucuAlanlariDegismedi()")
+    govde = kurallar[kurallar.index("{", bas) + 1:kurallar.index("}", bas)]
+    cagrilar = re.findall(
+        r"sunucuAlaniDegismedi\(\s*['\"]\w+['\"]\s*\)", govde)
+    # Tanık: çağrılar gerçekten bulundu — boş liste bekçiyi kör bırakırdı.
+    assert len(cagrilar) >= 9, cagrilar
+    kalan = re.sub(
+        r"sunucuAlaniDegismedi\(\s*['\"]\w+['\"]\s*\)", "", govde)
+    kalan = re.sub(r"\s+", " ", kalan).strip()
+    assert kalan == "return " + " ".join(["&&"] * (len(cagrilar) - 1)) + " ;", (
+        f"sunucu alanı zincirinde && dışında bağlaç: {kalan!r}")
+
+
 def test_deploy_betigi_min_build_envini_yazmaz():
     """Sıcak anahtarın varlık sebebi: `--set-env-vars` içindeki
     `RYTHO_MIN_BUILD=0` her deploy'da elle verilen eşiği sessizce

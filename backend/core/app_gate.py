@@ -391,10 +391,11 @@ def build_seen_at_or_above(value: int, platform: Any = None) -> bool | None:
       olmayan profil. **Platformu kaydedilmemiş profiller Android kanıtı
       sayılır** (bilerek): U29'a kadar sürüm aynası platform yazmıyordu;
       alanı yalnız `device._claim` yazıyordu — ücretli abonenin cihaz
-      kaydında (ilk sahiplenme ya da devir), platform biliniyorsa. Yani
-      o dönemde ücretsiz kullanıcıların ve cihaz kaydı hiç yazılmamış
-      abonelerin profilleri platformsuzdu (koddan; üretim sayılmadı) ve
-      sürüm aynası yeniden yazana kadar öyle kalır; kapıda da
+      kaydında (ilk sahiplenme ya da devir), platform biliniyorsa; alan
+      sonra hiç silinmiyordu. Yani o dönemde cihaz kaydı (ücretli
+      abonelikte) hiç yazılmamış hesapların profilleri platformsuzdu —
+      aboneliği sonra biten hesaplarda alan durur (koddan; üretim
+      sayılmadı) — ve sürüm aynası yeniden yazana kadar öyle kalır; kapıda da
       başlıksız/tanınmayan istek varsayılan eşiğe düşüyor. iOS kullanıcısı
       kanıt DEĞİL: U29'un ters yönü — iPad'de 55 açılınca, Play'de 55
       yokken Android eşiği 55'e yazılabiliyordu ve her Android kullanıcısı
