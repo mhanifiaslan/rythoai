@@ -52,21 +52,25 @@ def _pin_get_client():
 
 @pytest.fixture(autouse=True)
 def kapi_hermetik(monkeypatch):
-    gercek_doc_min_build = app_gate._doc_min_build
+    gercek_doc_esikler = app_gate._doc_esikler
 
-    def korumali_doc_min_build() -> int:
+    def korumali_doc_esikler() -> dict[str, int]:
         # Sahte istemci kurulduysa gerçek mantık; kurulmadıysa dokümanı
-        # OKUMADAN 0 — ADC'ye gidilmez.
+        # OKUMADAN iki eşik de 0 — ADC'ye gidilmez.
         # Iki "sahtelenmemis" hali var: gercek kurucu ve
         # `firestore_hermetik` pini. Ikisi de "bu test Firestore'u
         # dusunmuyor" demek, yani dokuman OKUNMAZ.
+        # U29'dan beri doküman ayağı iki eşiği (`minBuild`, `minBuildIos`)
+        # TEK okumada döndürüyor; pin ikisini birden sıfırlamalı — yalnız
+        # varsayılanı sıfırlayan bir pin, üretimde iOS eşiği yazıldığı an
+        # iOS başlıklı her testi 426'ya düşürürdü.
         if firestore_client.get_client in (_GERCEK_GET_CLIENT,
                                            _pin_get_client):
-            return 0
-        return gercek_doc_min_build()
+            return {app_gate.PLATFORM_VARSAYILAN: 0, app_gate.PLATFORM_IOS: 0}
+        return gercek_doc_esikler()
 
     app_gate.reset_memo()
-    monkeypatch.setattr(app_gate, "_doc_min_build", korumali_doc_min_build)
+    monkeypatch.setattr(app_gate, "_doc_esikler", korumali_doc_esikler)
     monkeypatch.setattr(config, "MIN_APP_BUILD", 0)
     yield
     app_gate.reset_memo()

@@ -14,10 +14,12 @@
      error}], build:{revision, service, startedAt}, config:{minBuild,
      envFloor, notice}}
    - GET  /health (herkese açık) → sunucu ayakta mı + sürüm
-   - GET  /api/v1/admin/min-build → {min_build, env_floor, doc, below_min_live}
-   - GET  /api/v1/admin/stats?days=1 → days[0].builds {byBuild, unknown}
-   - POST /api/v1/admin/min-build {min_build, reason} (owner; K9: 400
-     "eşiğin üstünde kullanıcı görülmedi" mesajı olduğu gibi)
+   - GET  /api/v1/admin/min-build → {min_build, env_floor, doc, below_min_live,
+     min_build_ios, below_min_live_ios}
+   - GET  /api/v1/admin/stats?days=1 → days[0].builds {byBuild, byBuildIos,
+     unknown}
+   - POST /api/v1/admin/min-build {min_build, reason, platform?: 'ios'} (owner;
+     K9: 400 "eşiğin üstünde kullanıcı görülmedi" mesajı olduğu gibi)
    - POST /api/v1/admin/config/notice {text, level} (owner; boş = kaldır)
    - GET  /api/v1/admin/audit?action&adminUid&targetUid&from&to&limit&cursor
      → {entries:[…], nextCursor}
@@ -65,7 +67,8 @@
   var ALAN = { action: 'eylem', adminUid: 'yönetici', targetUid: 'hedef', uid: 'kullanıcı', at: 'zaman',
                environment: 'ortam', eventType: 'olay türü', plan: 'plan', createdAt: 'kayıt tarihi',
                lastSeenDaily: 'son görülme', streakCount: 'seri', language: 'dil', platform: 'platform',
-               authDisabled: 'devre dışı', status: 'durum', type: 'tür' };
+               authDisabled: 'devre dışı', status: 'durum', type: 'tür',
+               appBuild: 'sürüm' };
   function dizinAdi(ham) {
     var m = /^(\w+)\((.*)\)$/.exec(String(ham || ''));
     if (!m) return String(ham || '—');
@@ -91,44 +94,93 @@
      sunucu tabanı, "eşiğin altında" sayımı; `builds` (son özet) — sürüm
      kırılımı ve sürüm bildirmeyen ≤34 istemcilerin "bilinmiyor" sayısı.
      Canlı sayım sürümü bilinmeyenleri görmez, o yüzden "bilinmiyor" ayrı
-     karttır. */
+     karttır.
+
+     U29: eşik PLATFORM BAŞINA. Üst blok varsayılan eşik — iOS dışındaki her
+     istemci (Android ve platform bildirmeyen eski sürümler), U29 öncesindeki
+     tek eşiğin birebir aynısı; alt blok iOS eşiği. İkisi aynı uca yazar, iOS
+     `platform: 'ios'` alanıyla. Tek form + platform seçici DEĞİL, iki ayrı
+     form: seçici yanlış konumda kalsa operatör iOS sandığı eşiği Android'e
+     yazar ve her Android kullanıcısını kilitlerdi (ya da tersi).
+
+     ⚠️ İŞLETME KURALI: iOS eşiği, App Store'da CANLI ve ONAYLI en yeni iOS
+     paketinin sürüm kodunun ÜSTÜNE çıkarılmaz. Çıkarılırsa her iOS
+     kullanıcısı ve incelemedeki paket güncelleme ekranına kilitlenir ve
+     mağazada inecek daha yeni paket yoktur. Sunucunun doğrulaması bunu
+     ölçemez (yalnız "bu sürüm bir iOS cihazda görüldü mü" — TestFlight ve
+     geliştirme paketi de sayılır); kural o yüzden onay penceresinde ve
+     formun yanında yazılı. */
   function esikCiz(kap, mb, builds) {
     var b = RY.b;
+    var android = S().platformAdi('android'), ios = S().platformAdi('ios');
     var esik = mb ? mb.min_build : null;
+    var esikIos = mb && mb.min_build_ios != null ? mb.min_build_ios : null;
     var dokuman = (mb && mb.doc) || null;
     var byBuild = (builds && builds.byBuild) || {};
+    // U29 öncesi özetlerde iOS alt kümesi yok: platform ayrımı ölçülmemiş.
+    var byBuildIos = builds && builds.byBuildIos ? builds.byBuildIos : null;
     var kapiAcik = esik != null && esik > 0;
+    var iosAcik = esikIos != null && esikIos > 0;
     var sahip = RY.sahipMi();
 
     var sonYazim = dokuman && dokuman.minBuild != null
       ? 'Son yazım: eşik ' + b.sayi(dokuman.minBuild) + ' — "' + (dokuman.reason || '') + '" · ' +
         (dokuman.updatedBy || '?') + ' · ' + b.tarih(dokuman.updatedAt, true)
       : (mb ? 'Henüz panelden yazılmadı — eşik yalnız sunucu ayarındaki tabandan.' : 'Eşik durumu alınamadı.');
+    var sonYazimIos = dokuman && dokuman.minBuildIos != null
+      ? 'Son yazım: ' + ios + ' eşiği ' + b.sayi(dokuman.minBuildIos) + ' — "' + (dokuman.minBuildIosReason || '') + '" · ' +
+        (dokuman.minBuildIosUpdatedBy || '?') + ' · ' + b.tarih(dokuman.minBuildIosUpdatedAt, true)
+      : (mb ? ios + ' eşiği henüz yazılmadı — ' + ios + ' kapısı kapalı.' : 'Eşik durumu alınamadı.');
 
     kap.innerHTML =
-      '<section class="izgara-kpi" aria-label="Eşik durumu">' +
-      b.istatistikKarti({ ad: 'Etkin eşik', deger: mb ? b.sayi(esik) : '—', altin: kapiAcik,
-        alt: kapiAcik ? 'altındaki sürümler güncelleme ekranına yönlenir' : 'kapı kapalı (0)' }) +
+      '<section class="izgara-kpi" aria-label="' + b.e(android + ' eşiği durumu') + '">' +
+      b.istatistikKarti({ ad: android + ' eşiği', deger: mb ? b.sayi(esik) : '—', altin: kapiAcik,
+        alt: kapiAcik ? ios + ' dışındaki her uygulama · altındakiler güncelleme ekranına yönlenir' : 'kapı kapalı (0)' }) +
       b.istatistikKarti({ ad: 'Sunucu tabanı', deger: mb ? b.sayi(mb.env_floor) : '—',
-        alt: 'sunucu ayarında sabit en düşük eşik · isteğe bağlı' }) +
+        alt: 'sunucu ayarında sabit en düşük eşik · yalnız ' + android + ' · isteğe bağlı' }) +
       b.istatistikKarti({ ad: 'Eşiğin altında (şu an)', deger: mb ? b.sayi(mb.below_min_live) : '—',
-        alt: 'son bildirdiği sürüm eşiğin altında olan kullanıcı' }) +
+        alt: 'son bildirdiği sürüm ' + android + ' eşiğinin altında · ' + ios + ' kullanıcıları sayılmaz' }) +
       b.istatistikKarti({ ad: 'Sürümü bilinmeyen (≤34)', deger: builds ? b.sayi(builds.unknown) : '—',
         alt: 'sürüm bildirmeyen eski uygulamalar · son toplama' }) +
       '</section>' +
+      '<section class="izgara-kpi" aria-label="' + b.e(ios + ' eşiği durumu') + '">' +
+      b.istatistikKarti({ ad: ios + ' eşiği', deger: mb ? b.sayi(esikIos) : '—', altin: iosAcik,
+        alt: iosAcik ? 'yalnız ' + ios + ' · altındakiler güncelleme ekranına yönlenir' : 'kapı kapalı (0)' }) +
+      b.istatistikKarti({ ad: ios + '\'ta eşiğin altında (şu an)', deger: mb ? b.sayi(mb.below_min_live_ios) : '—',
+        alt: 'son bildirdiği platform ' + ios + ', sürümü ' + ios + ' eşiğinin altında' }) +
+      '</section>' +
       '<div id="esik-tablo"></div>' +
       '<p class="dipnot">' + b.e(sonYazim) + '</p>' +
-      (sahip ? '<div id="esik-form"></div>' : '<p class="dipnot">Eşiği yalnız sahip yazar.</p>') +
+      '<p class="dipnot">' + b.e(sonYazimIos) + '</p>' +
+      (sahip ? '<div id="esik-form"></div><div id="esik-form-ios"></div>'
+        : '<p class="dipnot">Eşiği yalnız sahip yazar.</p>') +
       '<p class="dipnot">Sunucu 0\'dan büyük eşiği ancak o sürümü bir kullanıcıda görmüşse kabul eder: ' +
-      'önce yeni sürümü bir cihazda açıp giriş yap. Sıra: veritabanı kuralları → sunucu → mağazadaki ' +
-      'paket → eşik.</p>';
+      'önce yeni sürümü bir cihazda açıp giriş yap (' + b.e(ios) + ' eşiği için bir ' + b.e(ios) + ' cihazda). ' +
+      'Sıra: veritabanı kuralları → sunucu → mağazadaki paket → eşik.</p>' +
+      '<p class="dipnot"><b>' + b.e(ios) + ' eşiği App Store\'da canlı ve onaylı en yeni ' + b.e(ios) +
+      ' paketinin üstüne çıkarılmaz</b> — çıkarılırsa ' + b.e(ios) + ' kullanıcısının indirebileceği paket ' +
+      'yoktur ve incelemedeki paket de kilitlenir. Sunucu bunu ölçemez.</p>';
 
-    var satirlar = Object.keys(byBuild).map(function (s) {
-      return { surum: s, sira: Number(s), kullanici: Number(byBuild[s]) || 0,
-               altinda: kapiAcik && Number(s) < esik, bilinmiyor: false };
+    var satirlar = [];
+    Object.keys(byBuild).forEach(function (s) {
+      var toplam = Number(byBuild[s]) || 0;
+      if (!byBuildIos) {
+        satirlar.push({ surum: s, sira: Number(s), platform: '—', kullanici: toplam,
+                        altinda: kapiAcik && Number(s) < esik, bilinmiyor: false });
+        return;
+      }
+      var iosSayi = Number(byBuildIos[s]) || 0;
+      if (toplam - iosSayi > 0) {
+        satirlar.push({ surum: s, sira: Number(s), platform: android + ' ve diğer', kullanici: toplam - iosSayi,
+                        altinda: kapiAcik && Number(s) < esik, bilinmiyor: false });
+      }
+      if (iosSayi > 0) {
+        satirlar.push({ surum: s, sira: Number(s), platform: ios, kullanici: iosSayi,
+                        altinda: iosAcik && Number(s) < esikIos, bilinmiyor: false });
+      }
     });
     if (builds && builds.unknown > 0) {
-      satirlar.push({ surum: 'bilinmiyor (≤34)', sira: -1, kullanici: Number(builds.unknown),
+      satirlar.push({ surum: 'bilinmiyor (≤34)', sira: -1, platform: '—', kullanici: Number(builds.unknown),
                       altinda: kapiAcik, bilinmiyor: true });
     }
     var vt = b.veriTablosu({
@@ -136,6 +188,7 @@
       sutunlar: [
         { ad: 'sira', baslik: 'Sürüm kodu', siralanir: true,
           bicim: function (s) { return '<span class="mono">' + b.e(s.surum) + '</span>'; } },
+        { ad: 'platform', baslik: 'Platform', bicim: function (s) { return b.e(s.platform); } },
         { ad: 'kullanici', baslik: 'Kullanıcı', hizala: 'sag', siralanir: true },
         { ad: 'altinda', baslik: 'Durum', deger: function (s) { return s.altinda ? 1 : 0; },
           bicim: function (s) {
@@ -143,39 +196,74 @@
             return b.rozet(s.bilinmiyor ? 'kilitli (sürüm bildirmiyor)' : 'eşiğin altında', 'hata');
           } }
       ],
-      anahtar: function (s) { return s.surum; },
+      anahtar: function (s) { return s.surum + '|' + s.platform; },
       satirSinif: function (s) { return s.altinda ? 'durum-hata' : ''; },
       siralama: { ad: 'sira', yon: 'desc' },
       bosMetin: 'Henüz sürüm kırılımı yok — 35 ve üstü uygulamaların ilk isteğiyle dolar, sonraki toplamada görünür.'
     });
     kap.querySelector('#esik-tablo').appendChild(vt.el);
     vt.guncelle(satirlar);
+    if (byBuildIos) {
+      kap.querySelector('#esik-tablo').insertAdjacentHTML('beforeend', '<p class="dipnot">"' +
+        b.e(android) + ' ve diğer": platformu ' + b.e(ios) + ' olmayan ya da hiç bildirilmemiş kullanıcılar; ' +
+        'hepsi ' + b.e(android) + ' eşiğine tabi. Durum her satırda o satırın eşiğine göre.</p>');
+    } else if (satirlar.length) {
+      kap.querySelector('#esik-tablo').insertAdjacentHTML('beforeend', '<p class="dipnot">Bu özet platform ' +
+        'ayırmıyor; durum ' + b.e(android) + ' eşiğine göre. Sonraki toplamada ' + b.e(ios) + ' ayrı satıra iner.</p>');
+    }
 
     if (!sahip) return;
-    var f = b.form({
+    kap.querySelector('#esik-form').appendChild(esikFormu(kap, mb, builds, false).el);
+    kap.querySelector('#esik-form-ios').appendChild(esikFormu(kap, mb, builds, true).el);
+  }
+
+  /* Eşik formu. Varsayılan (Android) form U29 öncesindeki gövdeyi BİREBİR
+     yollar ({min_build, reason}); iOS formu aynı uca `platform: 'ios'` ekler. */
+  function esikFormu(kap, mb, builds, iosMu) {
+    var b = RY.b;
+    var ios = S().platformAdi('ios');
+    var mevcut = mb ? (iosMu ? mb.min_build_ios : mb.min_build) : null;
+    var ad = iosMu ? ios + ' eşiği' : 'Eşiği';
+    return b.form({
       alanlar: [
-        { ad: 'min_build', etiket: 'Yeni eşik', tur: 'number', zorunlu: true, min: 0, max: 100000,
-          adim: '1', deger: esik != null ? esik : 0, yardim: 'Sürüm kodu; 0 = kapıyı kapat' },
+        { ad: 'min_build', etiket: iosMu ? 'Yeni ' + ios + ' eşiği' : 'Yeni eşik', tur: 'number', zorunlu: true,
+          min: 0, max: 100000, adim: '1', deger: mevcut != null ? mevcut : 0,
+          yardim: iosMu
+            ? 'Sürüm kodu; 0 = ' + ios + ' kapısını kapat. App Store\'da onaylı en yeni ' + ios + ' paketinin üstüne çıkarma.'
+            : 'Sürüm kodu; 0 = kapıyı kapat' },
         { ad: 'reason', etiket: 'Gerekçe', tur: 'textarea', zorunlu: true, max: 300, satir: 2,
           yardim: 'Denetim izine yazılır (en az 3 karakter).',
           dogrula: function (v) { return v.length < 3 ? 'En az 3 karakter.' : null; } }
       ],
-      gonderMetin: 'Eşiği yaz',
+      gonderMetin: ad + ' yaz',
       onGonder: function (d) {
         var yeni = Math.round(Number(d.min_build));
-        var soru = yeni > 0
-          ? { baslik: 'Eşiği ' + yeni + ' yap', tehlike: true, onaylaMetin: 'Eşiği yaz',
-              mesaj: 'Sürüm kodu ' + yeni + ' altındaki HER uygulama güncelleme ekranına kilitlenir — ' +
-                'sürüm bildirmeyen eski uygulamalar (≤34) dahil.',
-              aciklama: 'Gerekçe: "' + d.reason + '"' }
-          : { baslik: 'Kapıyı kapat', onaylaMetin: 'Kapat',
-              mesaj: 'Eşik 0 olacak; sunucu ayarında bir taban varsa o geçerli kalır.',
-              aciklama: 'Gerekçe: "' + d.reason + '"' };
+        var soru;
+        if (yeni > 0 && iosMu) {
+          soru = { baslik: ios + ' eşiğini ' + yeni + ' yap', tehlike: true, onaylaMetin: ios + ' eşiğini yaz',
+            mesaj: ios + '\'ta sürüm kodu ' + yeni + ' altındaki HER uygulama güncelleme ekranına kilitlenir. ' +
+              'App Store\'da ' + yeni + ' ya da üstü canlı ve onaylı değilse indirilecek paket yoktur ve ' +
+              'incelemedeki paket de kilitlenir.',
+            aciklama: 'Gerekçe: "' + d.reason + '"' };
+        } else if (yeni > 0) {
+          soru = { baslik: 'Eşiği ' + yeni + ' yap', tehlike: true, onaylaMetin: 'Eşiği yaz',
+            mesaj: 'Sürüm kodu ' + yeni + ' altındaki HER uygulama güncelleme ekranına kilitlenir — ' +
+              'sürüm bildirmeyen eski uygulamalar (≤34) dahil.',
+            aciklama: 'Gerekçe: "' + d.reason + '"' };
+        } else {
+          soru = { baslik: iosMu ? ios + ' kapısını kapat' : 'Kapıyı kapat', onaylaMetin: 'Kapat',
+            mesaj: iosMu ? ios + ' eşiği 0 olacak.'
+              : 'Eşik 0 olacak; sunucu ayarında bir taban varsa o geçerli kalır.',
+            aciklama: 'Gerekçe: "' + d.reason + '"' };
+        }
+        var govde = { min_build: yeni, reason: d.reason };
+        if (iosMu) govde.platform = 'ios';
         return b.onayla(soru).then(function (r) {
           if (!r) { var h = new Error('iptal'); h.iptal = true; throw h; }
-          return RY.post('/api/v1/admin/min-build', { min_build: yeni, reason: d.reason });
+          return RY.post('/api/v1/admin/min-build', govde);
         }).then(function (res) {
-          b.toast('Eşik yazıldı: ' + b.sayi(res && res.min_build != null ? res.min_build : yeni), 'basari');
+          var yazilan = res ? (iosMu ? res.min_build_ios : res.min_build) : null;
+          b.toast((iosMu ? ios + ' eşiği' : 'Eşik') + ' yazıldı: ' + b.sayi(yazilan != null ? yazilan : yeni), 'basari');
           esikCiz(kap, res && res.min_build != null ? res : null, builds);
           if (RY.dikkat && RY.dikkat.yukle) RY.dikkat.yukle();
           var h1 = kap.closest('.modul') && kap.closest('.modul').querySelector('h2');
@@ -184,7 +272,6 @@
         // 400 (K9) ve 503 (denetim izi) Türkçe mesajları form özetine olduğu gibi düşer.
       }
     });
-    kap.querySelector('#esik-form').appendChild(f.el);
   }
 
   /* ---------------- Duyuru ---------------- */

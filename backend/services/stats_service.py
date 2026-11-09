@@ -193,6 +193,7 @@ def _snapshot_users(client, tarih: dt.date,
     saat_dilimi: dict[str, int] = {}
     platformlar: dict[str, int] = {}
     surumler: dict[str, int] = {}
+    surumler_ios: dict[str, int] = {}
     surum_bilinmiyor = 0
     planlar: dict[str, int] = {"free": 0, "trial": 0, "plus": 0}
     kohortlar: dict[str, dict[str, int]] = {}
@@ -218,8 +219,9 @@ def _snapshot_users(client, tarih: dt.date,
         dil[d] = dil.get(d, 0) + 1
         tz = str(veri.get("timezone") or "-")
         saat_dilimi[tz] = saat_dilimi.get(tz, 0) + 1
-        # Platform aynası (AP-turu, core/device._claim yazar); alanı
-        # olmayan eski kullanıcılar dürüstçe "bilinmiyor".
+        # Platform aynası (AP-turu: core/device._claim; U29'dan beri sürüm
+        # aynası da — core/app_gate.remember_build); alanı olmayan eski
+        # kullanıcılar dürüstçe "bilinmiyor".
         pf = str(veri.get("platform") or "bilinmiyor")
         platformlar[pf] = platformlar.get(pf, 0) + 1
         # Sürüm aynası (PBZ, core/auth.get_current_user yazar). Başlık
@@ -228,6 +230,10 @@ def _snapshot_users(client, tarih: dt.date,
         sb = app_gate.parse_build(veri.get("appBuild"))
         if sb > 0:
             surumler[str(sb)] = surumler.get(str(sb), 0) + 1
+            # iOS alt kümesi (U29): iOS kendi eşiğine tabi; panel sürüm
+            # kırılımının durum sütununu platforma göre ayırabilsin.
+            if pf in app_gate.IOS_AYNA_DEGERLERI:
+                surumler_ios[str(sb)] = surumler_ios.get(str(sb), 0) + 1
         else:
             surum_bilinmiyor += 1
         # Plan aynası (AD5, api/billing._mirror_plan yazar); alanı olmayan
@@ -245,14 +251,19 @@ def _snapshot_users(client, tarih: dt.date,
 
     # ---- Sürüm kırılımı: eşiğin altında kaç kişi (PBZ) ----
     # Ayrı count() sorgusu YOK — yukarıdaki tek geçişten türetilir.
-    surum_blok: dict[str, Any] = {"byBuild": {}, "min": -1,
+    # `belowMin` varsayılan (Android) eşiğe TABİ olanları sayar: iOS
+    # kullanıcısı kendi eşiğine tabi (U29), onu bu sayıya katmak "eşiğin
+    # altında" adıyla kilitlenmeyen birini saymak olurdu.
+    surum_blok: dict[str, Any] = {"byBuild": {}, "byBuildIos": {}, "min": -1,
                                   "belowMin": -1, "unknown": -1}
     try:
         esik = app_gate.current_min_build()
         surum_blok = {
             "byBuild": surumler,
+            "byBuildIos": surumler_ios,
             "min": esik,
-            "belowMin": sum(n for b, n in surumler.items()
+            "belowMin": sum(n - surumler_ios.get(b, 0)
+                            for b, n in surumler.items()
                             if int(b) < esik) if esik > 0 else 0,
             "unknown": surum_bilinmiyor,
         }

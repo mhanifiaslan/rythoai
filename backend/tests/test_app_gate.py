@@ -11,6 +11,11 @@ Değişmezler:
 - 426'lar kotaya tabi (RateLimit, AppGate'in dışında).
 - Hermetiklik pini (tests/conftest.py): Firestore sahtelenmemişken eşik 0.
 - `remember_build` HİÇ fırlatmaz — ayna best-effort, kimliği düşüremez.
+- U29: eşik PLATFORM BAŞINA. `X-Device-Platform: ios` (harf duyarsız) →
+  `config/app.minBuildIos` (yoksa 0, env tabanı uygulanmaz); başlıksız,
+  `android` ve tanınmayan değer → U29 öncesinin birebir aynısı. Sürüm
+  aynası platformu da yazar; iOS doğrulaması/sayımı ona göre süzer ve
+  bileşik dizin yokken KAPALI başarısız olur.
 
 Çalıştırma:  .venv\\Scripts\\python.exe -m pytest tests/test_app_gate.py -q
 """
@@ -551,3 +556,361 @@ def test_deploy_betigi_min_build_envini_yazmaz():
     assert ayar, "deploy betiğinde --set-env-vars satırı bulunamadı"
     for satir in ayar:
         assert "RYTHO_MIN_BUILD" not in satir, satir
+
+
+# ---------------------------------------------------------------------------
+# U29: platform başına eşik
+# ---------------------------------------------------------------------------
+
+def _platformlu(ad: str, build, platform: str | None) -> dict:
+    ek = {} if platform is None else {"X-Device-Platform": platform}
+    return _baslik(ad, build, **ek)
+
+
+@pytest.fixture()
+def iki_esik(monkeypatch):
+    """Android (varsayılan) 60, iOS 54 — Android'in önde çıktığı hâl (B8:
+    iki platform aynı numara uzayında)."""
+    depo = SahteFirestore({"config/app": {"minBuild": 60, "minBuildIos": 54}})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    monkeypatch.setattr(config, "MIN_APP_BUILD", 0)
+    return depo
+
+
+def test_ios_kendi_esigiyle_gecer_android_esigi_onu_kilitlemez(iki_esik):
+    """U29'un kendisi: Android eşiği 60'a çıktığında iOS 54 kilitlenmemeli
+    — App Store'da daha yeni iOS paketi yokken."""
+    with TestClient(app) as client:
+        ios_54 = client.get(YOL, headers=_platformlu("ios54", 54, "iOS"))
+        ios_53 = client.get(YOL, headers=_platformlu("ios53", 53, "iOS"))
+    assert ios_54.status_code == 404
+    assert ios_53.status_code == 426
+    assert ios_53.json()["min_build"] == 54, (
+        "426 gövdesi PLATFORMUN eşiğini taşımalı — istemci onu cihaza "
+        "yazıyor; Android eşiğini yazsaydı çevrimdışı açılışta kilitlenirdi")
+
+
+@pytest.mark.parametrize("platform", [
+    None, "android", "Android", "ANDROID", "web", "macOS", "", "   ",
+])
+def test_android_ve_basliksiz_davranisi_degismez(iki_esik, platform):
+    """Android güvenliği (U29 kaydı): başlıksız, `android` ve tanınmayan
+    her değer U29 öncesindeki eşiğe tabi — iOS eşiğinin düşük olması
+    onlara kapı AÇMAZ. Başlıksız istek (≤35 istemciler) K7 gereği yine
+    kilitlenir."""
+    with TestClient(app) as client:
+        alti = client.get(YOL, headers=_platformlu(f"a59-{platform}", 59,
+                                                    platform))
+        esit = client.get(YOL, headers=_platformlu(f"a60-{platform}", 60,
+                                                    platform))
+        surumsuz = client.get(YOL, headers=_platformlu(f"a0-{platform}",
+                                                        None, platform))
+    assert alti.status_code == 426, platform
+    assert alti.json()["min_build"] == 60
+    assert esit.status_code == 404, platform
+    assert surumsuz.status_code == 426, platform
+
+
+@pytest.mark.parametrize("platform", ["iOS", "ios", "IOS", " ios "])
+def test_platform_basligi_harf_ve_bosluk_duyarsiz(iki_esik, platform):
+    """İstemci `defaultTargetPlatform.name` ("iOS") yolluyor; başka yazım
+    da iOS sayılır."""
+    with TestClient(app) as client:
+        yanit = client.get(YOL, headers=_platformlu("harf-" + platform, 54,
+                                                     platform))
+    assert yanit.status_code == 404
+    assert app_gate.current_min_build(platform) == 54
+
+
+def test_ios_esigi_yoksa_ios_kapisi_kapali_env_tabani_uygulanmaz(
+        monkeypatch):
+    """`minBuildIos` yazılmamış → iOS kapısı KAPALI. Env tabanı iOS'a
+    uygulanmaz; uygulansaydı tek bir Android sayısı yine iOS'u kilitlerdi."""
+    depo = SahteFirestore({"config/app": {"minBuild": 60}})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    monkeypatch.setattr(config, "MIN_APP_BUILD", 70)
+    with TestClient(app) as client:
+        ios = client.get(YOL, headers=_platformlu("ios-env", 1, "iOS"))
+        android = client.get(YOL, headers=_platformlu("and-env", 69,
+                                                       "android"))
+    assert ios.status_code == 404
+    assert android.status_code == 426
+    assert android.json()["min_build"] == 70
+
+
+def test_iki_esik_tek_okumada_memolanir(iki_esik, monkeypatch):
+    """İki platformun eşiği AYNI doküman okumasından: platform başına ayrı
+    okuma her instance'ta Firestore okumasını ikiye katlardı."""
+    saat = [1000.0]
+    monkeypatch.setattr(app_gate, "_now", lambda: saat[0])
+    assert app_gate.current_min_build() == 60
+    assert app_gate.current_min_build("iOS") == 54
+    assert app_gate.current_min_build("android") == 60
+    assert iki_esik.okuma == 1
+    iki_esik.docs["config/app"] = {"minBuild": 61, "minBuildIos": 55}
+    saat[0] += app_gate.MEMO_TTL + 1
+    assert app_gate.current_min_build("iOS") == 55
+    assert app_gate.current_min_build() == 61
+    assert iki_esik.okuma == 2
+
+
+@pytest.mark.parametrize("dokuman", [
+    {"minBuildIos": "abc"}, {"minBuildIos": -5}, {"minBuildIos": None},
+    {"minBuildIos": True}, {"minBuildIos": "54.0"},
+])
+def test_bozuk_ios_esigi_kapali_sayilir(monkeypatch, dokuman):
+    depo = SahteFirestore({"config/app": dokuman})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    assert app_gate.current_min_build("iOS") == 0, dokuman
+
+
+def test_firestore_dusunce_ios_kapisi_kapali(monkeypatch):
+    monkeypatch.setattr(app_gate.firestore_client, "get_client",
+                        lambda: _BozukFirestore())
+    monkeypatch.setattr(config, "MIN_APP_BUILD", 7)
+    assert app_gate.current_min_build("iOS") == 0
+    assert app_gate.current_min_build() == 7
+
+
+@pytest.mark.parametrize("yol", [
+    "/api/v1/config/app", "/api/v1/admin/stats", "/api/v1/partners/click",
+    "/api/v1/partners/me", "/api/v1/partners/mature",
+    "/api/v1/billing/revenuecat", "/api/v1/notify/run",
+    "/api/v1/maintenance/cleanup",
+])
+@pytest.mark.parametrize("platform", [None, "iOS", "android"])
+def test_muaf_onekler_her_platformda_muaf(iki_esik, yol, platform):
+    """Muafiyet platformdan ÖNCE: ortak panosu ve zamanlayıcı (partners/),
+    eşiğin kendisi (config/) hiçbir platform başlığıyla 426 almaz —
+    CLAUDE.md: partners/ muaf kalmazsa ortaklara para ödenmez."""
+    with TestClient(app) as client:
+        yanit = client.get(yol, headers=_platformlu(
+            f"muaf-{yol}-{platform}", None, platform))
+        kontrol = client.get(YOL, headers=_platformlu(
+            f"muaf-kontrol-{yol}-{platform}", None, platform))
+    assert yanit.status_code != 426, (yol, platform)
+    # Pozitif kontrol: aynı platformda kapı gerçekten kurulu.
+    assert kontrol.status_code == 426, (yol, platform)
+
+
+def test_hermetik_pin_ios_esigini_de_sifirlar(monkeypatch):
+    """conftest `kapi_hermetik`: Firestore sahtelenmemişken iOS eşiği de
+    OKUNMAZ. Pin yalnız varsayılanı sıfırlasaydı, üretimde `minBuildIos`
+    yazıldığı an iOS başlıklı her test ADC'li makinede 426 alırdı."""
+    okumalar = {"n": 0}
+
+    def dokuman():
+        okumalar["n"] += 1
+        return {"minBuild": 40, "minBuildIos": 40}
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(app_gate, "read_doc", dokuman)
+        assert app_gate.current_min_build("iOS") == 0
+        assert app_gate.current_min_build() == 0
+        assert okumalar["n"] == 0
+
+
+# ---------------------------------------------------------------------------
+# U29: sürüm aynası platformu da yazar
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("baslik,beklenen", [
+    ("iOS", "iOS"), ("ios", "iOS"), ("IOS", "iOS"), (" iOS ", "iOS"),
+    ("android", "android"), ("Android", "android"),
+])
+def test_ayna_platformu_istemcinin_yazimiyla_yazar(monkeypatch, baslik,
+                                                    beklenen):
+    """Değer istemcinin KENDİ yazımı: aynı alanı `device._claim` ham
+    başlıkla yazıyor ve adminStats platform kırılımı ham değere göre
+    sayıyor — kanonik "ios" yazmak tek platformu iki satıra bölerdi."""
+    depo = SahteFirestore({"users/u1": {"language": "tr"}})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    app_gate.remember_build("u1", 54, baslik)
+    assert depo.docs["users/u1"] == {"language": "tr", "appBuild": 54,
+                                     "platform": beklenen}
+
+
+@pytest.mark.parametrize("baslik", [None, "", "web", "macOS", "x" * 500])
+def test_ayna_taninmayan_platformu_yazmaz(monkeypatch, baslik):
+    """Başlık istemcinin denetiminde: tanınmayan değer profil dokümanına
+    GİRMEZ; sürüm yine yazılır."""
+    depo = SahteFirestore({"users/u1": {}})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    app_gate.remember_build("u1", 54, baslik)
+    assert depo.docs["users/u1"] == {"appBuild": 54}
+
+
+def test_ayna_platform_degisince_yeniden_yazar_platformsuz_istek_ezmez(
+        monkeypatch):
+    """Aynı sürümle platform değişirse (Android 54 → iPad 54) yeniden
+    yazılır — yoksa iOS doğrulaması 24 saat o iOS cihazı görmezdi.
+    Platformsuz istek bilinen platformu ezmek için yazım yapmaz."""
+    yazimlar = []
+    depo = SahteFirestore({"users/u1": {}})
+    gercek = depo.collection
+
+    class _Izleyen:
+        def __init__(self, ad):
+            self._k = gercek(ad)
+
+        def document(self, ad):
+            d = self._k.document(ad)
+            asil = d.update
+
+            def update(veri):
+                yazimlar.append(dict(veri))
+                return asil(veri)
+            d.update = update
+            return d
+
+    monkeypatch.setattr(depo, "collection", _Izleyen)
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+
+    app_gate.remember_build("u1", 54, "android")
+    app_gate.remember_build("u1", 54, "android")
+    app_gate.remember_build("u1", 54, None)       # platformsuz: yazmaz
+    app_gate.remember_build("u1", 54, "iOS")      # platform değişti: yazar
+    app_gate.remember_build("u1", 54, "ios")      # aynı platform: yazmaz
+    assert yazimlar == [{"appBuild": 54, "platform": "android"},
+                        {"appBuild": 54, "platform": "iOS"}]
+    assert depo.docs["users/u1"]["platform"] == "iOS"
+    assert app_gate.build_remembered("u1", 54, "iOS")
+    assert app_gate.build_remembered("u1", 54)
+    assert not app_gate.build_remembered("u1", 54, "android")
+
+
+def test_ayna_platformsuz_surum_yazimi_memodaki_platformu_unutmaz(
+        monkeypatch):
+    """Sürüm değişip platform bilinmezse yalnız appBuild yazılır; dokümanda
+    platform duruyor, memo da onu korumalı — yoksa bir sonraki iOS isteği
+    gereksiz bir yazım daha yapardı."""
+    depo = SahteFirestore({"users/u1": {}})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    app_gate.remember_build("u1", 54, "iOS")
+    app_gate.remember_build("u1", 55, None)
+    assert depo.docs["users/u1"] == {"appBuild": 55, "platform": "iOS"}
+    assert app_gate.build_remembered("u1", 55, "iOS")
+
+
+# ---------------------------------------------------------------------------
+# U29: K9 doğrulaması ve "eşiğin altında" sayımı platforma göre
+# ---------------------------------------------------------------------------
+
+class FailedPrecondition(Exception):
+    """`google.api_core.exceptions.FailedPrecondition`'ın adaşı: bileşik
+    dizin yokken ya da derlenirken Firestore'un verdiği yanıt."""
+
+
+class _PatlayanSorgu:
+    """Yürütüldüğü an (stream / count().get()) dizin hatası verir —
+    gerçek Firestore da hatayı sorgu kurulurken değil çalışırken verir."""
+
+    def where(self, *a, **k):
+        return self
+
+    def limit(self, n):
+        return self
+
+    def stream(self):
+        raise FailedPrecondition("The query requires an index.")
+
+    def count(self):
+        class _Toplam:
+            def get(self_inner):
+                raise FailedPrecondition("The query requires an index.")
+        return _Toplam()
+
+
+class _DizinsizFirestore:
+    """iOS bileşik dizini (platform, appBuild) YOK: `platform in` süzgeci
+    taşıyan her sorgu yürütülünce düşer; geri kalanı gerçek sahte."""
+
+    def __init__(self, docs):
+        from _sahte_firestore import SahteFirestore as _Ortak
+        self._ic = _Ortak(docs)
+
+    def collection(self, ad):
+        ic = self._ic.collection(ad)
+        dis = self
+
+        class _Kol:
+            def where(self_inner, *a, filter=None, **k):
+                if (filter is not None and filter.field_path == "platform"
+                        and filter.op_string == "in"):
+                    return _PatlayanSorgu()
+                return ic.where(*a, filter=filter, **k)
+
+            def document(self_inner, d):
+                return ic.document(d)
+        return _Kol()
+
+
+def _kullanicilar(depo_sinifi=None, **kullanicilar):
+    from _sahte_firestore import SahteFirestore as _Ortak
+    docs = {f"users/{uid}": veri for uid, veri in kullanicilar.items()}
+    return (depo_sinifi or _Ortak)(docs)
+
+
+def test_k9_ios_yalniz_ios_kullanicisini_sayar(monkeypatch):
+    """Android'de 60 görülmüş, iOS'ta görülmemiş: iOS eşiğine 60 YAZILAMAZ.
+    Platformsuz sorgu geçerdi ve her iOS kullanıcısı kilitlenirdi."""
+    depo = _kullanicilar(a={"appBuild": 60, "platform": "android"},
+                         b={"appBuild": 54, "platform": "iOS"})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    assert app_gate.build_seen_at_or_above(60) is True       # varsayılan
+    assert app_gate.build_seen_at_or_above(60, "ios") is False
+    assert app_gate.build_seen_at_or_above(54, "iOS") is True
+    # Eski kayıtlarda `_claim`in ham yazımı: küçük harfli de iOS sayılır.
+    depo.docs["users/c"] = {"appBuild": 61, "platform": "ios"}
+    assert app_gate.build_seen_at_or_above(61, "ios") is True
+
+
+def test_sayim_ios_ayri_varsayilan_iosu_saymaz(monkeypatch):
+    """Varsayılan sayı iOS kullanıcısını SAYMAZ: o Android eşiğine tabi
+    değil; sayılsaydı panel onu "güncelleme ekranına yönlenir" diye
+    gösterirdi. Platformu bilinmeyen kullanıcı varsayılanda kalır."""
+    depo = _kullanicilar(
+        a={"appBuild": 50, "platform": "android"},
+        b={"appBuild": 50, "platform": "iOS"},
+        c={"appBuild": 50, "platform": "ios"},
+        d={"appBuild": 50},                       # platform bilinmiyor
+        e={"appBuild": 70, "platform": "iOS"},
+        f={"displayName": "≤34"},                 # sürümü bilinmiyor
+    )
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    assert app_gate.count_below(60) == 2           # a + d
+    assert app_gate.count_below(60, "iOS") == 2    # b + c
+    assert app_gate.count_below(80, "ios") == 3    # b + c + e
+
+
+def test_dizin_yokken_ios_kapali_basarisiz_android_dogrulamasi_calisir(
+        monkeypatch):
+    """Bileşik dizin (infra/firestore.indexes.json) dağıtılmamış ya da
+    derleniyor: iOS doğrulaması False (eşik yükseltilemez), iOS sayımı
+    None. Varsayılan sayım da None — iOS'u çıkaramayan sayı söylenmez.
+    Varsayılan K9 (platformsuz tek alan sorgusu) dizine bağlı DEĞİL."""
+    depo = _kullanicilar(_DizinsizFirestore,
+                         a={"appBuild": 60, "platform": "iOS"})
+    monkeypatch.setattr(app_gate.firestore_client, "get_client", lambda: depo)
+    assert app_gate.build_seen_at_or_above(60, "iOS") is False
+    assert app_gate.count_below(70, "iOS") is None
+    assert app_gate.count_below(70) is None
+    assert app_gate.build_seen_at_or_above(60) is True
+
+
+def test_ios_surum_dizini_tanimli():
+    """U29: iOS eşiğinin K9 doğrulaması ve sayımı `platform in [..]` +
+    `appBuild` eşitsizliği — (platform ASC, appBuild ASC) bileşik dizini
+    olmadan üretimde FailedPrecondition verir ve app_gate KAPALI başarısız
+    olur: iOS eşiği hiç yükseltilemez, sayım "—". Hata yalnız panelin dizin
+    yoklamasında görünür; tanım depodan düşerse bir sonraki
+    `firebase deploy --only firestore:indexes` dizini SİLER."""
+    import json
+
+    tanimlar = json.loads(_repo_dosyasi("infra", "firestore.indexes.json"))
+    alanlar = [
+        [(a["fieldPath"], a.get("order")) for a in d["fields"]]
+        for d in tanimlar["indexes"]
+        if d["collectionGroup"] == "users" and d["queryScope"] == "COLLECTION"
+    ]
+    assert [("platform", "ASCENDING"), ("appBuild", "ASCENDING")] in alanlar

@@ -334,8 +334,32 @@ def test_toplama_surum_kirilimi(sahte, monkeypatch):
 
     d = stats_service.collect()
 
-    assert d["builds"] == {"byBuild": {"35": 1, "36": 2}, "min": 36,
-                           "belowMin": 1, "unknown": 2}
+    assert d["builds"] == {"byBuild": {"35": 1, "36": 2}, "byBuildIos": {},
+                           "min": 36, "belowMin": 1, "unknown": 2}
+
+
+def test_toplama_ios_alt_kumesi_ve_belowmin_iosu_saymaz(sahte, monkeypatch):
+    """U29: iOS kendi eşiğine tabi. `byBuildIos` panelin sürüm kırılımını
+    platforma göre ayırabilmesi için; `belowMin` varsayılan (Android)
+    eşiğe TABİ olanları sayar — iOS kullanıcısını "eşiğin altında" saymak
+    kilitlenmeyen birini kilitli göstermek olurdu. `_claim`in ham yazımı
+    ("ios") da iOS sayılır."""
+    for k in [k for k in sahte.docs if k.startswith("users/")]:
+        del sahte.docs[k]
+    sahte.docs.update({
+        "users/a1": {"appBuild": 50, "platform": "android"},
+        "users/a2": {"appBuild": 50},
+        "users/i1": {"appBuild": 50, "platform": "iOS"},
+        "users/i2": {"appBuild": 54, "platform": "ios"},
+    })
+    monkeypatch.setattr(stats_service.app_gate, "current_min_build",
+                        lambda: 60)
+
+    d = stats_service.collect()
+
+    assert d["builds"]["byBuild"] == {"50": 3, "54": 1}
+    assert d["builds"]["byBuildIos"] == {"50": 1, "54": 1}
+    assert d["builds"]["belowMin"] == 2       # a1 + a2
 
 
 def test_toplama_esik_kapaliyken_altinda_sifir(sahte, monkeypatch):

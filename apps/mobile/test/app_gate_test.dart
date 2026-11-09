@@ -10,11 +10,13 @@
 // 3. **Süreç başına bir kez**: açık oturum günlerce eski sürümde kalıyordu →
 //    ön plana dönüşte ≥30 sn geçtiyse eşik yeniden okunur.
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rytho/core/app_config.dart';
+import 'package:rytho/core/device_session.dart' show kDevicePlatformHeader;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Sabit yanıt veren sahte sunucu; son isteğin seçeneklerini saklar.
@@ -95,6 +97,50 @@ void main() {
       final yanit = await dio.get('/api/v1/x');
       expect(yanit.statusCode, 200);
       expect(adapter.son!.headers.containsKey(kAppBuildHeader), isFalse);
+    });
+  });
+
+  // U29: sunucu eşiği platforma göre seçiyor. Açılış okuması apiProvider
+  // DEĞİL çıplak Dio — başlığı kendisi koymazsa iOS Android eşiğini okur,
+  // cihaza yazar ve sunucu iOS'u serbest bıraksa da kendini kilitlerdi.
+  // İlk iOS paketinde (1.20.0+54) olmak zorunda: sonradan eklenirse
+  // mağazadaki ilk iOS paketi başlıksız kalır.
+  group('fetchMinBuild (açılış okuması)', () {
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('iOS: platform başlığı "iOS" gider, derleme başlığı da', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final adapter = _SahteAdapter(
+          govde: '{"status":"success","data":{"min_build":54}}');
+
+      final esik = await fetchMinBuild(54, adapter: adapter);
+
+      expect(esik, 54);
+      expect(adapter.son!.path, '/api/v1/config/app');
+      expect(adapter.son!.headers[kDevicePlatformHeader], 'iOS');
+      expect(adapter.son!.headers[kAppBuildHeader], '54');
+    });
+
+    test('Android: platform başlığı "android" — sunucuda varsayılan eşik',
+        () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final adapter = _SahteAdapter(
+          govde: '{"status":"success","data":{"min_build":0}}');
+
+      expect(await fetchMinBuild(54, adapter: adapter), 0);
+      expect(adapter.son!.headers[kDevicePlatformHeader], 'android');
+    });
+
+    test('derleme bilinmiyorsa (0) yalnız X-App-Build düşer, platform kalır',
+        () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final adapter = _SahteAdapter(
+          govde: '{"status":"success","data":{"min_build":0}}');
+
+      await fetchMinBuild(0, adapter: adapter);
+
+      expect(adapter.son!.headers.containsKey(kAppBuildHeader), isFalse);
+      expect(adapter.son!.headers[kDevicePlatformHeader], 'iOS');
     });
   });
 

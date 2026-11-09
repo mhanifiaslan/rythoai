@@ -97,6 +97,9 @@ def test_system_info_sekli(depo):
     assert indeksler["users(plan, createdAt DESC)"]["ok"] is True
     assert indeksler["adminAudit(action, at DESC)"]["ok"] is True
     assert indeksler["revenueEvents(environment, eventType, at DESC)"]["ok"] is True
+    # U29: iOS eşiğinin doğrulaması bu dizine bağlı; yokken iOS eşiği
+    # yükseltilemez ve sebebini panelde yalnız bu satır gösterir.
+    assert indeksler["users(platform, appBuild)"]["ok"] is True
 
     assert bilgi["build"]["revision"] == "rytho-00042-abc"
     assert bilgi["build"]["service"] == "rytho-backend"

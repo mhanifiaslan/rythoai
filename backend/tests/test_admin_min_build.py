@@ -10,7 +10,11 @@ Değişmezler:
 - Başarılı yazım: config/app {minBuild, reason, updatedBy, updatedAt} +
   denetim izi `config.min_build` + memo sıfırlanır → kapı AYNI süreçte
   hemen devreye girer.
-- GET: {min_build, env_floor, doc, below_min_live}.
+- GET: {min_build, env_floor, doc, below_min_live, min_build_ios,
+  below_min_live_ios}.
+- U29: `platform: "ios"` → `minBuildIos` + kendi gerekçe/yazan/zaman
+  alanları; K9 yalnız iOS'ta görülmüş sürümü kabul eder; varsayılan yazım
+  ve izi U29 öncesiyle birebir aynı; kapalı küme dışı platform 422.
 
 Çalıştırma:  .venv\\Scripts\\python.exe -m pytest tests/test_admin_min_build.py -q
 """
@@ -31,7 +35,8 @@ KAPILI_YOL = "/api/v1/astrology/olmayan-uc"  # kapı geçerse 404, kilitliyse 42
 
 # ---------------------------------------------------------------------------
 # Bellek içi sahte Firestore — kullanılan yüzeyler:
-# users: where(filter).limit(1).stream(), where(filter).count().get()
+# users: where(filter).limit(1).stream(), where(filter).count().get();
+# `in` süzgeci U29'un iOS doğrulaması/sayımı için.
 # config/app: document().get()/set(merge) · adminAudit: document().set()
 # ---------------------------------------------------------------------------
 
@@ -56,8 +61,12 @@ class _Sorgu:
             x = v[1].get(alan)
             if x is None:  # alanı olmayan doküman eşitsizliğe girmez
                 return False
-            return {">=": x >= deger, "<": x < deger,
-                    ">": x > deger, "==": x == deger}[islem]
+            if islem == "in":
+                return x in deger
+            if islem == "==":
+                return x == deger
+            return {">=": lambda: x >= deger, "<": lambda: x < deger,
+                    ">": lambda: x > deger}[islem]()
         return _Sorgu([v for v in self._satirlar if uyar(v)])
 
     def limit(self, n):
@@ -282,3 +291,123 @@ def test_firestore_yokken_500(depo, monkeypatch):
         yanit = client.post(YOL, json={"min_build": 0, "reason": "geri alma"},
                             headers=_baslik("fs-yok"))
     assert yanit.status_code == 500
+
+
+# ---------------------------------------------------------------------------
+# U29: iOS eşiği aynı uçtan, ayrı alana
+# ---------------------------------------------------------------------------
+
+def test_ios_esigi_kendi_alanina_yazar_android_alanina_dokunmaz(depo):
+    depo.docs["config/app"] = {"minBuild": 60, "reason": "android 60",
+                               "updatedBy": "a"}
+    depo.docs["users/i1"] = {"appBuild": 54, "platform": "iOS"}
+    depo.docs["users/a1"] = {"appBuild": 60, "platform": "android"}
+    with TestClient(app) as client:
+        yanit = client.post(YOL, json={"min_build": 54, "platform": "ios",
+                                       "reason": "iOS 54 App Store'da"},
+                            headers=_baslik("ios-yaz"))
+        assert yanit.status_code == 200, yanit.text
+        govde = yanit.json()
+        # Memo sıfırlandı: aynı süreçte iOS 53 kilitli, Android 53'ü
+        # Android eşiği (60) kilitliyor, iOS 54 geçiyor.
+        ios_53 = client.get(KAPILI_YOL, headers=_baslik(
+            "ios53", **{"X-App-Build": "53", "X-Device-Platform": "iOS"}))
+        ios_54 = client.get(KAPILI_YOL, headers=_baslik(
+            "ios54", **{"X-App-Build": "54", "X-Device-Platform": "iOS"}))
+    assert govde["min_build_ios"] == 54
+    assert govde["min_build"] == 60
+    assert ios_53.status_code == 426
+    assert ios_54.status_code == 404
+
+    dokuman = depo.docs["config/app"]
+    assert dokuman["minBuildIos"] == 54
+    assert dokuman["minBuildIosReason"] == "iOS 54 App Store'da"
+    assert dokuman["minBuildIosUpdatedBy"] == "dev-user"
+    assert isinstance(dokuman["minBuildIosUpdatedAt"], dt.datetime)
+    # Android "son yazım" satırı iOS gerekçesini göstermemeli.
+    assert dokuman["minBuild"] == 60
+    assert dokuman["reason"] == "android 60"
+    assert dokuman["updatedBy"] == "a"
+
+    izler = depo.izler()
+    assert [i["action"] for i in izler] == ["config.min_build"]
+    assert izler[0]["params"] == {"min_build": 54, "platform": "ios",
+                                  "reason": "iOS 54 App Store'da"}
+
+
+def test_ios_k9_android_kullanicisiyla_gecmez(depo):
+    """Android'de 60 görülmüş, iOS'ta görülmemiş: iOS eşiğine 60 yazmak
+    her iOS kullanıcısını kilitlerdi (B8: aynı numara uzayı). 400 ve
+    doküman dokunulmaz."""
+    depo.docs["users/a1"] = {"appBuild": 60, "platform": "android"}
+    depo.docs["users/i1"] = {"appBuild": 54, "platform": "iOS"}
+    with TestClient(app) as client:
+        yanit = client.post(YOL, json={"min_build": 60, "platform": "ios",
+                                       "reason": "yanlış platform"},
+                            headers=_baslik("ios-k9"))
+    assert yanit.status_code == 400
+    assert "iOS" in yanit.json()["detail"]
+    assert "config/app" not in depo.docs
+    assert depo.izler() == []
+    assert app_gate.current_min_build("iOS") == 0
+
+
+def test_ios_sifir_her_zaman_kabul(depo):
+    """Geri alma kilidin önkoşuluna bağlanamaz — iOS kullanıcısı yokken de."""
+    with TestClient(app) as client:
+        yanit = client.post(YOL, json={"min_build": 0, "platform": "ios",
+                                       "reason": "geri alma"},
+                            headers=_baslik("ios-sifir"))
+    assert yanit.status_code == 200
+    assert depo.docs["config/app"]["minBuildIos"] == 0
+    assert "minBuild" not in depo.docs["config/app"]
+
+
+@pytest.mark.parametrize("platform", ["iso", "iOS", "IOS", "web", "", 5])
+def test_kapali_kume_disi_platform_422(depo, platform):
+    """Serbest dizge olsaydı "iso" sessizce varsayılana düşer ve operatör
+    iOS sandığı eşiği ANDROID'e yazardı."""
+    with TestClient(app) as client:
+        yanit = client.post(YOL, json={"min_build": 0, "platform": platform,
+                                       "reason": "geri alma"},
+                            headers=_baslik(f"pf-{platform}"))
+    assert yanit.status_code == 422, platform
+    assert "config/app" not in depo.docs
+
+
+def test_android_platformu_varsayilan_yolla_ayni(depo):
+    """`platform: "android"` U29 öncesindeki yazımın aynısı: `minBuild` +
+    ortak gerekçe alanları, iz parametreleri platformsuz."""
+    depo.docs["users/u1"] = {"appBuild": 35, "platform": "android"}
+    with TestClient(app) as client:
+        yanit = client.post(YOL, json={"min_build": 35, "platform": "android",
+                                       "reason": "1.15.0+35 mağazada"},
+                            headers=_baslik("android-acik"))
+    assert yanit.status_code == 200
+    dokuman = depo.docs["config/app"]
+    assert dokuman["minBuild"] == 35
+    assert dokuman["reason"] == "1.15.0+35 mağazada"
+    assert "minBuildIos" not in dokuman
+    assert depo.izler()[0]["params"] == {"min_build": 35,
+                                         "reason": "1.15.0+35 mağazada"}
+
+
+def test_get_ios_alanlari_ve_varsayilan_sayi_iosu_saymaz(depo):
+    depo.docs["config/app"] = {"minBuild": 60, "minBuildIos": 54}
+    depo.docs["users/a1"] = {"appBuild": 50, "platform": "android"}
+    depo.docs["users/a2"] = {"appBuild": 50}             # platform bilinmiyor
+    depo.docs["users/i1"] = {"appBuild": 50, "platform": "iOS"}
+    depo.docs["users/i2"] = {"appBuild": 54, "platform": "iOS"}
+    with TestClient(app) as client:
+        govde = client.get(YOL, headers=_baslik("get-ios")).json()
+    assert govde["min_build"] == 60
+    assert govde["min_build_ios"] == 54
+    assert govde["below_min_live"] == 2        # a1 + a2; i1 iOS eşiğinde
+    assert govde["below_min_live_ios"] == 1    # i1
+
+
+def test_get_ios_esigi_kapaliyken_sayim_yok(depo):
+    with TestClient(app) as client:
+        govde = client.get(YOL, headers=_baslik("get-ios-kapali")).json()
+    assert govde["min_build_ios"] == 0
+    assert govde["below_min_live_ios"] == 0

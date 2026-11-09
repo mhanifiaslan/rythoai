@@ -29,6 +29,12 @@ Değişmezler:
    Silinmiş bir hesabın jetonu bir saate kadar geçerli kaldığı için
    yaratan bir yazım silinen kullanıcıyı diriltiyordu; gerekçe
    `remember_build` içinde.
+6. **Eşik PLATFORM BAŞINA** (U29): `X-Device-Platform` küçük harfe
+   indirilip `ios` ise `config/app.minBuildIos`, başka HER şey (başlıksız
+   istek, `android`, tanınmayan değer) bugünkü `minBuild` + env tabanı.
+   Tek sayıyken Android kendi temposunda çıkıp eşiği yükselttiği an
+   incelemedeki ve canlıdaki her iOS paketi 426 alıyordu — App Store'da
+   daha yeni paket yokken. Gerekçe `platform_anahtari` içinde.
 """
 from __future__ import annotations
 
@@ -50,6 +56,29 @@ logger = logging.getLogger(__name__)
 
 #: İstemcinin gönderdiği versionCode başlığı (pubspec `+N`).
 HEADER = "x-app-build"
+
+#: İstemcinin platform başlığı (`device_session.dart` `kDevicePlatformHeader`;
+#: değeri Flutter'ın `defaultTargetPlatform.name`'i — "iOS", "android").
+#: Kimlikli istekler `apiProvider`'dan, açılış okuması (`fetchMinBuild`)
+#: 1.20.0+54'ten beri kendi çıplak `Dio`'sundan taşır.
+PLATFORM_HEADER = "x-device-platform"
+
+#: Eşik anahtarları (`current_min_build`, `count_below`...).
+PLATFORM_IOS = "ios"
+PLATFORM_VARSAYILAN = "varsayilan"
+
+#: Sürüm aynasının `platform` yazımı: başlık küçük harfe indirilip bu
+#: sözlükten geçer. Değerler istemcinin KENDİ yazımı ("iOS", "android"),
+#: çünkü aynı alanı `core/device._claim` ham başlıkla yazıyor ve adminStats
+#: platform kırılımını ham değere göre sayıyor — kanonik "ios" yazmak tek
+#: platformu iki satıra bölerdi. Listede olmayan değer YAZILMAZ: başlık
+#: istemcinin denetiminde, profil dokümanına keyfî dizge girmesin.
+_AYNA_PLATFORM = {"ios": "iOS", "android": "android"}
+
+#: iOS eşiğinin doğrulaması ve sayımı `platform in` ile bu yazımları süzer:
+#: `_claim` ham başlığı yazdığı için eski kayıtlarda başka büyük/küçük harf
+#: bulunabilir.
+IOS_AYNA_DEGERLERI = ("iOS", "ios", "IOS")
 
 #: Eşik memo'sunun ömrü: panelden yazılan değer en geç bu kadar sürede
 #: her instance'a ulaşır; istek başına Firestore okuması yok.
@@ -97,11 +126,15 @@ EXEMPT_PREFIXES = (
     "/api/v1/partners/",
 )
 
-#: Eşik memo'su: (değer, monotonic son kullanma). None = hiç okunmadı.
-_memo: tuple[int, float] | None = None
+#: Eşik memo'su: ({anahtar: değer}, monotonic son kullanma). None = hiç
+#: okunmadı. İki platformun eşiği AYNI doküman okumasından gelir ve birlikte
+#: memolanır — platform başına ayrı okuma, iki istemci türü gören her
+#: instance'ta Firestore okumasını ikiye katlardı.
+_memo: tuple[dict[str, int], float] | None = None
 
-#: Sürüm aynası memo'su: uid -> (build, monotonic son kullanma).
-_build_memo: dict[str, tuple[int, float]] = {}
+#: Sürüm aynası memo'su: uid -> (build, ayna platformu | None, monotonic
+#: son kullanma).
+_build_memo: dict[str, tuple[int, str | None, float]] = {}
 
 #: Ayna memo'su bu boyu aşınca süresi dolanlar atılır (bellek büyümesi).
 _BUILD_MEMO_PRUNE_AT = 5000
@@ -123,6 +156,31 @@ def parse_build(raw: Any) -> int:
     except (TypeError, ValueError):
         return 0
     return value if value > 0 else 0
+
+
+def platform_anahtari(raw: Any) -> str:
+    """Platform başlığını eşik anahtarına indirger (U29).
+
+    Yalnız `ios` (büyük/küçük harf ve boşluk duyarsız — istemci "iOS"
+    yolluyor) iOS eşiğine gider; başlıksız istek, `android` ve tanınmayan
+    HER değer varsayılana. Neden "iOS değilse varsayılan" ve "Android
+    değilse iOS" değil: U29'dan önce her istemci bu yoldaydı. Bilinmeyen
+    değeri iOS eşiğine (çoğunlukla 0) göndermek, başlık göndermeyen eski
+    Android istemcinin kilidini sessizce açardı (K7: başlıksız da kilitlenir).
+    Başlık istemcinin denetiminde ve "iOS" diyerek Android eşiğini atlamak
+    mümkün — kapı bir güvenlik sınırı değil, eski UYGULAMAYI güncellemeye
+    zorlayan bir kapı; yayımlanmış eski paket başlığını değiştiremez.
+    """
+    if isinstance(raw, str) and raw.strip().lower() == PLATFORM_IOS:
+        return PLATFORM_IOS
+    return PLATFORM_VARSAYILAN
+
+
+def ayna_platformu(raw: Any) -> str | None:
+    """Sürüm aynasına yazılacak platform; tanınmayan/başlıksız → None."""
+    if not isinstance(raw, str):
+        return None
+    return _AYNA_PLATFORM.get(raw.strip().lower())
 
 
 def reset_memo() -> None:
@@ -151,65 +209,121 @@ def read_doc() -> dict[str, Any] | None:
     return anlik.to_dict() or {}
 
 
-def _doc_min_build() -> int:
-    """Dokümandaki eşik; her hata 0'a düşer (env tabanı geçerli kalır)."""
+def _doc_esikler() -> dict[str, int]:
+    """Dokümandaki iki eşik; her hata ikisini de 0'a düşürür (varsayılanda
+    env tabanı geçerli kalır, iOS kapısı kapalı kalır)."""
     try:
         veri = read_doc() or {}
-        return parse_build(veri.get("minBuild"))
+        return {PLATFORM_VARSAYILAN: parse_build(veri.get("minBuild")),
+                PLATFORM_IOS: parse_build(veri.get("minBuildIos"))}
     except Exception as exc:
         logger.warning("config/app okunamadı; env tabanı geçerli: %s", exc)
-        return 0
+        return {PLATFORM_VARSAYILAN: 0, PLATFORM_IOS: 0}
 
 
-def _memo_hit() -> int | None:
-    """Memo tazeyse değeri, değilse None — olay döngüsünde bloklamadan."""
+def _memo_hit(platform: Any = None) -> int | None:
+    """Memo tazeyse platformun eşiği, değilse None — olay döngüsünde
+    bloklamadan."""
     if _memo is not None and _now() < _memo[1]:
-        return _memo[0]
+        return _memo[0].get(platform_anahtari(platform), 0)
     return None
 
 
-def current_min_build() -> int:
-    """Etkin eşik = max(env `RYTHO_MIN_BUILD`, `config/app.minBuild`).
+def current_min_build(platform: Any = None) -> int:
+    """Platformun etkin eşiği. ASLA fırlatmaz.
 
-    ASLA fırlatmaz. 60 s süreç içi memo: hata yolunda da memo yazılır ki
-    düşen Firestore her istekte yeniden yoklanmasın.
+    * Varsayılan (başlıksız, `android`, tanınmayan) = max(env
+      `RYTHO_MIN_BUILD`, `config/app.minBuild`) — U29 öncesinin birebir aynısı.
+    * `ios` = `config/app.minBuildIos`; alan yoksa 0 = kapı KAPALI. Env
+      tabanı iOS'a UYGULANMAZ: o tek sayı tarihsel olarak Android
+      versionCode'u; iOS'a da uygulansaydı U29'un bağlaşımı (Android
+      kararı → iOS kilidi) env üzerinden geri gelirdi.
+
+    60 s süreç içi memo: hata yolunda da memo yazılır ki düşen Firestore
+    her istekte yeniden yoklanmasın.
     """
     global _memo
-    memo = _memo_hit()
+    memo = _memo_hit(platform)
     if memo is not None:
         return memo
-    value = max(parse_build(config.MIN_APP_BUILD), _doc_min_build())
-    _memo = (value, _now() + MEMO_TTL)
-    return value
+    dokuman = _doc_esikler()
+    esikler = {
+        PLATFORM_VARSAYILAN: max(parse_build(config.MIN_APP_BUILD),
+                                 dokuman.get(PLATFORM_VARSAYILAN, 0)),
+        PLATFORM_IOS: dokuman.get(PLATFORM_IOS, 0),
+    }
+    _memo = (esikler, _now() + MEMO_TTL)
+    return esikler[platform_anahtari(platform)]
 
 
-def set_min_build(value: int, reason: str, admin_uid: str) -> None:
-    """Eşiği `config/app` dokümanına yazar ve memo'yu sıfırlar.
+def set_min_build(value: int, reason: str, admin_uid: str,
+                  platform: Any = None) -> None:
+    """Platformun eşiğini `config/app` dokümanına yazar ve memo'yu sıfırlar.
+
+    iOS eşiği kendi alanlarına (`minBuildIos` + `minBuildIosReason/
+    UpdatedBy/UpdatedAt`) yazılır: ortak `reason/updatedBy/updatedAt`'e
+    yazsaydı panelin Android "son yazım" satırı iOS gerekçesini Android
+    eşiğinin yanında gösterirdi.
+
+    ⚠️ İŞLETME KURALI: iOS eşiği, App Store'da CANLI ve ONAYLI en yeni iOS
+    paketinin sürüm numarasının ÜSTÜNE çıkarılmaz. Çıkarılırsa her iOS
+    kullanıcısı ve incelemedeki paket güncelleme ekranına kilitlenir ve
+    mağazada inecek daha yeni paket yoktur (App Review'da 2.1 reddi). Bu
+    kural koddan ölçülemez — sunucu mağazanın onay durumunu bilmiyor; K9
+    doğrulaması yalnız "o sürüm bir iOS cihazda görülmüş mü"ye bakar ve
+    TestFlight/geliştirme paketi de bu şartı sağlar.
 
     Firestore yoksa RuntimeError — eşik yazılamadıysa "yazıldı" denmez.
     """
     client = firestore_client.get_client()
     if client is None:
         raise RuntimeError("Firestore erişilemiyor; eşik yazılamadı.")
-    client.collection("config").document("app").set({
-        "minBuild": int(value),
-        "reason": reason,
-        "updatedBy": admin_uid,
-        "updatedAt": dt.datetime.now(dt.timezone.utc),
-    }, merge=True)
+    simdi = dt.datetime.now(dt.timezone.utc)
+    if platform_anahtari(platform) == PLATFORM_IOS:
+        alan = "minBuildIos"
+        veri = {alan: int(value), "minBuildIosReason": reason,
+                "minBuildIosUpdatedBy": admin_uid,
+                "minBuildIosUpdatedAt": simdi}
+    else:
+        alan = "minBuild"
+        veri = {alan: int(value), "reason": reason, "updatedBy": admin_uid,
+                "updatedAt": simdi}
+    client.collection("config").document("app").set(veri, merge=True)
     reset_memo()
-    logger.info("config/app.minBuild = %d (%s): %s", value, admin_uid, reason)
+    logger.info("config/app.%s = %d (%s): %s", alan, value, admin_uid, reason)
 
 
 # --------------------------------------------------------------------------
-# Sürüm aynası: users/{uid}.appBuild
+# Sürüm aynası: users/{uid}.appBuild (+ platform, U29)
 # --------------------------------------------------------------------------
 
-def build_seen_at_or_above(value: int) -> bool:
+def _ios_suzgeci(sorgu):
+    """`platform in IOS_AYNA_DEGERLERI` süzgeci.
+
+    `appBuild` eşitsizliğiyle birlikte (platform ASC, appBuild ASC) bileşik
+    dizinini ister (`infra/firestore.indexes.json`). Dizin yoksa ya da
+    derleniyorsa Firestore `FailedPrecondition` fırlatır; iki çağıran da
+    onu yakalayıp KAPALI başarısız olur (doğrulama False, sayım None).
+    """
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    return sorgu.where(filter=FieldFilter("platform", "in",
+                                          list(IOS_AYNA_DEGERLERI)))
+
+
+def build_seen_at_or_above(value: int, platform: Any = None) -> bool:
     """`appBuild >= value` olan EN AZ BİR kullanıcı görülmüş mü (K9).
 
-    Sorgu düşerse False: doğrulanamayan eşik yükseltilmez (kapalı taraf
-    güvenli — operatör tekrar dener, kimse yanlışlıkla kilitlenmez).
+    iOS eşiği için yalnız sürüm aynasında platformu iOS olan kullanıcı
+    sayılır. Platformsuz sorgu iOS'u korumazdı: Android ve iOS aynı
+    numara uzayını paylaşıyor (B8: ikisi de 54) ve Android önde çıkıyor;
+    Android'de 60 görülmüşken iOS eşiğine yazılan 60 doğrulamayı geçer ve
+    her iOS kullanıcısını kilitlerdi — U29'un kendisi, panel üzerinden.
+    Varsayılan (Android) yol U29 öncesinin birebir aynısı.
+
+    Sorgu düşerse (iOS bileşik dizini yok dahil) False: doğrulanamayan
+    eşik yükseltilmez (kapalı taraf güvenli — operatör tekrar dener, kimse
+    yanlışlıkla kilitlenmez).
     """
     try:
         client = firestore_client.get_client()
@@ -217,22 +331,36 @@ def build_seen_at_or_above(value: int) -> bool:
             return False
         from google.cloud.firestore_v1.base_query import FieldFilter
 
-        sonuc = (client.collection("users")
+        sorgu = client.collection("users")
+        if platform_anahtari(platform) == PLATFORM_IOS:
+            sorgu = _ios_suzgeci(sorgu)
+        sonuc = (sorgu
                  .where(filter=FieldFilter("appBuild", ">=", int(value)))
                  .limit(1)
                  .stream())
         return any(True for _ in sonuc)
     except Exception as exc:
-        logger.warning("appBuild >= %s sorgusu düştü: %s", value, exc)
+        logger.warning("appBuild >= %s (%s) sorgusu düştü: %s", value,
+                       platform_anahtari(platform), exc)
         return False
 
 
-def count_below(value: int) -> int | None:
-    """`appBuild < value` olan kullanıcı sayısı — count() aggregation.
+def count_below(value: int, platform: Any = None) -> int | None:
+    """Platformun eşiğine TABİ olup `appBuild < value` olan kullanıcı
+    sayısı — count() aggregation.
+
+    * iOS: sürüm aynasında platformu iOS olanlar.
+    * Varsayılan: tüm `appBuild < value` EKSİ iOS'takiler. Çıkarma şart:
+      iOS kullanıcısı Android eşiğine tabi değil; sayılsaydı panel onları
+      "güncelleme ekranına yönlenir" diye gösterirdi (ölçülen, yanlış adla
+      sunulmaz). Platformu bilinmeyen (alan yok) kullanıcı varsayılanda
+      kalır — kapıda da başlıksız istek varsayılana düşüyor.
 
     Alanı olmayan (başlık göndermeyen ≤34) kullanıcılar eşitsizliğe
-    GİRMEZ; onlar adminStats `builds.unknown` altında. Sayım düşerse None
-    (panel "—" gösterir) — `stats_service._count` deseni.
+    GİRMEZ; onlar adminStats `builds.unknown` altında. Sayımlardan BİRİ
+    düşerse None (panel "—" gösterir): iOS dizini yokken varsayılan sayı
+    da ayrılamaz ve ayrılamayan sayı söylenmez. `stats_service._count`
+    deseni.
     """
     try:
         client = firestore_client.get_client()
@@ -240,19 +368,35 @@ def count_below(value: int) -> int | None:
             return None
         from google.cloud.firestore_v1.base_query import FieldFilter
 
-        sonuc = (client.collection("users")
-                 .where(filter=FieldFilter("appBuild", "<", int(value)))
-                 .count().get())
-        return int(sonuc[0][0].value)
+        def _say(sorgu) -> int:
+            sonuc = (sorgu
+                     .where(filter=FieldFilter("appBuild", "<", int(value)))
+                     .count().get())
+            return int(sonuc[0][0].value)
+
+        users = client.collection("users")
+        ios = _say(_ios_suzgeci(users))
+        if platform_anahtari(platform) == PLATFORM_IOS:
+            return ios
+        return _say(users) - ios
     except Exception as exc:
-        logger.warning("appBuild < %s sayımı düştü: %s", value, exc)
+        logger.warning("appBuild < %s (%s) sayımı düştü: %s", value,
+                       platform_anahtari(platform), exc)
         return None
 
 
-def build_remembered(uid: str, build: int) -> bool:
-    """Aynı uid + aynı build memo'da taze mi — Firestore'a gitmeden."""
+def build_remembered(uid: str, build: int, platform: Any = None) -> bool:
+    """Aynı uid + aynı build (+ aynı platform) memo'da taze mi —
+    Firestore'a gitmeden.
+
+    Platformu bilinmeyen istek (başlıksız) memo'daki platformla çelişmez:
+    bilinen platformu "bilinmiyor"la ezmek için yazım yapılmaz.
+    """
     kayit = _build_memo.get(uid)
-    return kayit is not None and kayit[0] == build and _now() < kayit[1]
+    if kayit is None or kayit[0] != build or _now() >= kayit[2]:
+        return False
+    ayna = ayna_platformu(platform)
+    return ayna is None or kayit[1] == ayna
 
 
 #: `users/{uid}` YOKKEN yazımı reddeden Firestore hatasının sınıf ADI
@@ -265,12 +409,23 @@ def build_remembered(uid: str, build: int) -> bool:
 _DOKUMAN_YOK = "NotFound"
 
 
-def remember_build(uid: str, build: int) -> None:
-    """`users/{uid}.appBuild` aynasını yazar — best-effort, hiç fırlatmaz.
+def remember_build(uid: str, build: int, platform: Any = None) -> None:
+    """`users/{uid}.appBuild` (+ `platform`) aynasını yazar — best-effort,
+    hiç fırlatmaz.
 
-    uid başına 24 saatte bir (sürüm değişmediyse). Başlıksız istek
-    (build 0) yazmaz: "bilinmiyor" dürüstçe bilinmiyor kalır. Yazım
+    uid başına 24 saatte bir (sürüm ve platform değişmediyse). Başlıksız
+    istek (build 0) yazmaz: "bilinmiyor" dürüstçe bilinmiyor kalır. Yazım
     düşerse memo KURULMAZ ki bir sonraki istek yeniden denesin.
+
+    `platform` (U29) sürümle AYNI yazımda gider ki iOS eşiğinin K9
+    doğrulaması ve sayımı "iOS'ta şu sürüm" sorusunu sorabilsin. Alan
+    önceden yalnız `core/device._claim`'den, yani yalnız ÜCRETLİ abonenin
+    cihaz devrinde yazılıyordu: ücretsiz kullanıcının platformu hiç
+    bilinmiyordu ve platforma göre süzen bir sorgu onları görmezdi. Alan
+    `firestore.rules` `hasOnly` listesinde zaten var (AP4) — yeni alan
+    değil, kural değişikliği gerektirmez. Tanınmayan platform yazılmaz
+    (`ayna_platformu`); aynı hesabı iki platformda kullanan kişide alan
+    "son yazılan platform"dur.
 
     ⚠️ **`update`, `set(merge=True)` DEĞİL** (bulgu B9, ölçüldü
     2026-09-18). Firestore'da `set(merge=True)` doküman yoksa onu YARATIR.
@@ -303,14 +458,17 @@ def remember_build(uid: str, build: int) -> None:
     kimliği düşüremez.
     """
     try:
-        if not uid or build <= 0 or build_remembered(uid, build):
+        if not uid or build <= 0 or build_remembered(uid, build, platform):
             return
         client = firestore_client.get_client()
         if client is None:
             return
+        ayna = ayna_platformu(platform)
+        veri: dict[str, Any] = {"appBuild": int(build)}
+        if ayna is not None:
+            veri["platform"] = ayna
         try:
-            client.collection("users").document(uid).update(
-                {"appBuild": int(build)})
+            client.collection("users").document(uid).update(veri)
         except Exception as exc:
             if type(exc).__name__ == _DOKUMAN_YOK:
                 logger.debug(
@@ -325,9 +483,14 @@ def remember_build(uid: str, build: int) -> None:
             # Anlık kopya üzerinde: canlı sözlükte dönerken boyu değişirse
             # "dictionary changed size during iteration" fırlar.
             for anahtar, kayit in list(_build_memo.items()):
-                if kayit[1] <= simdi:
+                if kayit[2] <= simdi:
                     _build_memo.pop(anahtar, None)
-        _build_memo[uid] = (build, _now() + BUILD_MEMO_TTL)
+        # Platformsuz yazım yalnız appBuild'e dokundu; dokümandaki platform
+        # duruyor, memo da onu unutmamalı.
+        onceki = _build_memo.get(uid)
+        if ayna is None and onceki is not None:
+            ayna = onceki[1]
+        _build_memo[uid] = (build, ayna, _now() + BUILD_MEMO_TTL)
     except Exception as exc:
         logger.warning("Sürüm aynası yazılamadı (%s): %s", uid, exc)
 
@@ -337,11 +500,13 @@ def remember_build(uid: str, build: int) -> None:
 # --------------------------------------------------------------------------
 
 class AppGateMiddleware(BaseHTTPMiddleware):
-    """`/api/v1/` altında `X-App-Build < eşik` → 426.
+    """`/api/v1/` altında `X-App-Build < platformun eşiği` → 426.
 
     Sıra: OPTIONS → geç (preflight en içteki CORS'a ulaşmalı; ratelimit
     deseni); `/api/v1/` ile BAŞLAMIYORSA → geç (panel `/health`,
-    `/health/rag`); muaf önek → geç; build < eşik → 426.
+    `/health/rag`); muaf önek → geç; build < eşik → 426. Eşik
+    `X-Device-Platform`'a göre seçilir (`platform_anahtari`); başlıksız
+    istek varsayılan eşiğe düşer.
 
     426 gövdesi (K6): `detail` yerelleştirilmiş İNSAN metni — ≤34
     istemciler `friendlyError` ile onu olduğu gibi basıyor; makine kodu
@@ -355,11 +520,12 @@ class AppGateMiddleware(BaseHTTPMiddleware):
                 or path.startswith(EXEMPT_PREFIXES)):
             return await call_next(request)
 
-        min_build = _memo_hit()
+        platform = request.headers.get(PLATFORM_HEADER)
+        min_build = _memo_hit(platform)
         if min_build is None:
             # Memo miss: Firestore okuması bloklar; olay döngüsü durmasın
             # (core/auth doktrini).
-            min_build = await run_in_threadpool(current_min_build)
+            min_build = await run_in_threadpool(current_min_build, platform)
         if min_build <= 0:
             return await call_next(request)
 

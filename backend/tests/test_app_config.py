@@ -113,8 +113,12 @@ def test_kota_muaf():
 
 
 def test_okuma_firlatirsa_sifir_fail_open(monkeypatch):
-    """Sözleşme: app_gate patlasa bile uç 0 döner, kimse kilitlenmez."""
-    def patla():
+    """Sözleşme: app_gate patlasa bile uç 0 döner, kimse kilitlenmez.
+
+    `patla` her imzayı kabul eder: uç U29'dan beri platformu argüman
+    olarak geçiyor; sıfır argümanlı sahte TypeError'la da yeşil kalırdı
+    ve test anlattığı şeyi değil imza uyuşmazlığını ölçerdi."""
+    def patla(*_a, **_k):
         raise RuntimeError("beklenmeyen")
 
     monkeypatch.setattr(app_gate, "current_min_build", patla)
@@ -131,3 +135,55 @@ def test_bozuk_env_varsayilana_duser(monkeypatch):
     assert _int_env("RYTHO_TEST_INT", 0) == 42
     monkeypatch.delenv("RYTHO_TEST_INT")
     assert _int_env("RYTHO_TEST_INT", 5) == 5
+
+
+# ---------------------------------------------------------------------------
+# U29: platform başına eşik — uç İSTEYEN platformun eşiğini döner
+# ---------------------------------------------------------------------------
+
+_IKI_ESIK = {"minBuild": 60, "minBuildIos": 54}
+
+
+@pytest.mark.parametrize("platform", ["iOS", "ios", "IOS", " ios "])
+def test_ios_basligi_ios_esigini_okur(monkeypatch, platform):
+    """iOS istemcinin açılış okuması Android eşiğini OKUMAMALI: okusaydı
+    istemci onu `minBuildSeen`e yazar ve sunucu serbest bıraksa bile
+    kendini kilitlerdi. Büyük/küçük harf duyarsız (istemci "iOS" yolluyor)."""
+    monkeypatch.setattr(app_gate.firestore_client, "get_client",
+                        lambda: _SahteFirestore(dict(_IKI_ESIK)))
+    with TestClient(app) as client:
+        yanit = client.get("/api/v1/config/app",
+                           headers={"X-Device-Platform": platform})
+    assert yanit.json()["data"]["min_build"] == 54
+
+
+@pytest.mark.parametrize("baslik", [
+    {}, {"X-Device-Platform": "android"}, {"X-Device-Platform": "Android"},
+    {"X-Device-Platform": "web"}, {"X-Device-Platform": ""},
+])
+def test_android_ve_basliksiz_okuma_degismez(monkeypatch, baslik):
+    """Android güvenliği: başlıksız (≤53 istemcilerin açılış okuması),
+    `android` ve tanınmayan değer U29 öncesindeki eşiği okur — iOS eşiği
+    ne kadar farklı olursa olsun."""
+    monkeypatch.setattr(app_gate.firestore_client, "get_client",
+                        lambda: _SahteFirestore(dict(_IKI_ESIK)))
+    with TestClient(app) as client:
+        yanit = client.get("/api/v1/config/app", headers=baslik)
+    assert yanit.json()["data"]["min_build"] == 60
+
+
+def test_ios_esigi_yazilmamissa_sifir_ve_env_tabani_iosa_uygulanmaz(
+        monkeypatch):
+    """`minBuildIos` yok → iOS kapısı KAPALI (0). Env tabanı tek sayı ve
+    tarihsel olarak Android versionCode'u; iOS'a uygulansaydı U29'un
+    bağlaşımı env üzerinden geri gelirdi."""
+    monkeypatch.setattr(config, "MIN_APP_BUILD", 70)
+    monkeypatch.setattr(app_gate.firestore_client, "get_client",
+                        lambda: _SahteFirestore({"minBuild": 60}))
+    with TestClient(app) as client:
+        ios = client.get("/api/v1/config/app",
+                         headers={"X-Device-Platform": "iOS"})
+        android = client.get("/api/v1/config/app",
+                             headers={"X-Device-Platform": "android"})
+    assert ios.json()["data"]["min_build"] == 0
+    assert android.json()["data"]["min_build"] == 70

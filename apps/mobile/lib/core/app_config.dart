@@ -29,6 +29,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart' show kApiBaseUrl;
+import 'device_session.dart' show devicePlatform, kDevicePlatformHeader;
 
 /// Sunucunun "bu derleme desteklenmiyor" kodu (gövde: `min_build`).
 const int kUpdateRequiredStatus = 426;
@@ -60,7 +61,9 @@ final appBuildProvider = FutureProvider<int>((_) async {
 typedef MinBuildFetcher = Future<int> Function(int buBuild);
 
 /// Sunucudan eşiği okur; hata fırlatır, karar [updateRequiredProvider]'da.
-Future<int> fetchMinBuild(int buBuild) async {
+///
+/// [adapter] test dikişidir (sahte sunucu); üretimde Dio'nun kendisi.
+Future<int> fetchMinBuild(int buBuild, {HttpClientAdapter? adapter}) async {
   // apiProvider bilerek KULLANILMIYOR: o kimlik/dil interceptor'larıyla
   // oturuma bağlı; bu istekse oturumdan önce ve tamamen anonim.
   final dio = Dio(BaseOptions(
@@ -68,9 +71,20 @@ Future<int> fetchMinBuild(int buBuild) async {
     connectTimeout: _kFetchTimeout,
     receiveTimeout: _kFetchTimeout,
   ));
+  if (adapter != null) dio.httpClientAdapter = adapter;
   final yanit = await dio.get(
     '/api/v1/config/app',
-    options: Options(headers: {if (buBuild > 0) kAppBuildHeader: '$buBuild'}),
+    options: Options(headers: {
+      if (buBuild > 0) kAppBuildHeader: '$buBuild',
+      // Platform ŞART (U29): sunucu eşiği platforma göre seçiyor ve 426'yı
+      // da aynı başlıktan veriyor. Bu istek çıplak `Dio` olduğu için
+      // apiProvider'ın başlığını taşımaz; başlıksız giderse iOS ANDROID
+      // eşiğini okur, [rememberMinBuild] onu cihaza yazar ve sunucu iOS'u
+      // serbest bıraksa bile uygulama kendini — çevrimdışı dahil —
+      // güncelleme ekranına kilitlerdi. Değer apiProvider ile aynı
+      // kaynaktan ki iki istek iki ayrı eşik okumasın.
+      kDevicePlatformHeader: devicePlatform(),
+    }),
   );
   return ((yanit.data as Map)['data']['min_build'] as num?)?.toInt() ?? 0;
 }

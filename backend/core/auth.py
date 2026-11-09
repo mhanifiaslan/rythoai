@@ -188,6 +188,7 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     lang: str = Depends(get_language),
     x_app_build: str | None = Header(default=None),
+    x_device_platform: str | None = Header(default=None),
 ) -> AuthUser:
     """Oturum doğrulama.
 
@@ -199,6 +200,8 @@ async def get_current_user(
     geçtiği için `users/{uid}.appBuild` en ucuz burada yazılır; panelin
     "eşiğin altında kaç kişi" sorusunu ve eşik yükseltme doğrulamasını (K9)
     besler. Kapının kendisi (426) middleware'de — burası yalnız ayna.
+    `x_device_platform` (U29) aynı yazımda `users/{uid}.platform`'a gider:
+    iOS eşiğinin doğrulaması ve sayımı platforma göre süzer.
     """
     if credentials is not None and _init_firebase():
         try:
@@ -215,9 +218,14 @@ async def get_current_user(
             # ve uid başına günde bir; Firestore yazımı bloklar, havuzda.
             if isinstance(x_app_build, str):
                 build = app_gate.parse_build(x_app_build)
-                if build and not app_gate.build_remembered(uid, build):
+                # Aynı sentinel tuzağı platform başlığında da: Depends dışı
+                # çağrıda Header nesnesi gelir, platform "bilinmiyor" sayılır.
+                platform = (x_device_platform
+                            if isinstance(x_device_platform, str) else None)
+                if build and not app_gate.build_remembered(uid, build,
+                                                           platform):
                     await run_in_threadpool(app_gate.remember_build,
-                                            uid, build)
+                                            uid, build, platform)
             # Arama aynası (AD4): `users/{uid}.{emailLower, usernameLower,
             # nameLower, ...}` sunucu yazımlı; her kimlikli istek en ucuz
             # kanca. `ensure` uid başına 24 saatte bir ve diff-only —

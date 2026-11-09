@@ -855,13 +855,21 @@ def config_notice(req: NoticeRequest,
 # ---------------------------------------------------------------------------
 
 class MinBuildRequest(BaseModel):
-    """Eşik: 0 = kapı kapalı; gerekçe ZORUNLU (denetim izi)."""
+    """Eşik: 0 = kapı kapalı; gerekçe ZORUNLU (denetim izi).
+
+    `platform` (U29): yok ya da `android` → varsayılan eşik (`minBuild`,
+    U29 öncesiyle aynı yol); `ios` → `minBuildIos`. Kapalı küme: serbest
+    dizge olsaydı "iso" gibi bir yazım hatası sessizce varsayılana düşer ve
+    operatör iOS sandığı eşiği ANDROID'e yazardı — 422 daha iyi.
+    """
     min_build: int = Field(ge=0, le=100000)
     reason: str = Field(min_length=3, max_length=300)
+    platform: Literal["android", "ios"] | None = None
 
 
 def _min_build_durumu() -> dict[str, Any]:
     esik = app_gate.current_min_build()
+    esik_ios = app_gate.current_min_build(app_gate.PLATFORM_IOS)
     try:
         dokuman = app_gate.read_doc()
     except Exception as exc:
@@ -872,13 +880,20 @@ def _min_build_durumu() -> dict[str, Any]:
         "env_floor": config.MIN_APP_BUILD,
         "doc": dokuman,
         # Eşik kapalıyken sayım anlamsız ve bir aggregation okuması boşa.
+        # Varsayılan sayı iOS'takileri DIŞARIDA bırakır (count_below).
         "below_min_live": app_gate.count_below(esik) if esik > 0 else 0,
+        # iOS eşiği (U29). Env tabanı iOS'a uygulanmaz, o yüzden ayrı
+        # bir "iOS tabanı" alanı yok.
+        "min_build_ios": esik_ios,
+        "below_min_live_ios": (app_gate.count_below(
+            esik_ios, app_gate.PLATFORM_IOS) if esik_ios > 0 else 0),
     }
 
 
 @router.get("/min-build")
 def min_build_status(user: AuthUser = Depends(require_admin)):
-    """Etkin eşik + env tabanı + doküman + canlı "eşiğin altında" sayısı.
+    """Etkin eşik + env tabanı + doküman + canlı "eşiğin altında" sayısı;
+    iOS eşiği ve sayısı ayrı alanlarda (U29).
 
     `min_build` = max(env, doküman); panel ikisini ayrı gösterir ki
     "0 yazdım ama hâlâ 40" durumu env tabanına bağlansın.
@@ -890,24 +905,40 @@ def min_build_status(user: AuthUser = Depends(require_admin)):
 def min_build_set(req: MinBuildRequest,
                   user: AuthUser = Depends(require_owner)):
     """Eşiği yazar (K9 doğrulaması, owner): `min_build > 0` ise
-    `appBuild >= min_build` olan EN AZ BİR kullanıcı canlı görülmüş olmalı.
+    `appBuild >= min_build` olan EN AZ BİR kullanıcı canlı görülmüş olmalı
+    — iOS eşiğinde (U29) o kullanıcının platformu iOS olmalı.
 
     Yazım hatasıyla (350 yerine 35) herkesi kilitlemek böyle imkânsızlaşır;
     operatörün kendi cihazında açtığı yeni sürüm şartı sağlar. Sıfır (geri
     alma) her zaman kabul — kilidi açmanın önkoşulu olmaz. Ön-izli.
+
+    ⚠️ İOS İŞLETME KURALI: iOS eşiği App Store'da canlı ve onaylı en yeni
+    iOS paketinin üstüne çıkarılmaz (gerekçe `app_gate.set_min_build`).
+    K9 bunu ölçemez: TestFlight ya da geliştirme paketi de "görülmüş"
+    sayılır.
     """
     if firestore_client.get_client() is None:
         raise HTTPException(status_code=500, detail="Firestore erişilemiyor.")
-    if req.min_build > 0 and not app_gate.build_seen_at_or_above(req.min_build):
+    ios = req.platform == "ios"
+    if req.min_build > 0 and not app_gate.build_seen_at_or_above(
+            req.min_build, req.platform):
         raise HTTPException(
             status_code=400,
-            detail="Eşiğin üstünde hiç kullanıcı görülmedi — önce yeni "
-                   "sürümü bir cihazda aç.")
-    iz = _audit(user, "config.min_build",
-                params={"min_build": req.min_build, "reason": req.reason},
+            detail=("Eşiğin üstünde hiç iOS kullanıcısı görülmedi — önce "
+                    "yeni sürümü bir iOS cihazda aç." if ios else
+                    "Eşiğin üstünde hiç kullanıcı görülmedi — önce yeni "
+                    "sürümü bir cihazda aç."))
+    # Varsayılan eşiğin izi U29 öncesiyle birebir aynı kalır; yalnız iOS
+    # yazımı platformu taşır (panel denetim izinde "· iOS" der).
+    parametreler: dict[str, Any] = {"min_build": req.min_build,
+                                    "reason": req.reason}
+    if ios:
+        parametreler["platform"] = "ios"
+    iz = _audit(user, "config.min_build", params=parametreler,
                 zorunlu=True, phase="intent")
     try:
-        app_gate.set_min_build(req.min_build, req.reason, user.uid)
+        app_gate.set_min_build(req.min_build, req.reason, user.uid,
+                               req.platform)
     except RuntimeError as exc:
         _basarisiz(iz, exc)
         raise HTTPException(status_code=500, detail=str(exc))

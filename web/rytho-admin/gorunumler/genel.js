@@ -142,6 +142,9 @@
     if ((a === 'notify.dry_run' || a === 'notify.test_send') && p.type) baslik += ' · ' + S().bildirimAdi(p.type);
     if (a === 'stats.recompute' && p.from) baslik += ' · ' + b.tarih(p.from) + ' – ' + b.tarih(p.to);
     if (a === 'config.min_build' && p.min_build != null) baslik += ' · ' + b.sayi(Number(p.min_build));
+    // U29: iOS eşiği aynı eylemle yazılır, platformu parametrede taşır;
+    // platformsuz kayıt varsayılan (Android) eşiktir — eski kayıtlar dahil.
+    if (a === 'config.min_build' && p.platform) baslik += ' · ' + S().platformAdi(p.platform);
     var hedef = k.targetUid ? ' → <b class="mono">' + b.e(String(k.targetUid).slice(0, 10)) + '…</b>' : '';
     var kim = k.adminEmail ? String(k.adminEmail).split('@')[0] : (k.adminUid || '?');
     var alt = kim + (p.reason ? ' · "' + String(p.reason).slice(0, 60) + '"' : '') +

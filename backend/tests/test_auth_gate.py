@@ -355,6 +355,24 @@ def test_ayna_surum_degisince_yeniden_yazar(ayna):
     assert [v["appBuild"] for _, _, v in ayna.yazimlar] == [35, 36]
 
 
+def test_ayna_platform_basligini_ayni_yazimda_tasir(ayna):
+    """U29: iOS eşiğinin doğrulaması "iOS'ta şu sürüm görüldü mü" diye
+    soruyor; platform sürümle AYNI yazımda gitmezse ücretsiz kullanıcının
+    platformu hiç bilinmez (alanı önceden yalnız ücretli abonenin cihaz
+    devri yazıyordu)."""
+    _dogrula(x_app_build="54", x_device_platform="iOS")
+    _dogrula(x_app_build="54", x_device_platform="iOS")
+    assert ayna.yazimlar == [("update", "u1",
+                              {"appBuild": 54, "platform": "iOS"})]
+
+
+def test_depends_disi_cagri_platform_sentinelini_yazmaz(ayna):
+    """Depends dışı çağrıda `x_device_platform` FastAPI'nin Header
+    nesnesidir; dizgi sanılıp profil dokümanına yazılmamalı."""
+    _dogrula(x_app_build="54")
+    assert ayna.yazimlar == [("update", "u1", {"appBuild": 54})]
+
+
 def test_basliksiz_ve_bozuk_baslik_yazmaz(ayna):
     """Baslik yoksa 'bilinmiyor' durustce bilinmiyor kalir (0 yazilmaz)."""
     _dogrula(x_app_build=None)

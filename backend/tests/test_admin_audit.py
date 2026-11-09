@@ -127,6 +127,8 @@ class _Sorgu:
                 x = _deger(s, alan)
                 if islem == "==":
                     return x == hedef
+                if islem == "in":  # U29 iOS sürüm dizini yoklaması
+                    return x in hedef
                 if x is None:
                     return False
                 return {">=": x >= hedef, "<": x < hedef, ">": x > hedef,

@@ -1430,6 +1430,14 @@ def _index_probes(client) -> list[dict[str, Any]]:
          lambda: _es("users", "platform", "android", "lastSeenDaily")),
         ("users(authDisabled, createdAt DESC)",
          lambda: _es("users", "authDisabled", True, "createdAt")),
+        # U29: iOS zorunlu güncelleme eşiğinin K9 doğrulaması ve sayımı.
+        # Dizin yokken app_gate KAPALI başarısız olur (iOS eşiği
+        # yükseltilemez, sayım "—"); sebebi ancak bu satır gösterir.
+        ("users(platform, appBuild)",
+         lambda: (_q("users")
+                  .where(filter=FieldFilter(
+                      "platform", "in", list(app_gate.IOS_AYNA_DEGERLERI)))
+                  .where(filter=FieldFilter("appBuild", ">=", 1)))),
         ("feedback(status, createdAt DESC)",
          lambda: _es("feedback", "status", "new", "createdAt")),
         ("feedback(type, createdAt DESC)",
