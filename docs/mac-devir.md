@@ -665,6 +665,18 @@ Eksik olan cihaz ve konsol.
   Brezilya'da / Meksika'da yerleşik geliştiriciye bağlıyor; üçüncüsünün
   aktif W-8BEN'in yanında neden istendiği bilinmiyor — banka işlendikten
   sonra Paid Apps "Active" olmazsa okunacak.
+- → **Sonraki ekran (2026-11-09, sahibin Business ekran görüntüsü):**
+  Paid Apps **Active** (yürürlük 8 Kas 2026 – 26 Eyl 2027), banka
+  **Active** (TRY, telif USD), "U.S. Certificate of Foreign Status of
+  Beneficial Owner" **Active** (9 Kas 2026) — o açık elle bir şey
+  yapılmadan kapandı; nedeni ölçülmedi. Brazil Tax Form ve Mexico Tax
+  Questionnaire hâlâ **Missing Tax Info** ve öyle KALIR: Apple'ın vergi
+  sayfasına göre Brezilya formu Brezilya'da yerleşik geliştiricinin
+  CNPJ'sini, Meksika formu Meksika'da yerleşik ya da orada vergi kayıtlı
+  geliştiricinin RFC'sini istiyor; Türkiye'de yerleşik hesabın
+  doldurabileceği doğru bir değer yok. Uygulama ileride Brezilya'ya
+  açılırsa vergi mukimliği belgesi İSTEĞE BAĞLI yüklenir; yoksa Brezilya
+  satışlarına standart oranda stopaj uygulanır (aynı sayfa). B3 kapandı.
 
 **B4 — App Store Connect uygulama kaydı (4.9) · SEN — iPhone'u beklemez**
 - App Store Connect → Apps → `+` → **New App**: Platforms **iOS** · Name

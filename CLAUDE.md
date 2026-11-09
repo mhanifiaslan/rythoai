@@ -1113,7 +1113,7 @@ U15; iki silmede — ama yeniden girişte Apple'ın ilk-kez sayfası dönmedi,
 açık, bkz. iOS tuzakları); Apple sayfası kapatılınca hesap silinmedi ve
 kullanım sürdü. Ölçülmedi: cihazda push (A5), Universal Link, StoreKit,
 dağıtım imzası, U22 gönderici kaydı (sahibin yapıp yapmadığı bilinmiyor).
-Kalanlar: App Store Connect kaydı + IAP, `appl_` anahtarı. → **2026-11-09 (sahip, konsolda; ekranlar izlendi):** kayıt açıldı (Apple ID `6832468617`, ücretsiz, yalnız Türkiye, Mac/Vision Pro kapalı), Paid Apps imzalı (banka işleniyor → "Pending User Info"), W-8BEN Active, DSA tacir değil, abonelik ₺249,99 + üç paket, RevenueCat iOS + `appl_`, SBP başvurusu; pubspec `1.20.0+54` (B8). Ayrıntı `docs/mac-devir.md` §4 B3–B6. *(Ek 2026-10-24: Apple ile Giriş ve App Attest
+Kalanlar: App Store Connect kaydı + IAP, `appl_` anahtarı. → **2026-11-09 (sahip, konsolda; ekranlar izlendi):** kayıt açıldı (Apple ID `6832468617`, ücretsiz, yalnız Türkiye, Mac/Vision Pro kapalı), Paid Apps + banka **Active** (aynı gün ikinci ekran; Brezilya/Meksika vergi formları Türkiye'de yerleşik hesaba ait değil, boş kalır), W-8BEN Active, DSA tacir değil, abonelik ₺249,99 + üç paket, RevenueCat iOS + `appl_`, SBP başvurusu; pubspec `1.20.0+54` (B8). Ayrıntı `docs/mac-devir.md` §4 B3–B6. *(Ek 2026-10-24: Apple ile Giriş ve App Attest
 önkoşulları bu listede yoktu.)* Team ID `292WJ9TP74` (2026-09-27): AASA'ya
 ve pbxproj'e yazıldı (`CODE_SIGN_STYLE = Automatic`); AASA `/i/*` + `/r/*`
 taşıyor, hosting yayını bekliyor.
