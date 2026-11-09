@@ -1125,7 +1125,8 @@ Kalan 4, U37).
 gizlilik metni Android çerçeveli), U32 (cihaz kilidi platform başına), U35
 (silme sayfası yalnız Play iptalini anlatıyor), U16 (App Store paket
 iadesi — RevenueCat'in paket `CANCELLATION`'ı — yok sayılıyor → bedava
-kredi yolu; düzeltme + backend deploy, iOS satışı başlamadan önce),
+kredi yolu; KOD KAPANDI 2026-11-09, backend deploy'u iOS satışı başlamadan
+önce),
 U05'in kalanı (B7). Yayın sonrası parite: U34, U50, U51, U36. U06 burada
 açık iş DEĞİL: modelin kendisi sahip kararı ("Sahibin kararları"). Bu
 modelin 5.1.2(i) riski de sahip kararıyla kabul edildi (2026-10-24; kutu
@@ -1141,12 +1142,16 @@ Bu Mac'ten hiçbiri yapılamıyor (`gcloud`, `firebase`, `pwsh` yok — ölçül
 §7 "Android 54'e giden sıra"; buradaki madde 1 onun adım 3–4'ünün
 kendisidir, ayrı bir iOS deploy'u değil.
 
-1. **Kurallar + backend (birlikte; U17 + AI onay ucu)** — ÖNCE CLAUDE.md §7
-   "Android 54'e giden sıra" adım 3'teki üretimde SALT OKUMA sayım
-   (`users/X/blocked/Y` olup iki kenarı da `accepted` olan çiftler; sayı
-   sıfır değilse karar sahibin). Sonra `firebase deploy --only
+1. **Dizin + kurallar + backend (birlikte; U17 + AI onay ucu + U16 + U29)**
+   — ÖNCE CLAUDE.md §7 "Android 54'e giden sıra" adım 3'teki üretimde iki
+   SALT OKUMA sayım (`users/X/blocked/Y` olup iki kenarı da `accepted` olan
+   çiftler; olgunlaşmamış ortak ödülü olan kullanıcılarda U16 öncesi
+   `CANCELLATION` + `CUSTOMER_SUPPORT` kaydı; sayı sıfır değilse karar
+   sahibin). Sonra sırayla `firebase deploy --only firestore:indexes
+   --project rhytoai` (U29 bileşik dizini), `firebase deploy --only
    firestore:rules --project rhytoai` ve `infra/deploy-backend.ps1`
-   (adım 4). **Backend tek başına öne alınmaz:** yeni backend
+   (adım 4). U16 (App Store paket iadesi) iOS'ta satış başlamadan canlıda
+   olmalı. *(Ek 2026-11-09: dizin adımı ve U16/U29 eklendi.)* **Backend tek başına öne alınmaz:** yeni backend
    `has_blocked` kapılarıyla (`notify.py:259`, `:342`, `contacts.py:118`)
    o çiftlerde 53 kullanıcısının tepki ve rehber eşleşmesini de keser.
    Hosting kilidinden **bağımsız**.
@@ -1165,9 +1170,12 @@ kendisidir, ayrı bir iOS deploy'u değil.
 2. **Hosting** — `firebase deploy --only hosting --project rhytoai`. Bugün
    kilitli (üst kutu): AASA (cihaz testi için hemen gerekli) ve yeni
    gizlilik metni (inceleme anında gerekli) **aynı deploy'da**. Canlı =
-   `e8cc253`; `e8cc253` → HEAD `web/` farkı yedi dosya (AASA,
-   `legal/gizlilik.html`, `en/legal/privacy.html`, `r/index.html`,
-   `index.html` ×2, `rytho-admin/sozluk.js`). Yapılmazsa Universal Link
+   `e8cc253`; `e8cc253` → HEAD `web/` farkı on bir dosya (ölçüldü
+   2026-11-09: AASA, `legal/gizlilik.html`, `en/legal/privacy.html`,
+   `r/index.html`, `index.html` ×2, `rytho-admin/` altında `sozluk.js`,
+   `app.js` ve `gorunumler/` genel/kullanicilar/sistem — son dördü U16 +
+   U29 panel kodu). *(Düzeltme 2026-11-09: burada yedi dosya yazıyordu;
+   U16/U29 paneli eklenmeden ölçülmüştü.)* Yapılmazsa Universal Link
    iPhone'da uygulamayı açmaz (Safari'ye düşer; TestFlight'ta da) ve
    gizlilik URL'si iOS paketinin davranışını anlatmaz. Deploy sonrası Apple
    CDN adresi yeniden okunur, `292WJ9TP74.ai.rytho` görülmeden cihazda

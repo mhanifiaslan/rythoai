@@ -54,7 +54,7 @@ Denetimden sonra sahibin verdiği kararlar. Bazı kayıtları kapatır, bazılar
 | U13 | YÜKSEK | kod | ✅ `FlutterDeepLinkingEnabled` açık: davet Safari'ye sekiyor | A2 iOS kod |
 | U14 | YÜKSEK | kod | ✅ Ön planda gelen push iOS'ta kayboluyor | A2 iOS kod |
 | U15 | YÜKSEK | ikisi | ⏳ Hesap silmede SIWA jetonu iptal edilmiyor (kısmen: iptal iPad'de Ayarlar listesiyle ölçüldü; `unknown` yolu açık) | A2 iOS kod |
-| U16 | YÜKSEK | kod | ⏳ App Store iadeleri webhook'ta yok sayılıyor | A3 ortak kod |
+| U16 | YÜKSEK | kod | ⏳ App Store iadeleri webhook'ta yok sayılıyor (kod kapandı 2026-11-09; backend deploy'u bekliyor) | A3 ortak kod |
 | U17 | YÜKSEK | kod | ⏳ Engelleme uygulanmıyor (1.2) | A3 ortak kod |
 | U18 | YÜKSEK | ikisi | ⏳ Review notları yanlış/eskimiş | A4 mağaza |
 | U19 | YÜKSEK | ikisi | ⏳ 4.3(b) "fal" kategorisi savunması | A4 mağaza |
@@ -67,7 +67,7 @@ Denetimden sonra sahibin verdiği kararlar. Bazı kayıtları kapatır, bazılar
 | U26 | ORTA | kod | ✅ Crashlytics dSYM yüklemesi yok | A2 iOS kod |
 | U27 | ORTA | kod | ✅ Türkçe yerelleştirme ve izin metinleri | A2 iOS kod |
 | U28 | ORTA | ikisi | ⏳ Gizlilik politikası metni Android çerçeveli | A3 ortak kod |
-| U29 | ORTA | ikisi | ⏳ `min_build` iki platformda tek eşik | A3 ortak kod |
+| U29 | ORTA | ikisi | ⏳ `min_build` iki platformda tek eşik (kod kapandı 2026-11-09; dizin + kural + backend deploy'u bekliyor) | A3 ortak kod |
 | U30 | ORTA | kod | ✅ App Check / Auth hataları iz bırakmıyor | A3 ortak kod |
 | U31 | ORTA | kod | ✅ Apple girişinde "hesap başka yöntemle var" genel hata | A3 ortak kod |
 | U32 | ORTA | kod | ⏳ Tek cihaz kilidi 3.1.2(a) ile çelişiyor | A3 ortak kod |
@@ -447,7 +447,7 @@ Kalan: yukarıdaki konsol maddesi (hesap işi; o yapılmadan iptal çağrısı d
 **Android güvenliği** — Yol iOS + `apple.com` kapısının arkasında; Android değişmez.
 
 ### U16 — Backend, RevenueCat'in hiç göndermediği `REFUND` olayını bekliyor
-⏳ açık · YÜKSEK · kod · A3 ortak kod · kaynak: `revenuecat-refund-event-never-sent`
+⏳ açık (kod kapandı, canlı değil — aşağıda "Kod kapanışı") · YÜKSEK · kod · A3 ortak kod · kaynak: `revenuecat-refund-event-never-sent`
 
 **Kanıt** — `backend/api/billing.py:447-455`: paket dalı yalnız `NON_RENEWING_PURCHASE` (kredi) ve `REFUND` (`wallet.debit_refund`, `:451-453`) tanıyor; gerisi "Paket ürününde beklenmeyen olay" (`:455`) diye düşüyor. `:37` `REFUND`'ı `_DEACTIVATING_EVENTS`'e, `:42` `CANCELLATION`'ı "yenilenmeyecek" kümesine koyuyor.
 
@@ -461,6 +461,20 @@ Kalan: yukarıdaki konsol maddesi (hesap işi; o yapılmadan iptal çağrısı d
 - Testler gerçek yüklerle yeniden yazılır (paket ve abonelik için `type CANCELLATION` + `cancel_reason CUSTOMER_SUPPORT`). Güvenmeden önce gerçek şekil RevenueCat test olayı ya da sandbox iadesiyle doğrulanır.
 
 **Android güvenliği** — Play iade yolu aynı olay şeklini kullanıyor; o da düzelir.
+
+**Kod kapanışı (2026-11-09, Mac; `a7aa682`, `b23558f`, `2de12fa`, `d908622`) — canlı DEĞİL, backend deploy'u bekliyor**
+- Paket (`rytho_tokens_*`): her `CANCELLATION` iade sayılır (RevenueCat yenilenmeyen satın almada onu yalnız iade için gönderiyor) → `wallet.debit_refund` + gelir defterine parasal `REFUND` (aynı `event.id`, çift kayıt yok). `REFUND` takma ad olarak kaldı.
+- `REFUND_REVERSED` (yalnız App Store): iadede FİİLEN düşülen kredi geri yüklenir, paket adedi değil — iade `transaction_id` ile `iade-islem-{işlem}` kaydına bağlanır, geri alma defteri `reversal-{event_id}` (satın almanın çıplak kimliğiyle çakışmaz; tekrar gelen olay iki kez yüklemez). Eşleşme yoksa kredi uydurulmaz; ayrı iz adları: `refund_reversal_untraceable` / `_no_debit_for_txn` / `_unlinked` / `_already_reversed` / `_lookup_failed`. Arama düşerse webhook yine 200 döner ve gelir kaydı yazılır (eskiden 500).
+- Abonelik: `CANCELLATION` + `cancel_reason` büyük harfe çevrilmiş `CUSTOMER_SUPPORT` → `revenueEvents`'e parasal `REFUND`; son kullanma yoksa ya da geçmişse `active=False`, ileride ise RevenueCat'in tarihine kadar açık; `willRenew` zorlanmaz (belge CUSTOMER_SUPPORT'un yenileme tercihini kapatmadığını yazıyor). Abonelikte `REFUND_REVERSED` gelir defterine parasal girer, son kullanma ileride ise `active=True`. Sıradan iptal (UNSUBSCRIBE, BILLING_ERROR…) eski "yenilenmeyecek ama açık" davranışında.
+- Ortaklık hakedişi — **sahip kararı 2026-11-09:** kredi paketi iadesi ortağın abonelik hakedişini düşürmez, yalnız abonelik iadesi düşürür. Tek kapı `partner_service.hakedisi_dusurur_mu`; webhook ve olgunlaştırma ikisi de onu okur. Abonelikte `REFUND_REVERSED` düşmüş hakedişi GERİ AÇMAZ.
+- Panel: 360 defterinde geri alma (+) satırı ve iade satırında fiilen düşülen; Sistem sekmesinin denetim izinde eşleşmeme sebebi Türkçe (`sozluk.js` tek kopya).
+- Ölçüm: backend 3253 passed / 2 skipped (`d908622`); dört turda 19 + 19 + 12 mutasyonun hepsi kırmızı. Yükler RevenueCat belgesindeki örnekten kuruldu.
+
+Kalan:
+1. **Backend deploy'u — sahibin işi** (`infra/deploy-backend.ps1`, `docs/mac-devir.md` §4 "Deploy bağımlılıkları" madde 1). iOS'ta satış başlamadan ÖNCE.
+2. Deploy'dan önce üretimde SALT OKUMA sayım: olgunlaşmamış ortak ödülü olan kullanıcılarda `revenueEvents` `eventType == "CANCELLATION"` + `cancelReason` `CUSTOMER_SUPPORT` kaydı. U16 öncesi abonelik iadesi böyle yazılıyordu ve hakedişi hiçbir zaman düşürmedi; açık deploy'la DOĞMUYOR, eskiden beri var. Sayı sıfır değilse elle karar sahibin.
+3. Düzeltme'nin son maddesi açık: gerçek yük şekli bir sandbox iadesiyle ya da RevenueCat test olayıyla ölçülmedi.
+4. Karar verilmemiş kenarlar: ürünü listede olmayan (boş / yazım sapması) iade hakedişi düşürür — temkinli varsayılan, sahip kararı değil. `credit_pack` işlem kimliğini saklamıyor; RevenueCat'in paket için iade dışı bir `CANCELLATION` göndermesi (belge göndermediğini söylüyor) kredi düşürürdü. Ortak metinleri paket/abonelik ayrımını anlatmıyor.
 
 ### U17 — "Kullanıcıyı engelle" kaydediliyor ama uygulanmıyor; gelen istek engellenemiyor (1.2)
 ⏳ açık (kısmen — `[ORTAK] U17: engelleme uygulaniyor, gelen istek engellenebiliyor`, `[ORTAK] U17 inceleme: engelleyen davet kapisi, gelen kutusu suzgeci, notr davet hatasi`, `[ORTAK] U17 inceleme 2: kabul ve tepki kurali, sessiz tepki silimi, engel yaniti sizmiyor`, `[ORTAK] U17 inceleme 3: yan kanal kapandi, yorum ayiklayici tek gecis, filtre ve tekillestirme bekcisi`) · YÜKSEK · kod · A3 ortak kod · kaynak: `block-not-enforced`
@@ -683,7 +697,7 @@ Kalan: A5 — gerçek iPhone'da: Sessiz anahtarı açıkken mesaj gönder → se
 **Android güvenliği** — Ortak metin; Android'de de nötr ifade görünür, anlam değişmez.
 
 ### U29 — Zorunlu güncelleme eşiği (`min_build`) iki platform için tek sayı
-⏳ açık · ORTA · ikisi · A3 ortak kod · kaynak: `min-build-gate-platform-agnostic`, `min-build-gate-not-per-platform`, `min-build-shared-across-platforms`
+⏳ açık (kod kapandı, canlı değil — aşağıda "Kod kapanışı") · ORTA · ikisi · A3 ortak kod · kaynak: `min-build-gate-platform-agnostic`, `min-build-gate-not-per-platform`, `min-build-shared-across-platforms`
 
 **Kanıt** — `backend/core/app_gate.py:143` `current_min_build()` = max(env `RYTHO_MIN_BUILD`, `config/app.minBuild`); `:267` `AppGateMiddleware` platforma bakmadan 426 döndürüyor; `:180` `build_seen_at_or_above` ve `:202` `count_below` platform ayırmıyor. `lib/core/app_config.dart:63-79` `fetchMinBuild` `/api/v1/config/app`'i çıplak `Dio` ile çağırıyor (interceptor yok → `X-Device-Platform` yok) ve değeri `minBuildSeen`'e (`:40`) önbelleğe alıyor: istemci kendini de kilitliyor.
 
@@ -699,6 +713,21 @@ Kalan: A5 — gerçek iPhone'da: Sessiz anahtarı açıkken mesaj gönder → se
 **Ek (ölçüldü 2026-10-23)** — Platform başlığı ve `minBuildIos` hâlâ yok (`app_gate.py` `current_min_build()` parametresiz; `app_config.dart` `fetchMinBuild` çıplak `Dio`). Canlı eşik 0 (`GET /api/v1/config/app` → `{"min_build": 0}`), yani bugün iOS paketine 426 riski yok. **Yeni yüz: derleme numarası çakışması.** Bugünkü pubspec `1.20.0+53` iOS paketini `1.20.0 (53)` yapıyor (imzasız Release'te `CFBundleVersion = 53` ölçüldü). Android'de 53 canlı ve onay kutusunu taşımıyor; HEAD'den derlenen iOS 53 taşıyor. Sunucunun `appBuild` aynası ve eşiği platform ayırmadığı için ileride Android adına `minBuild = 54` yazılırsa kutuyu zaten taşıyan iOS 53 de kilitlenir. Ayrıca gizlilik metni kutuyu "1.20.0+54 sürümüyle eklendi" diye anıyor (`web/legal/gizlilik.html:224`, `legal_texts.dart:282` / `:694`). Öneri: ilk iOS yüklemesi en az 54, pubspec Android 54 ile aynı commit'te — karar sahibin (`docs/mac-devir.md` §4 **B8**). Bu öneri madde 1'in ("İLK iOS paketinde" platform başlığı) yerini tutmaz.
 
 **Android güvenliği** — Başlıksız istek ve `android` bugünkü anahtara düşer; Android davranışı değişmez.
+
+**Kod kapanışı (2026-11-09, Mac; `00e35e2`, `28eb367`, `5b7d4df`, `d908622`) — canlı DEĞİL, üç deploy bekliyor**
+- Madde 1: `fetchMinBuild` `X-Device-Platform` taşıyor (`devicePlatform()`, `apiProvider` ile aynı kaynak). **1.20.0+54'te** — iOS'un ilk paketi.
+- Madde 2: `current_min_build(platform)` — `ios` (harf/boşluk duyarsız) `config/app.minBuildIos`'u okur (yoksa 0, env tabanı uygulanmaz); başlıksız, `android` ve tanınmayan değer U29 öncesinin aynısı. `AppGateMiddleware` ve `GET /config/app` aynı anahtarı kullanır. `partners/` ve diğer muaf önekler her platformda muaf.
+- Madde 3: sürüm aynası (`app_gate.remember_build`) `(appBuild, platform)` çiftini aynı update'te yazar ve profil `platform`unun TEK yazanıdır; `device._claim` artık profile yazmıyor (ayrı yazım çifti bozabiliyordu). K9 üç durumlu: doğrulanamazsa (Firestore yok, sorgu düştü, dizin yok) admin ucu 400 değil **503**, eşik yazılmaz. Varsayılan (Android) K9 iOS kullanıcısını kanıt saymaz; `android` ve platformu kaydedilmemiş profil sayılır. Bileşik dizin `users(platform ASC, appBuild ASC)` `infra/firestore.indexes.json`'da; "eşiğin altında" sayımı ölçülemezse panelde sayı yerine "—".
+- Madde 4: panelde ayrı iOS eşiği formu — yalnız sunucu `min_build_ios` dönerse kurulur (U29 öncesi sunucu platform alanını atıp Android eşiğini yazardı, ölçüldü).
+- Güvenlik (doğrulayıcı turu): `infra/firestore.rules` `sunucuAlanlariDegismedi()`'ye `platform` eklendi — alan `hasOnly`'deydi ama değişmez değildi; kimlikli kullanıcı kendi profil platformunu SDK ile yazıp K9 kanıtını bozabiliyordu. Bekçiler: aynanın GERÇEK yazımının her alanı kuralda değişmez + `hasOnly`'de; zincir yalnız `&&` ile bağlı (`||`, `!`, `true` mutasyonları kırmızı, 2026-11-09).
+- Veri kapsamı — **sahip kararı 2026-11-09:** `platform` her kimlikli kullanıcının profiline yazılır (eskiden yalnız ücretli abonenin cihaz devrinde); Android 54 sırasının 7. adımında (gizlilik formları karşılaştırması) bakılır.
+- Ölçüm: backend 3253 passed / 2 skipped, Flutter 1813 (`00e35e2`); turlarda 26 + 21 + 11 + 12 mutasyonun hepsi kırmızı.
+
+Kalan:
+1. **Deploy sırası — sahibin işi:** `firebase deploy --only firestore:indexes --project rhytoai` (dizin derlenene kadar iOS doğrulaması 503, sayımlar "—") → kurallar → backend. Panel kodu hosting'le gider; hosting kilidi sürdükçe canlıdaki eski panel yeni backend'le çalışır (yeni zil kalemi `label` + `detail` taşıyor) ama iOS formu görünmez.
+2. Kural profil `platform`unu SİLMEYİ kapatmıyor: `sunucuAlaniDegismedi` alanın yokluğuna izin veriyor (emülatörde ölçüldü) ve platformsuz profil Android K9 kanıtı sayılıyor. Kapatmak ortak yardımcının anlamını dokuz alanda birden değiştirir — açık madde, sahip kararı.
+3. Cihazda ölçülmedi: iOS 54'ün başlığı gerçekten gönderdiği ve canlı dizinle K9'un `True` döndüğü.
+- **İşletme kuralı sürüyor:** iOS eşiği App Store'da canlı ve onaylı en yeni iOS paketinin üstüne ASLA çıkarılmaz (panel onay penceresinde de yazılı).
 
 ### U30 — iOS release'te App Check ve Auth hataları iz bırakmıyor
 ✅ kapandı · ORTA · kod · A3 ortak kod · kaynak: `auth-appcheck-failures-invisible`

@@ -1042,28 +1042,45 @@ hesaplar adına kayıt yazdırır. **Kural: onay/izin akışını, özellik kıs
 ya da hukuk metnini değiştiren her şey — mağaza uyumu gerekçesiyle bile —
 önce sahibe sorulur.**
 
-⚠️ **Android 54'e giden sıra** (2026-10-23, Mac'ten yazıldı; adımlar Windows'un):
+⚠️ **Android 54'e giden sıra** (2026-10-23, Mac'ten yazıldı; adımlar Windows'un;
+2026-11-09'da U16 + U29 eklendi):
 1. `git pull`.
-2. pubspec `+53` → `+54`, sonra `infra/build-aab.ps1`. `app_settings`
-   7.0.0 ile Android derlemesi henüz ÖLÇÜLMEDİ.
+2. pubspec ZATEN `1.20.0+54` (`847c76e`, 2026-11-09 — iOS'un ilk paketiyle
+   aynı numara, B8); yalnız `infra/build-aab.ps1`. `app_settings` 7.0.0
+   ile Android derlemesi henüz ÖLÇÜLMEDİ.
 3. Deploy'dan ÖNCE üretimde SALT OKUMA sayım: `users/X/blocked/Y` kaydı
    olup X–Y arasında iki kenarı da `accepted` olan çiftler. 53'te engeli
    kaldıracak ekran yoktu, tek "barışma" yolu yeniden eklemekti; yeni
    kurallar ve backend bu çiftlerde 53 kullanıcısının tepkisini ve rehber
    eşleşmesini sessizce keser. Sayı sıfır değilse karar sahibin.
-4. 54'ü yüklemeden ÖNCE: `firebase deploy --only firestore:rules --project
-   rhytoai` + `infra/deploy-backend.ps1` (U17 kuralı ve sunucusu, AI onay
-   kanıt ucu). Ters sırada 54'ün Engellenenler ekranındaki sözler yanlış
+   İkinci SALT OKUMA sayım (U16): olgunlaşmamış ortak ödülü olan
+   kullanıcılarda `revenueEvents` `eventType == "CANCELLATION"` +
+   `cancelReason` `CUSTOMER_SUPPORT`. U16 öncesi abonelik iadesi böyle
+   yazılıyordu ve hakedişi hiç düşürmedi (açık eskiden beri var, deploy
+   doğurmuyor); sıfır değilse elle karar sahibin.
+4. 54'ü yüklemeden ÖNCE, bu sırayla: `firebase deploy --only
+   firestore:indexes --project rhytoai` (U29 `users(platform, appBuild)`;
+   derlenene kadar iOS eşiği doğrulaması 503, sayımlar "—") →
+   `firebase deploy --only firestore:rules --project rhytoai` (U17 + U29:
+   profil `platform`u artık sunucu alanı) → `infra/deploy-backend.ps1`
+   (U17 sunucusu, AI onay kanıt ucu, U16 iade/geri alma, U29 platform
+   başına eşik). Ters sırada 54'ün Engellenenler ekranındaki sözler yanlış
    olur ve aradaki dönemde kurulum yapanların onay kanıtı kalıcı
-   kaybolabilir (bayrak yalnız o cihazda yaşar).
+   kaybolabilir (bayrak yalnız o cihazda yaşar). U16 iOS'ta satış
+   başlamadan canlıda olmalı (paket iadesi = bedava kredi yolu).
 5. 54 cihazda: kurulumun ilk adımında iki kutu, biri işaretliyken Devam
    kapalı; kurulum bitince Firestore'da `users/{uid}/private/aiConsent`
    oluşuyor; 53'ten güncelleyen cihazda hiçbir şey sorulmuyor; iki hesapla
    engelleme (davet, tepki, Engellenenler, rehber önerisi).
-6. 54 yayına çıktığı gün hosting deploy'u (gizlilik metni + AASA `/r/*`).
+6. 54 yayına çıktığı gün hosting deploy'u (gizlilik metni + AASA `/r/*` +
+   U16/U29 panel kodu; o güne dek canlıdaki eski panel yeni backend'le
+   çalışır ama iOS eşiği formu görünmez).
 7. Konsol: Play Veri güvenliği ve App Privacy formlarını yeni gizlilik
    metniyle karşılaştır (`docs/store-privacy-labels.md` yaşadığın şehri,
    arkadaşla ortak harita verisini ve I Ching soru kapısını saymıyor).
+   U29'dan beri profilde cihaz platformu (`iOS`/`android`) HER kimlikli
+   kullanıcı için yazılıyor — sahip kararı 2026-11-09: yazılsın, burada
+   bakılsın.
 
 ⚠️ **Kayıt bir kez `app.rytho` diye açıldı** (`ai` yerine `app`). İnen
 plist o kimliği taşıyordu ve `FirebaseApp.configure()` uyuşmazlığı **hata
