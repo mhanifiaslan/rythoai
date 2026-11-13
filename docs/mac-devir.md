@@ -1342,6 +1342,11 @@ dönemezdi ve giriş yarıda kalırdı.
 **iOS API anahtarı kısıtlandı:** bundle `ai.rytho`, 27 API hedefi korunarak.
 Kayıt açılınca doğan anahtarın bundle listesi **boş** geliyordu — dün
 Android ve Browser anahtarları için kapattığımız bot yolunun aynısı.
+→ **2026-11-13: uygulama kısıtı KALDIRILDI (sahip kararı), 27 API hedefi
+duruyor.** iPhone'da telefon doğrulaması bu kısıt yüzünden düştü:
+Firebase'in reCAPTCHA yedek sayfası aynı anahtarı tarayıcıdan kullanıyor
+ve bundle başlığı gönderemiyor (403 → `web-internal-error`). Ayrıntı ve
+ölçüm yolu CLAUDE.md §7 iOS tuzakları.
 
 ### 4.4 — İmzalama · ✅ **pbxproj'de** · **SEN (Xcode hesabı)**
 ✅ `c3dca0e` (2026-09-27): `DEVELOPMENT_TEAM = 292WJ9TP74` ve
@@ -1643,7 +1648,7 @@ Mac'te bunları yeniden yapma, yapıldı ve testten geçti:
   (geliştirme) cihaz derlemesi — Profile — iPad'de koştu (2026-10-27;
   §4 A3).
 - **Google girişi** `Info.plist`'e bağlandı; iOS API anahtarı `ai.rytho`
-  ile kısıtlandı (4.3).
+  ile kısıtlandı (4.3) — uygulama kısıtı 2026-11-13'te kaldırıldı (4.3).
 - **`ios/Podfile`** yazıldı, `platform :ios, '15.5'` **açık**. Flutter'ın
   şablonunda bu satır yorumlu gelir ve o yüzden `pod install` şu hatayla
   düşerdi: *"platform of the target Runner (iOS 13.0) is not compatible

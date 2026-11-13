@@ -816,6 +816,12 @@ aşılıyor.
 `www.rytho.app`, `rhytoai.web.app`, `rhytoai.firebaseapp.com`. Bot kapısı
 buydu ve kapandığı ölçüldü: kısıtsız istek artık
 `Requests from this Android client application <empty> are blocked`.
+⚠️ Bu kısıt telefon doğrulamasının reCAPTCHA yedeğini de kesiyor: iOS
+anahtarının uygulama kısıtı bu yüzden 2026-11-13'te KALDIRILDI (bkz. §7
+iOS tuzakları). Firebase'in Android belgesi aynı şartı koyuyor; Android
+Play Integrity'den geçemezse (Play dışı kurulum, emülatör, Play hizmeti
+yok) reCAPTCHA'ya düşer ve Android anahtarının kısıtı yüzünden aynı
+biçimde düşmesi beklenir — ÖLÇÜLMEDİ, anahtara dokunulmadı.
 
 **Alan adı taşınırken Firebase Auth yetkili alan listesi taşınmamıştı**
 (ölçüldü 2026-09-26). Listede yalnız `rhytoai.firebaseapp.com`,
@@ -987,7 +993,8 @@ güncelleme ve abonelik yönetiminde iOS dalı · mağaza-nötr metinler.
 `GoogleService-Info.plist` depoda (`ios/Runner/`), Google girişi
 `Info.plist`'e bağlandı (`CFBundleURLTypes` + `GIDClientID`, ikisi de
 plist'ten okunarak), iOS API anahtarı `ai.rytho` ile kısıtlandı (27 API
-hedefi korunarak). Plist Runner hedefine **eklendi** (Mac, 2026-09-26) ve
+hedefi korunarak) — *uygulama kısıtı 2026-11-13'te kaldırıldı, 27 API
+hedefi duruyor; bkz. iOS tuzakları.* Plist Runner hedefine **eklendi** (Mac, 2026-09-26) ve
 derlenen `Runner.app` içinde olduğu ölçüldü.
 
 **Mac ortamı (2026-09-26):** Xcode 27 bu depoyu derleyemiyor (RevenueCat
@@ -1290,6 +1297,36 @@ Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu açılır — kapalıyke
 xcodebuild "Unable to find a destination" der. Uygulama iPad'de iPhone
 uyumluluk penceresinde açılır (`TARGETED_DEVICE_FAMILY = 1`, üç
 yapılandırmada): orada görülen yerleşim iPad yerleşimi değildir.
+
+**iOS API anahtarı uygulamaya KİLİTLENEMEZ — telefon doğrulaması düşer**
+(iPhone'da ölçüldü 2026-11-12/13). `verifyPhoneNumber` önce sessiz push
+dener, tamamlanmazsa `rhytoai.firebaseapp.com/__/auth/handler` reCAPTCHA
+sayfasını Safari görünümünde açar ve sayfa UYGULAMANIN anahtarıyla
+(`GoogleService-Info.plist` `API_KEY`; SDK'da ayrı anahtar seçeneği yok)
+tarayıcıdan istek atar. Tarayıcı `X-Ios-Bundle-Identifier` gönderemez →
+403 `Requests from this iOS client application <empty> are blocked` →
+uygulamaya `web-internal-error`. Firebase iOS belgesi bu yol için
+anahtarın "unrestricted or allowlisted for PROJECT_ID.firebaseapp.com"
+olmasını şart koşuyor; bir anahtarda tek tür uygulama kısıtı olduğu için
+iOS kısıtına referrer EKLENEMEZ (firebase-ios-sdk #7653, WAI). Ölçüm
+yolu: `phoneAttempts` koleksiyonu (aşama + kod, istemci `_iz`) ve aynı
+anahtarla `curl` — yalnız `Referer` ile 403, `X-Ios-Bundle-Identifier:
+ai.rytho` ile 200. Sahip kararıyla (2026-11-13) uygulama kısıtı "Yok",
+27 API hedefi aynı istekte geri yazıldı (`updateTime`
+`2026-11-13T08:16:30Z`); aynı iki istek 200 döndü, uygulamanın kendi
+isteği de 200. Eski hâl: `iosKeyRestrictions.allowedBundleIds =
+[ai.rytho]`. Koruma App Check'te (zorlanıyor); Google'ın kendi belgesi
+bundle kısıtının "atlatılmasının kolay" olduğunu yazıyor. ⚠️ Bu Mac'te
+`gcloud` varsayılan projesi `muhasebatpro` ve rhytoai'de API Keys API
+kapalı: `x-goog-user-project: rhytoai` ile PATCH 403 döner, başlıksız
+(gcloud'un kota yolu) geçer — API'yi açmak ayrı bir karar. ⚠️ Açık:
+sessiz push yolunun neden tamamlanmadığı (5 sn APNs jetonu / VerifyClient
+reddi / push gecikmesi — cihaz günlüğünde `I-AUT000014` ayırır) ve aynı
+cihazın ikinci denemesindeki düz `internal-error` (web sayfasına
+ulaşmadan, yerel yolda) ÖLÇÜLMEDİ. Aynı turda `telefonHatasi`
+(`phone_verify_screen.dart`): iOS'ta torba `internal-error` artık "birkaç
+saat sonra dene" demez (yalnız mesajda 17499 / `Error code:39` varsa),
+genel metin + Crashlytics; Android davranışı aynı.
 
 **Firebase `revokeToken`'ın hatasız dönmesi Apple'da iptal DEĞİL** (U15):
 Firebase REST belgesine göre tekrar eden istek yok sayılıp hemen döner,
