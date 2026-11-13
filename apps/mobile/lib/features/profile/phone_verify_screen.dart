@@ -18,7 +18,8 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kDebugMode, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,6 +30,68 @@ import '../../theme/rytho_tokens.dart';
 import '../../widgets/atlas_widgets.dart';
 import '../../widgets/cosmic_scaffold.dart';
 import '../../widgets/phone_number_field.dart';
+
+/// Firebase'in telefon doğrulama hatasını ekran metnine çevirir. `kaydet`
+/// true ise sebep bilinmiyordur ve iz düşülmelidir (çağıran Crashlytics'e
+/// yazar).
+///
+/// `internal-error` iki platformda AYNI şey değil:
+/// - Android'de Firebase'in kötüye kullanım koruması (17499/39 — aynı
+///   numara/cihazla kısa sürede çok deneme) bu kodla geldi (cihazda
+///   görüldü, 2026-08-07); birkaç saatte kendiliğinden açılır, "geçici
+///   olarak durduruldu" demek "bir şeyler ters gitti"den az korkutucu.
+/// - iOS'ta aynı kod, tanınmayan her sunucu cevabını ve iç hatayı saran
+///   torba koddur (FirebaseAuth `internalError`, 17999). iPhone'da
+///   2026-11-12'de koruma ölçülmeden bu kodla düştü (yapılandırma hatası,
+///   CLAUDE.md §7) ve bu eşleştirme yüzünden ekran "birkaç saat sonra
+///   dene" diyordu — beklemek yapılandırmayı onarmaz. iOS'ta o cümle
+///   yalnız mesajda korumanın izi varken çıkar.
+@visibleForTesting
+({String metin, bool kaydet}) telefonHatasi(
+  FirebaseAuthException e,
+  AppLocalizations l10n, {
+  TargetPlatform? platform,
+}) {
+  // Koruma her cihazda 'internal-error' koduyla gelmiyor (2026-08-12'de
+  // 'unknown' kodla, mesajın içinde "Error code:39" olarak görüldü) —
+  // koddan önce mesaja da bak.
+  final mesaj = e.message ?? '';
+  final korumaIzi =
+      mesaj.contains('17499') || mesaj.contains('Error code:39');
+  switch (e.code) {
+    case 'credential-already-in-use':
+    case 'account-exists-with-different-credential':
+      return (metin: l10n.phoneTakenError, kaydet: false);
+    case 'invalid-verification-code':
+    case 'invalid-verification-id':
+      return (metin: l10n.phoneCodeWrong, kaydet: false);
+    case 'invalid-phone-number':
+      return (metin: l10n.phoneInvalid, kaydet: false);
+    case 'too-many-requests':
+    case 'quota-exceeded':
+      return (metin: l10n.phoneTooManyTries, kaydet: false);
+    // Aşağıdaki üçü KURULUM sorunlarıdır ve eskiden jenerik "bir şeyler
+    // ters gitti"ye düşüyordu — kullanıcı "kod gelmiyor" diyor, neden
+    // hiç görünmüyordu. Artık ayrışıyor: sağlayıcı kapalı / uygulama
+    // doğrulaması (SHA-256, Play Integrity) eksik.
+    case 'operation-not-allowed':
+      return (metin: l10n.phoneSmsDisabled, kaydet: false);
+    case 'app-not-authorized':
+    case 'missing-client-identifier':
+      return (metin: l10n.phoneAppNotVerified, kaydet: false);
+    case 'internal-error':
+      if ((platform ?? defaultTargetPlatform) == TargetPlatform.android ||
+          korumaIzi) {
+        return (metin: l10n.phoneTemporarilyBlocked, kaydet: false);
+      }
+      return (metin: l10n.genericError, kaydet: true);
+    default:
+      if (korumaIzi) {
+        return (metin: l10n.phoneTemporarilyBlocked, kaydet: false);
+      }
+      return (metin: l10n.genericError, kaydet: true);
+  }
+}
 
 class PhoneVerifyScreen extends ConsumerStatefulWidget {
   const PhoneVerifyScreen({super.key});
@@ -66,10 +129,12 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
   static const _resendSaniye = 60;
   static const _ipucuSaniye = 45;
 
-  /// SMS bölge listesi konsolda `allowlistOnly: ["TR"]`. Buraya yazılı
-  /// olması bilinçli: liste konsolda genişletilirse burası da güncellenir,
-  /// aksi hâlde kullanıcı boşuna gönderim yapıp ücret yakar ve "kod
-  /// gelmiyor" ekranında kalır.
+  /// Uygulamanın SMS gönderdiği bölgeler. Bu yorum eskiden konsolun
+  /// `allowlistOnly: ["TR"]` olduğunu söylüyordu; ölçülen konsol ayarı
+  /// (2026-11-13, Identity Toolkit `smsRegionConfig`) `allowByDefault`,
+  /// yalnız `IL` kapalı. Yani bugün DAR olan bu küme, konsol değil. Küme
+  /// konsoldan geniş olursa kullanıcı reddedilecek gönderim için boşuna
+  /// bekler; genişletmek (SMS maliyeti) sahip kararı.
   static const _smsBolgeleri = {'TR'};
 
   @override
@@ -262,50 +327,16 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
   }
 
   String _firebaseHatasi(FirebaseAuthException e, AppLocalizations l10n) {
-    switch (e.code) {
-      case 'credential-already-in-use':
-      case 'account-exists-with-different-credential':
-        return l10n.phoneTakenError;
-      case 'invalid-verification-code':
-      case 'invalid-verification-id':
-        return l10n.phoneCodeWrong;
-      case 'invalid-phone-number':
-        return l10n.phoneInvalid;
-      case 'too-many-requests':
-      case 'quota-exceeded':
-        return l10n.phoneTooManyTries;
-      // Aşağıdaki üçü KURULUM sorunlarıdır ve eskiden jenerik "bir şeyler
-      // ters gitti"ye düşüyordu — kullanıcı "kod gelmiyor" diyor, neden
-      // hiç görünmüyordu. Artık ayrışıyor: sağlayıcı kapalı / uygulama
-      // doğrulaması (SHA-256, Play Integrity) eksik.
-      case 'operation-not-allowed':
-        return l10n.phoneSmsDisabled;
-      case 'app-not-authorized':
-      case 'missing-client-identifier':
-        return l10n.phoneAppNotVerified;
-      // 17499/39 (cihazda görüldü, 2026-08-07): Firebase'in kötüye
-      // kullanım koruması — aynı numara/cihazla kısa sürede çok deneme.
-      // Birkaç saatte kendiliğinden açılır; kullanıcıya bunu söylemek
-      // "bir şeyler ters gitti"den çok daha az korkutucu.
-      case 'internal-error':
-        return l10n.phoneTemporarilyBlocked;
-      default:
-        // Aynı 17499/39 hatası her cihazda 'internal-error' koduyla
-        // gelmiyor (2026-08-12'de 'unknown' kodla, mesajın içinde
-        // "Error code:39" olarak görüldü) — koddan önce mesaja da bak.
-        final mesaj = e.message ?? '';
-        if (mesaj.contains('17499') || mesaj.contains('Error code:39')) {
-          return l10n.phoneTemporarilyBlocked;
-        }
-        // Nedeni bilmiyorsak en azından BİZ öğrenelim: kod+mesaj
-        // Crashlytics'e gider (eskiden hiçbir yere gitmiyordu).
-        if (!kDebugMode) {
-          FirebaseCrashlytics.instance.recordError(
-              'phone-verify: ${e.code}: ${e.message}', StackTrace.current,
-              fatal: false);
-        }
-        return l10n.genericError;
+    final sonuc = telefonHatasi(e, l10n);
+    // Nedeni bilmiyorsak en azından BİZ öğrenelim: kod+mesaj Crashlytics'e
+    // gider. iOS'un `internal-error`ı bu kapıdan geçene kadar HİÇBİR yere
+    // gitmiyordu; `_iz` yalnız kodu taşıyor, mesajı değil.
+    if (sonuc.kaydet && !kDebugMode) {
+      FirebaseCrashlytics.instance.recordError(
+          'phone-verify: ${e.code}: ${e.message}', StackTrace.current,
+          fatal: false);
     }
+    return sonuc.metin;
   }
 
   @override
