@@ -1327,6 +1327,32 @@ ulaşmadan, yerel yolda) ÖLÇÜLMEDİ. Aynı turda `telefonHatasi`
 (`phone_verify_screen.dart`): iOS'ta torba `internal-error` artık "birkaç
 saat sonra dene" demez (yalnız mesajda 17499 / `Error code:39` varsa),
 genel metin + Crashlytics; Android davranışı aynı.
+→ **2026-11-24:** iPhone 17'de (anahtar onarımından sonra) yine düz
+`internal-error`, web sayfasına ulaşmadan. **2026-11-30, iPhone 13 Pro
+(iOS 27.2.1, temiz kurulum, Profile):** sahip reCAPTCHA sayfasının
+açılıp geri döndüğünü gördü — yani sessiz push yolu hâlâ tamamlanmıyor
+(SIM yokken deneme kaydı düşmedi, sonuç ölçülmedi). Ölçülen halkalar:
+imzalı paket `aps-environment: development` + takım `292WJ9TP74`,
+cihaz profilde, Firebase iOS kaydı `teamId 292WJ9TP74` (Management API,
+`x-goog-user-project: rhytoai` ŞART; `appStoreId` boş). Firebase'deki
+APNs anahtarı API'den OKUNAMIYOR. Ayırıcı ölçüm hazır: uygulamayı
+`xcrun devicectl device process launch --console --environment-variables
+'{"OS_ACTIVITY_DT_MODE":"enable"}' ai.rytho -- -FIRDebugEnabled` ile
+başlat (`--` olmadan devicectl `-FIR…`'ı kendi bayrağı sanır; `flutter
+run`'ın lldb'si uygulamayı iOS 27'de duraklatıyor, önce kapat) ve tek
+deneme yap — ~5 sn sonra sayfa: APNs jetonu yok; hemen: VerifyClient
+reddi; `I-AUT000014`: push zamanında gelmedi. Test numarası gerçek SMS
+göndermez ama bu adımı aynen koşturur (SIM gerekmez).
+
+**App Check ilk jetonu DeviceCheck'le ister** (iPhone 13 Pro günlüğünde
+ölçüldü 2026-11-30): açılışta `exchangeDeviceCheckToken` → **400**
+(Firebase'de yalnız App Attest kayıtlı). Kaynak (`firebase_app_check`
+0.4.5+2 `FirebaseAppCheckPlugin.swift` `createProvider`): Firebase
+sağlayıcıyı `activate()`'ten ÖNCE isterse fabrika `deviceCheck` kurar,
+`activate()` sonra App Attest'e çevirir. Sonraki isteklerde App Check
+hatası görülmedi; o ilk isteği hangi Firebase servisinin attığı ve
+jetonsuz gidip gitmediği ÖLÇÜLMEDİ. Teşhiste bu 400'ü "App Attest
+bozuk" diye okuma.
 
 **Firebase `revokeToken`'ın hatasız dönmesi Apple'da iptal DEĞİL** (U15):
 Firebase REST belgesine göre tekrar eden istek yok sayılıp hemen döner,
