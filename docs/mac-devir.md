@@ -288,7 +288,7 @@ bağlı değil — aşağıda.)*
 | Aşama | Hazır mı | Kalan engel |
 |---|---|---|
 | **A** — cihazda Debug | **Kısmen** — cihaz ölçümlerinin bir kısmı iPad'de **Profile** kipte yapıldı (2026-10-27/28, A8) | Kalkan engeller: cihaz (iPad) takımda kayıtlı, geliştirme profili var (A3); App ID yetkileri profilde, Apple sağlayıcısı çalışıyor (A2, A4). Kalan, ölçülmedi: iPhone, Debug kipte cihaz (A6 sabit jetonu cihazda ölçülmedi), cihazda push (A5 yalnız sahip beyanı), kamera reddi, telefon doğrulaması ve A8 listesinin geri kalanı. Universal Link canlı AASA bayat olduğu için ölçülemez |
-| **B** — iç TestFlight | **Hayır** | Gerçek `appl_` anahtarı yok (bugünkü `test_`: U05 kod ağıyla Release açılışta çökmez ama satın alma kapalı çıkar, `infra/build-ipa.sh` paketi durdurur); U05'in kalanı (ilk imzalı IPA, derleme numarası kararı); App Store Connect kaydı ölçülemedi (yerelde `APPSTORE_APP_ID` yok); dağıtım sertifikası bu Mac'te hâlâ 0 (2026-10-28). App Attest: geliştirme imzalı Profile paketinde iPad'de kabul edildi (B2) — dağıtım imzalı (TestFlight) paketle **ölçülmedi**. Takımda kayıtlı cihaz: iPad (A3; geliştirme profili 1 cihaz taşıyor, portal ekranı görülmedi) — B9'un cihaz önkoşulu karşılandı. **Engel değil, önerilir:** kurallar + backend deploy'u ("Deploy bağımlılıkları" 1) — yapılmazsa onay kaydı satırı "bekliyor" kalır |
+| **B** — iç TestFlight | **Yüklendi, kurulum ölçülmedi** (2026-12-07) — 1.20.0 (54), `6a4c47c`, dağıtım imzalı, kapılar 11/11; App Store Connect yüklemeyi kabul etti, işlenme sonucu ve TestFlight kurulumu bu Mac'ten görülmedi (B10) | Kalan: iç gruba testçi ekleme (sahip), TestFlight kurulumunda B10 doğrulama listesi. *(Aşağıdaki eski metin 2026-10-28 hâlidir; `appl_`, App Store Connect kaydı ve dağıtım imzası 2026-11-09 ile 2026-12-07 arasında kapandı.)* Gerçek `appl_` anahtarı yok (bugünkü `test_`: U05 kod ağıyla Release açılışta çökmez ama satın alma kapalı çıkar, `infra/build-ipa.sh` paketi durdurur); U05'in kalanı (ilk imzalı IPA, derleme numarası kararı); App Store Connect kaydı ölçülemedi (yerelde `APPSTORE_APP_ID` yok); dağıtım sertifikası bu Mac'te hâlâ 0 (2026-10-28). App Attest: geliştirme imzalı Profile paketinde iPad'de kabul edildi (B2) — dağıtım imzalı (TestFlight) paketle **ölçülmedi**. Takımda kayıtlı cihaz: iPad (A3; geliştirme profili 1 cihaz taşıyor, portal ekranı görülmedi) — B9'un cihaz önkoşulu karşılandı. **Engel değil, önerilir:** kurallar + backend deploy'u ("Deploy bağımlılıkları" 1) — yapılmazsa onay kaydı satırı "bekliyor" kalır |
 | **C** — App Store incelemesi | **Hayır** | IAP + sözleşmeler, inceleme notları, gizlilik etiketi, yaş derecesi, 6,9" ekran görüntüleri, EULA kararı; canlı gizlilik metni eski (hosting kilidi); kurallar + backend deploy'u (engellemenin sunucu kapıları canlıda değil — çıkarım; canlı kurallar ölçülemedi); iOS 27 gezintisi kayıtlı değil (simülatörde kuruldu ve açıldı); iPad uyumluluk kipi gerçek iPad'de (iPadOS 17.5.1) kısmen gezildi, klavye ve paylaşım sayfası ölçülmedi (C11) |
 
 ### Aşama A — gerçek iPhone'da debug testi (`flutter run`, Debug kip)
@@ -792,6 +792,12 @@ Eksik olan cihaz ve konsol.
 - Kapısız arşiv alınmaz: 2026-10-23'teki imzasız Release derlemesi `test_`
   anahtarıyla hiçbir engele takılmadan "başarılı" çıktı — Android'de
   1.5.0+17'nin düz komutla çıkmasıyla aynı sınıf kusur (CLAUDE.md §4).
+- → **Tam kip gerçek araçla koştu (2026-12-07, `6a4c47c`):** çıkış 0, ön
+  kapılar 8/8, paket kapıları 8/8 (derleme numarası 54), imza kapıları 3/3
+  (`aps-environment = production`, `get-task-allow` yok, dört yetki).
+  Yüklemede arşiv yeniden imzalandığı için (B10) aynı arşivden aynı
+  ayarlarla diske ikinci bir dışa aktarım alındı ve `--yalniz-denetle` ile
+  ölçüldü: 11/11 geçti.
   Xcode'un kendi Product → Archive yolu betiğin kapılarından geçmez; o yol
   seçilirse arşivden ÖNCE `--kuru`, dışa aktarılan IPA'ya
   `--yalniz-denetle` koşulur (ikincisi yalnız paket kapılarıdır; Xcode
@@ -864,6 +870,14 @@ Eksik olan cihaz ve konsol.
   "development kalırsa üretim arşivi sandbox jetonu alır" gerekçesinin
   yeniden ölçüleceği yazıyordu; Apple belgesi ve FCM SDK kaynağı ortamın
   profilden geldiğini söylüyor, gerekçe yanlış — 4.5.)*
+- → **İlk imzalı Release ölçüldü (2026-12-07):** `aps-environment`
+  uyuşmazlığı ÇIKMADI; `infra/build-ipa.sh` tam kip arşivi aldı ve
+  dışa aktardı, iki entitlements dosyasına dokunulmadı. İmza: Apple
+  Distribution, takım `292WJ9TP74`; profil "iOS Team Store Provisioning
+  Profile: ai.rytho" (2027-12-07'ye dek). Sertifika Xcode'un bulut
+  yönetimli imzası — bu Mac'in anahtar zincirinde hâlâ yalnız Apple
+  Development görünüyor (`security find-identity`), yani "dağıtım
+  sertifikası 0" ölçüsü artık engel değil.
 
 **B9a — B10'dan önce: kurallar + backend deploy'u · SEN (onay; önerilir,
 TestFlight'ın engeli değil)** — aşağıdaki "Deploy bağımlılıkları" madde 1.
@@ -875,6 +889,27 @@ TestFlight'tan ÖNCE backend deploy'u" adıyla B10'un arkasındaydı ve
 sayımı atlıyordu.)*
 
 **B10 — Yükle ve iç gruba ver · SEN**
+- → **Yüklendi (2026-12-07 17:47 +03, sahip onayıyla):** 1.20.0 (54),
+  `6a4c47c`. Yol: `xcodebuild -exportArchive` (`destination = upload`,
+  Xcode'da oturum açık hesap, `-allowProvisioningUpdates`) — Organizer'ın
+  komut satırı karşılığı. ⚠️ Bu yol IPA'yı DEĞİL arşivi yükler: dışa
+  aktarımı yeniden yapıp yeniden imzalar. İki ayar bu yüzden şart:
+  `manageAppVersionAndBuildNumber = false` (açıkken Xcode yüklemede
+  derleme numarasını kendisi değiştirebilir — giden paket ölçülen paket
+  olmaz) ve aynı ayarlarla diske alınan bir kopyada `--yalniz-denetle`
+  (B7). Sonuç "Upload succeeded"; App Store Connect'in işlenme sonucu bu
+  Mac'ten görülmedi (hesap girişi yok, API anahtarı yok).
+- ⚠️ Yüklemenin tek uyarısı: paket iOS **26.5** SDK'sıyla derlendi; Apple
+  **Nisan 2027**'den itibaren yükleme ve inceleme için iOS 27 SDK'sı (Xcode
+  27) istiyor. Bu depo 2026-09-26'da Xcode 27'de derlenmiyordu (§7:
+  RevenueCat Swift 6.4'te kırık + `lipo` değişikliği); bugün yeniden
+  ölçülmedi (Mac'te Xcode 27.0 yan yana kurulu). O tarihe kadar Xcode 27
+  ile derlenmezse iOS'a yeni paket gönderilemez.
+- ⚠️ iOS'ta 54 artık KULLANILDI: bir sonraki iOS yüklemesi en az 55.
+  Android 54 aynı commit'ten (`6a4c47c`) derlenirse B8'in koşulu tutar ve
+  54 `RYTHO_YANMIS_KODLAR`'a eklenmez; Android 54'e bundan sonra kod
+  değişikliği girecekse içerik ayrışır — o zaman numara kararı yeniden
+  sahibe gider (B8 madde 1).
 - Organizer → Distribute App → App Store Connect → Upload. App Store
   Connect → uygulama → TestFlight → Internal Testing → `+` grup → sahibin
   hesabı. Hesap sahibi iç testçidir; iç grupta **Beta App Review yok**.

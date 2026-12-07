@@ -1137,6 +1137,18 @@ appattest). App Store Connect kaydı **ölçülemedi** (hesap girişi yok).
 "0", takımda kayıtlı cihaz "ölçülemedi" yazıyordu; iPad turuyla
 bayatladı.)*
 
+→ **İlk iOS paketi App Store Connect'te (2026-12-07 17:47 +03, sahip
+onayıyla):** 1.20.0 (54), `6a4c47c` (push edildi), `infra/build-ipa.sh`
+tam kip 11/11 + yüklenen yeniden imzanın diskteki kopyası 11/11; B9'un
+`aps-environment` kaygısı çıkmadı. Yükleme `xcodebuild -exportArchive`
+`destination = upload` ile — arşivi yeniden imzalar, o yüzden
+`manageAppVersionAndBuildNumber = false` şart (`docs/mac-devir.md` §4
+B10). İşlenme sonucu ve TestFlight kurulumu bu Mac'ten GÖRÜLMEDİ. iOS'ta
+54 kullanıldı → sonraki iOS paketi ≥55; Android 54 `6a4c47c`'den
+derlenmezse numara kararı yeniden sahibin (B8). ⚠️ App Store Connect
+uyarısı: iOS 26.5 SDK; **Nisan 2027**'den sonra yükleme Xcode 27 ister ve
+depo 2026-09-26'da Xcode 27'de derlenmiyordu (yeniden ölçülmedi).
+
 **Hazırlık hükmü (2026-10-23, Mac, `ba6108b`; cihaz yarısı 2026-10-27/28):**
 gerçek cihazda geliştirme testi BAŞLADI (iPad, Profile; iPhone ve cihazda
 Debug ölçülmedi); iç TestFlight ve App Store incelemesi **hazır değil**.
