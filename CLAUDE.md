@@ -1358,7 +1358,16 @@ kaldırıldı. Bekçi `test/telefon_hatasi_test.dart` (5/5 mutasyon kırmızı).
 üç denemenin ikisinde push 1,4 / 3 sn'de geldi (sayfa yok), birinde
 gelmedi (sayfa açıldı, sonra yine 39). Yol çalışıyor, güvenilir değil.
 Geliştirme paketi APNs sandbox kullanıyor; TestFlight/App Store
-production — orada ölçülecek. Her yeni denemenin ilk `SendVerificationCode`'u
+production — orada ölçülecek.
+→ **TestFlight 54'te ilk ölçüm (2026-12-07 17:09Z, iPhone, TEK örnek):**
+`VerifyIosClient` isteğinde `isSandbox` alanı artık YOK (geliştirme
+paketinde `true` idi) — production APNs; push ~1,06 sn'de geldi
+(`VerifyIosClient` → `SendVerificationCode`), reCAPTCHA sayfası
+açılmadı. Gönderim yine 39 aldı: aynı numara (B), iOS ve Android'de her
+denemede. Aynı gün aynı iPhone'dan başka numara (D) SMS aldı. Sahibin
+hipotezi: B 13 yaş altı çocuk hattı — ÖLÇÜLMEDİ; 39 sunucunun göndermeden
+reddi, hattın türünü Google'ın nereden bildiği bilinmiyor. Tek örnekle
+"production'da sayfa çıkmaz" denmez. Her yeni denemenin ilk `SendVerificationCode`'u
 önbellekteki kullanılmış kimlikle `INVALID_APP_CREDENTIAL` alır ve SDK
 yeni bir push turu açar (beklenen, zararsız). Sayfayı tümden kaldırmanın
 yolu reCAPTCHA Enterprise yerel SDK'sı (`AuthRecaptchaVerifier.swift`,
