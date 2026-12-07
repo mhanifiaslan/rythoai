@@ -30,7 +30,7 @@
   "emailHint": "name@example.com",
   "countrySearchHint": "Search for a country…",
   "phoneSmsDisabled": "SMS verification isn't available right now. Please try again later.",
-  "phoneTemporarilyBlocked": "Verification is temporarily paused after too many attempts. Please try again in a few hours.",
+  "phoneSendRefused": "We can't send a verification code to this number right now. Your account isn't affected; you can try a different number.",
   "purchaseEntitlementMissing": "Payment went through but the subscription couldn't be confirmed. Try \"Restore purchases\"; if it persists, contact us — your payment is safe.",
   "purchaseWaitingStore": "Talking to the store… Please don't close this screen.",
   "purchaseWaitingLong": "The store is still working on it. You can close this screen without losing the purchase: the result reaches your account on its own.",

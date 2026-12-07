@@ -32,32 +32,47 @@ import '../../widgets/cosmic_scaffold.dart';
 import '../../widgets/phone_number_field.dart';
 
 /// Firebase'in telefon doğrulama hatasını ekran metnine çevirir. `kaydet`
-/// true ise sebep bilinmiyordur ve iz düşülmelidir (çağıran Crashlytics'e
-/// yazar).
+/// true ise sebep istemciden görünmüyordur ve iz düşülmelidir (çağıran
+/// Crashlytics'e yazar). `gonderim` hatanın SMS İSTEME aşamasında mı
+/// (`verifyPhoneNumber`) yoksa kodu bağlama aşamasında mı
+/// (`linkWithCredential`) geldiğini söyler: "bu numaraya kod
+/// gönderilemiyor" yalnız ilkinde doğru bir cümledir.
 ///
-/// `internal-error` iki platformda AYNI şey değil:
-/// - Android'de Firebase'in kötüye kullanım koruması (17499/39 — aynı
-///   numara/cihazla kısa sürede çok deneme) bu kodla geldi (cihazda
-///   görüldü, 2026-08-07); birkaç saatte kendiliğinden açılır, "geçici
-///   olarak durduruldu" demek "bir şeyler ters gitti"den az korkutucu.
-/// - iOS'ta aynı kod, tanınmayan her sunucu cevabını ve iç hatayı saran
-///   torba koddur (FirebaseAuth `internalError`, 17999). iPhone'da
-///   2026-11-12'de koruma ölçülmeden bu kodla düştü (yapılandırma hatası,
-///   CLAUDE.md §7) ve bu eşleştirme yüzünden ekran "birkaç saat sonra
-///   dene" diyordu — beklemek yapılandırmayı onarmaz. iOS'ta o cümle
-///   yalnız mesajda korumanın izi varken çıkar.
+/// Sunucunun "Error code: 39" reddi (Identity Platform istek kaydında
+/// `SendVerificationCode`, gRPC 13) iki platforma FARKLI biçimde ulaşıyor:
+/// - Android SDK metni mesajın içine koyuyor (`[ Error code:39 ]`, kod
+///   `internal-error` ya da `unknown` — ikisi de cihazda görüldü,
+///   2026-08-07 / 2026-08-12 / 2026-12-07).
+/// - iOS SDK tanımadığı her sunucu cevabını `internalError` (17999) ile
+///   sarıp genel açıklamayı veriyor, FlutterFire de alttaki hatayı
+///   (`NSUnderlyingError`) düşürüyor: Dart'a yalnız `internal-error`
+///   gelir, metin HİÇ gelmez (kaynakta okundu: `AuthBackend.swift`,
+///   `FLTFirebaseAuthPlugin.m` `convertToFlutterError`). Gönderim
+///   aşamasında iOS'ta ölçülen her `internal-error` (2026-11-12 → 12-07,
+///   altı deneme) sunucu kaydında Error code 39'du.
+///
+/// Error 39 NUMARAYI izliyor, platformu ya da cihazı değil (ölçüldü
+/// 2026-12-07): aynı numara iPhone'da da Android'de de reddedildi, aynı
+/// iPhone dakikalar sonra başka bir numaraya SMS gönderdi; bir numara
+/// ilk reddinden 12 gün sonra da reddedildi, bir başkası günlükteki ilk
+/// denemesinde reddedildi. Kod Google'ın resmi belgelerinde geçmiyor
+/// (araştırıldı 2026-12-07); bir Firebase çalışanının forumdaki "numara
+/// başına deneme kotası" açıklaması o ilk-deneme reddine oturmuyor.
+/// O yüzden metin
+/// yalnız ölçüleni söyler — bu numaraya şu an gönderilemiyor; "çok
+/// deneme yaptın" ya da "birkaç saat bekle" DEMEZ (eski metin ikisini de
+/// diyordu, ikisi de bu verilerle çelişiyor).
 @visibleForTesting
 ({String metin, bool kaydet}) telefonHatasi(
   FirebaseAuthException e,
   AppLocalizations l10n, {
+  required bool gonderim,
   TargetPlatform? platform,
 }) {
-  // Koruma her cihazda 'internal-error' koduyla gelmiyor (2026-08-12'de
-  // 'unknown' kodla, mesajın içinde "Error code:39" olarak görüldü) —
-  // koddan önce mesaja da bak.
+  // Ret her cihazda aynı kodla gelmiyor (Android'de 'unknown' da
+  // görüldü) — koddan önce mesaja bak.
   final mesaj = e.message ?? '';
-  final korumaIzi =
-      mesaj.contains('17499') || mesaj.contains('Error code:39');
+  final ret39 = mesaj.contains('17499') || mesaj.contains('Error code:39');
   switch (e.code) {
     case 'credential-already-in-use':
     case 'account-exists-with-different-credential':
@@ -79,15 +94,17 @@ import '../../widgets/phone_number_field.dart';
     case 'app-not-authorized':
     case 'missing-client-identifier':
       return (metin: l10n.phoneAppNotVerified, kaydet: false);
-    case 'internal-error':
-      if ((platform ?? defaultTargetPlatform) == TargetPlatform.android ||
-          korumaIzi) {
-        return (metin: l10n.phoneTemporarilyBlocked, kaydet: false);
-      }
-      return (metin: l10n.genericError, kaydet: true);
     default:
-      if (korumaIzi) {
-        return (metin: l10n.phoneTemporarilyBlocked, kaydet: false);
+      if (gonderim && ret39) {
+        return (metin: l10n.phoneSendRefused, kaydet: false);
+      }
+      // iOS'ta metin görünmediği için gönderim aşamasındaki torba kod da
+      // aynı cümleyi alır — ama iz düşülür: sebep istemciden okunamıyor,
+      // Crashlytics zamanı sunucu kaydıyla eşleştirmeye yarar.
+      if (gonderim &&
+          e.code == 'internal-error' &&
+          (platform ?? defaultTargetPlatform) == TargetPlatform.iOS) {
+        return (metin: l10n.phoneSendRefused, kaydet: true);
       }
       return (metin: l10n.genericError, kaydet: true);
   }
@@ -108,11 +125,12 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
   String? _verificationId;
 
   /// Firebase'in verdiği yeniden gönderme jetonu. Bu jetonla yapılan
-  /// çağrı YENİ bir doğrulama değil, aynı doğrulamanın TEKRARIDIR —
-  /// kötüye kullanım korumasını (17499 / Error code:39) tetiklemez.
+  /// çağrı YENİ bir doğrulama değil, aynı doğrulamanın TEKRARIDIR.
   /// Eskiden atılıyordu ve kullanıcının tek çaresi "numarayı değiştir"
-  /// ile sıfırdan doğrulama başlatmaktı; bu tam da korumayı tetikleyen
-  /// davranıştı (2026-09-08 canlı bulgusu).
+  /// ile sıfırdan doğrulama başlatmaktı (2026-09-08 canlı bulgusu).
+  /// Firebase'in numara başına gönderim sınırı var (belgesi: Auth
+  /// limits); her yeni doğrulama ona yaklaştırır. Error code 39'un bu
+  /// sınırla bağı ÖLÇÜLMEDİ — bkz. [telefonHatasi].
   int? _resendToken;
 
   bool _mesgul = false;
@@ -200,7 +218,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
           if (!mounted) return;
           setState(() {
             _mesgul = false;
-            _hata = _firebaseHatasi(e, l10n);
+            _hata = _firebaseHatasi(e, l10n, gonderim: true);
           });
         },
         codeSent: (verificationId, resendToken) {
@@ -222,7 +240,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
       if (!mounted) return;
       setState(() {
         _mesgul = false;
-        _hata = _firebaseHatasi(e, l10n);
+        _hata = _firebaseHatasi(e, l10n, gonderim: true);
       });
     } catch (e) {
       _iz('failed', kod: 'throw');
@@ -313,7 +331,7 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
       if (!mounted) return;
       setState(() {
         _mesgul = false;
-        _hata = _firebaseHatasi(e, l10n);
+        _hata = _firebaseHatasi(e, l10n, gonderim: false);
       });
     } catch (e) {
       // Sunucu 409'u (numara başka hesapta) dahil: detail kullanıcının
@@ -326,8 +344,9 @@ class _PhoneVerifyScreenState extends ConsumerState<PhoneVerifyScreen> {
     }
   }
 
-  String _firebaseHatasi(FirebaseAuthException e, AppLocalizations l10n) {
-    final sonuc = telefonHatasi(e, l10n);
+  String _firebaseHatasi(FirebaseAuthException e, AppLocalizations l10n,
+      {required bool gonderim}) {
+    final sonuc = telefonHatasi(e, l10n, gonderim: gonderim);
     // Nedeni bilmiyorsak en azından BİZ öğrenelim: kod+mesaj Crashlytics'e
     // gider. iOS'un `internal-error`ı bu kapıdan geçene kadar HİÇBİR yere
     // gitmiyordu; `_iz` yalnız kodu taşıyor, mesajı değil.

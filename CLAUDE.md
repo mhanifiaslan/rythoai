@@ -1319,30 +1319,44 @@ isteği de 200. Eski hâl: `iosKeyRestrictions.allowedBundleIds =
 bundle kısıtının "atlatılmasının kolay" olduğunu yazıyor. ⚠️ Bu Mac'te
 `gcloud` varsayılan projesi `muhasebatpro` ve rhytoai'de API Keys API
 kapalı: `x-goog-user-project: rhytoai` ile PATCH 403 döner, başlıksız
-(gcloud'un kota yolu) geçer — API'yi açmak ayrı bir karar. ⚠️ Açık:
-sessiz push yolunun neden tamamlanmadığı (5 sn APNs jetonu / VerifyClient
-reddi / push gecikmesi — cihaz günlüğünde `I-AUT000014` ayırır) ve aynı
-cihazın ikinci denemesindeki düz `internal-error` (web sayfasına
-ulaşmadan, yerel yolda) ÖLÇÜLMEDİ. Aynı turda `telefonHatasi`
-(`phone_verify_screen.dart`): iOS'ta torba `internal-error` artık "birkaç
-saat sonra dene" demez (yalnız mesajda 17499 / `Error code:39` varsa),
-genel metin + Crashlytics; Android davranışı aynı.
-→ **2026-11-24:** iPhone 17'de (anahtar onarımından sonra) yine düz
-`internal-error`, web sayfasına ulaşmadan. **2026-11-30, iPhone 13 Pro
-(iOS 27.2.1, temiz kurulum, Profile):** sahip reCAPTCHA sayfasının
-açılıp geri döndüğünü gördü — yani sessiz push yolu hâlâ tamamlanmıyor
-(SIM yokken deneme kaydı düşmedi, sonuç ölçülmedi). Ölçülen halkalar:
-imzalı paket `aps-environment: development` + takım `292WJ9TP74`,
-cihaz profilde, Firebase iOS kaydı `teamId 292WJ9TP74` (Management API,
-`x-goog-user-project: rhytoai` ŞART; `appStoreId` boş). Firebase'deki
-APNs anahtarı API'den OKUNAMIYOR. Ayırıcı ölçüm hazır: uygulamayı
-`xcrun devicectl device process launch --console --environment-variables
-'{"OS_ACTIVITY_DT_MODE":"enable"}' ai.rytho -- -FIRDebugEnabled` ile
-başlat (`--` olmadan devicectl `-FIR…`'ı kendi bayrağı sanır; `flutter
-run`'ın lldb'si uygulamayı iOS 27'de duraklatıyor, önce kapat) ve tek
-deneme yap — ~5 sn sonra sayfa: APNs jetonu yok; hemen: VerifyClient
-reddi; `I-AUT000014`: push zamanında gelmedi. Test numarası gerçek SMS
-göndermez ama bu adımı aynen koşturur (SIM gerekmez).
+(gcloud'un kota yolu) geçer — API'yi açmak ayrı bir karar.
+→ Anahtar onarımından sonra kalan iki açık (11-12 → 11-30: düz
+`internal-error` ve ara sıra açılan reCAPTCHA sayfası) **2026-12-07'de
+ÇÖZÜLDÜ — iki ayrı şeymiş.** Ölçüm yolu cihaz günlüğü DEĞİL, **Identity Platform istek kaydı** (projede
+`monitoring.requestLogging.enabled = true`): `gcloud logging read
+'resource.type="identitytoolkit_project"' --project rhytoai`,
+`jsonPayload.methodName` + `status`. Telefon numarası kayıtta AÇIK durur:
+yazdırmadan, yerelde özetleyerek karşılaştır.
+(1) **Düz `internal-error` = sunucunun `SendVerificationCode` reddi, gRPC
+13 `"Error code: 39"`.** iOS SDK bunu `internalError` (17999) ile sarar,
+FlutterFire alttaki hatayı düşürür → Dart metni HİÇ görmez
+(`AuthBackend.swift`, `FLTFirebaseAuthPlugin.m` `convertToFlutterError`).
+39 NUMARAYI izliyor, platformu değil: iki numara her denemede (iOS VE
+Android) reddedildi, aynı iPhone dakikalar sonra başka bir numaraya SMS
+gönderdi; biri 12 gün sonra da reddedildi, öbürü günlükteki İLK
+denemesinde. Kod resmi belgede yok; ayakta kalan hipotez operatör/numara
+bloğu (bir Türkiye raporu, çoğunlukla Vodafone TR) — numaraların
+operatörü ÖLÇÜLMEDİ. Ekran artık yalnız "bu numaraya şu an kod
+gönderilemiyor" der (`phoneSendRefused`, `telefonHatasi(gonderim:)` —
+bağlama aşamasında bu cümle yanlış olur, genel metin); eski "çok sayıda
+deneme … birkaç saat sonra" metni iki iddiasıyla da verilerle çelişti,
+kaldırıldı. Bekçi `test/telefon_hatasi_test.dart` (5/5 mutasyon kırmızı).
+(2) **reCAPTCHA sayfası = sessiz push 5 sn içinde gelmedi.**
+`VerifyIosClient` cevabı her seferinde `suggestedTimeout: 5`; 2026-12-07'de
+üç denemenin ikisinde push 1,4 / 3 sn'de geldi (sayfa yok), birinde
+gelmedi (sayfa açıldı, sonra yine 39). Yol çalışıyor, güvenilir değil.
+Geliştirme paketi APNs sandbox kullanıyor; TestFlight/App Store
+production — orada ölçülecek. Her yeni denemenin ilk `SendVerificationCode`'u
+önbellekteki kullanılmış kimlikle `INVALID_APP_CREDENTIAL` alır ve SDK
+yeni bir push turu açar (beklenen, zararsız). Sayfayı tümden kaldırmanın
+yolu reCAPTCHA Enterprise yerel SDK'sı (`AuthRecaptchaVerifier.swift`,
+`RCARecaptcha`) — yeni kütüphane, konsol ayarı, maliyet ve gizlilik
+metni demek; sahip kararı, yapılmadı.
+Cihaz günlüğü gerekirse: `xcrun devicectl device process launch --console
+--environment-variables '{"OS_ACTIVITY_DT_MODE":"enable"}' ai.rytho --
+-FIRDebugEnabled` (`--` ŞART; `flutter run`'ın lldb'si iOS 27'de uygulamayı
+duraklatıyor). Firebase test numarası SMS göndermez ve hiçbir telefona
+bağlı değildir — kodu konsolda tanımlanan sabit koddur.
 
 **App Check ilk jetonu DeviceCheck'le ister** (iPhone 13 Pro günlüğünde
 ölçüldü 2026-11-30): açılışta `exchangeDeviceCheckToken` → **400**

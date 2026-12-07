@@ -109,8 +109,8 @@ class AppLocalizationsTr extends AppLocalizations {
       'SMS doğrulama şu an açık değil. Daha sonra tekrar dene.';
 
   @override
-  String get phoneTemporarilyBlocked =>
-      'Çok sayıda deneme yüzünden doğrulama geçici olarak durduruldu. Birkaç saat sonra tekrar dene.';
+  String get phoneSendRefused =>
+      'Bu numaraya şu an doğrulama kodu gönderilemiyor. Hesabın bundan etkilenmez; istersen başka bir numarayla deneyebilirsin.';
 
   @override
   String get purchaseEntitlementMissing =>

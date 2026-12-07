@@ -109,8 +109,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'SMS verification isn\'t available right now. Please try again later.';
 
   @override
-  String get phoneTemporarilyBlocked =>
-      'Verification is temporarily paused after too many attempts. Please try again in a few hours.';
+  String get phoneSendRefused =>
+      'We can\'t send a verification code to this number right now. Your account isn\'t affected; you can try a different number.';
 
   @override
   String get purchaseEntitlementMissing =>

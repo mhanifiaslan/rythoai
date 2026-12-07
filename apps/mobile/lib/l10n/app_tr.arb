@@ -30,7 +30,7 @@
   "emailHint": "ad@eposta.com",
   "countrySearchHint": "Ülke ara…",
   "phoneSmsDisabled": "SMS doğrulama şu an açık değil. Daha sonra tekrar dene.",
-  "phoneTemporarilyBlocked": "Çok sayıda deneme yüzünden doğrulama geçici olarak durduruldu. Birkaç saat sonra tekrar dene.",
+  "phoneSendRefused": "Bu numaraya şu an doğrulama kodu gönderilemiyor. Hesabın bundan etkilenmez; istersen başka bir numarayla deneyebilirsin.",
   "purchaseEntitlementMissing": "Ödeme tamamlandı ama abonelik doğrulanamadı. \"Satın alımları geri yükle\"yi dene; sürerse bize yaz — ödemen güvende.",
   "purchaseWaitingStore": "Mağaza ile konuşuluyor… Bu ekranı kapatma.",
   "purchaseWaitingLong": "Mağaza işlemi hâlâ sürüyor. Bu ekranı kapatsan da satın alman kaybolmaz: sonuç hesabına kendiliğinden işlenir.",

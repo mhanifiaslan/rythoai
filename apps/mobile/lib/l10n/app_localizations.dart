@@ -272,11 +272,11 @@ abstract class AppLocalizations {
   /// **'SMS doğrulama şu an açık değil. Daha sonra tekrar dene.'**
   String get phoneSmsDisabled;
 
-  /// No description provided for @phoneTemporarilyBlocked.
+  /// No description provided for @phoneSendRefused.
   ///
   /// In tr, this message translates to:
-  /// **'Çok sayıda deneme yüzünden doğrulama geçici olarak durduruldu. Birkaç saat sonra tekrar dene.'**
-  String get phoneTemporarilyBlocked;
+  /// **'Bu numaraya şu an doğrulama kodu gönderilemiyor. Hesabın bundan etkilenmez; istersen başka bir numarayla deneyebilirsin.'**
+  String get phoneSendRefused;
 
   /// No description provided for @purchaseEntitlementMissing.
   ///

@@ -1,10 +1,15 @@
-// Telefon doğrulama hata metni — iOS'ta torba `internal-error` "birkaç saat
-// sonra dene" DEMEZ (2026-11-12 iPhone ölçümü), Android'de der (2026-08-07).
+// Telefon doğrulama hata metni — sunucunun "Error code: 39" reddi.
 //
-// Neden ayrı bekçi: eşleştirme iki platformda farklı ve fark yalnız bir
-// koşulda yaşıyor. Koşul tek platforma indirilirse ya da koruma izi
-// kontrolü düşerse ekran ya yanlış "bekle" der (iOS) ya da canlıdaki
-// Android'in ölçülmüş metni sessizce genel metne iner.
+// Ölçülen (2026-12-07, Identity Platform istek kaydı): ret NUMARAYI izliyor;
+// aynı numara iPhone'da da Android'de de reddedildi, aynı iPhone başka
+// numaraya SMS gönderdi. Android SDK metni mesaja koyuyor, iOS SDK +
+// FlutterFire yalnız `internal-error` iletiyor (metin gelmez).
+//
+// Neden ayrı bekçi: üç koşul birlikte yaşıyor — aşama (gönderim / bağlama),
+// platform ve mesajdaki iz. Biri düşerse ekran ya ölçülmemiş bir sebep
+// söyler ("çok deneme", "birkaç saat bekle" — eski metin), ya kod
+// bağlarken "bu numaraya gönderilemiyor" der, ya da iOS'taki reddi
+// "Bir şeyler ters gitti"ye geri indirir.
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -18,76 +23,98 @@ AppLocalizations _tr() => lookupAppLocalizations(const Locale('tr'));
 FirebaseAuthException _hata(String kod, [String? mesaj]) =>
     FirebaseAuthException(code: kod, message: mesaj);
 
+const _iosGenel =
+    'An internal error has occurred, print and inspect the error details '
+    'for more information.';
+
 void main() {
   final l10n = _tr();
 
-  group('internal-error platforma göre ayrışır', () {
-    test('iOS, koruma izi YOK: genel metin ve iz düşülür', () {
-      final s = telefonHatasi(
-          _hata('internal-error', 'An internal error has occurred.'), l10n,
-          platform: TargetPlatform.iOS);
-      expect(s.metin, l10n.genericError);
-      expect(s.metin, isNot(l10n.phoneTemporarilyBlocked));
+  group('gönderim aşaması — Error code 39', () {
+    test('iOS internal-error (metin gelmez): ret cümlesi + iz düşülür', () {
+      final s = telefonHatasi(_hata('internal-error', _iosGenel), l10n,
+          gonderim: true, platform: TargetPlatform.iOS);
+      expect(s.metin, l10n.phoneSendRefused);
       expect(s.kaydet, isTrue);
     });
 
-    test('iOS, mesajsız: genel metin ve iz düşülür', () {
+    test('iOS internal-error, mesajsız: ret cümlesi + iz', () {
       final s = telefonHatasi(_hata('internal-error'), l10n,
-          platform: TargetPlatform.iOS);
-      expect(s.metin, l10n.genericError);
+          gonderim: true, platform: TargetPlatform.iOS);
+      expect(s.metin, l10n.phoneSendRefused);
       expect(s.kaydet, isTrue);
     });
 
-    test('iOS, mesajda "Error code:39": geçici durdurma metni', () {
+    test('Android internal-error + "[ Error code:39 ]": ret cümlesi, iz yok',
+        () {
       final s = telefonHatasi(
-          _hata('internal-error', 'An internal error has occurred. '
-              '[ Error code:39 ]'),
+          _hata('internal-error',
+              'An internal error has occurred. [ Error code:39 ]'),
           l10n,
-          platform: TargetPlatform.iOS);
-      expect(s.metin, l10n.phoneTemporarilyBlocked);
+          gonderim: true,
+          platform: TargetPlatform.android);
+      expect(s.metin, l10n.phoneSendRefused);
       expect(s.kaydet, isFalse);
     });
 
-    test('iOS, mesajda 17499: geçici durdurma metni', () {
+    test('unknown + "Error code:39" iki platformda da ret cümlesi', () {
+      for (final p in [TargetPlatform.iOS, TargetPlatform.android]) {
+        final s = telefonHatasi(_hata('unknown', '[ Error code:39 ]'), l10n,
+            gonderim: true, platform: p);
+        expect(s.metin, l10n.phoneSendRefused, reason: '$p');
+        expect(s.kaydet, isFalse, reason: '$p');
+      }
+    });
+
+    test('mesajda 17499: ret cümlesi', () {
       final s = telefonHatasi(_hata('internal-error', 'code 17499'), l10n,
-          platform: TargetPlatform.iOS);
-      expect(s.metin, l10n.phoneTemporarilyBlocked);
+          gonderim: true, platform: TargetPlatform.android);
+      expect(s.metin, l10n.phoneSendRefused);
       expect(s.kaydet, isFalse);
     });
 
-    test('Android, koruma izi YOK: davranış değişmedi (geçici durdurma)', () {
+    test('Android internal-error, iz YOK: sebep ölçülmedi → genel + iz', () {
       final s = telefonHatasi(
           _hata('internal-error', 'An internal error has occurred.'), l10n,
-          platform: TargetPlatform.android);
-      expect(s.metin, l10n.phoneTemporarilyBlocked);
-      expect(s.kaydet, isFalse);
+          gonderim: true, platform: TargetPlatform.android);
+      expect(s.metin, l10n.genericError);
+      expect(s.kaydet, isTrue);
     });
   });
 
-  group('torba dal (default)', () {
+  group('bağlama aşaması — SMS gönderilmiyor, ret cümlesi YANLIŞ olur', () {
+    test('iOS internal-error: genel metin + iz', () {
+      final s = telefonHatasi(_hata('internal-error', _iosGenel), l10n,
+          gonderim: false, platform: TargetPlatform.iOS);
+      expect(s.metin, l10n.genericError);
+      expect(s.kaydet, isTrue);
+    });
+
+    test('mesajda Error code:39 olsa bile: genel metin + iz', () {
+      for (final p in [TargetPlatform.iOS, TargetPlatform.android]) {
+        final s = telefonHatasi(_hata('unknown', '[ Error code:39 ]'), l10n,
+            gonderim: false, platform: p);
+        expect(s.metin, l10n.genericError, reason: '$p');
+        expect(s.kaydet, isTrue, reason: '$p');
+      }
+    });
+  });
+
+  group('torba dal', () {
     test('iOS web-internal-error (reCAPTCHA sayfası): genel metin + iz', () {
       final s = telefonHatasi(
           _hata('web-internal-error',
               'Requests from this iOS client application <empty> are blocked.'),
           l10n,
+          gonderim: true,
           platform: TargetPlatform.iOS);
       expect(s.metin, l10n.genericError);
       expect(s.kaydet, isTrue);
     });
 
-    test('unknown + "Error code:39" iki platformda da geçici durdurma', () {
-      for (final p in [TargetPlatform.iOS, TargetPlatform.android]) {
-        final s = telefonHatasi(
-            _hata('unknown', '[ Error code:39 ]'), l10n,
-            platform: p);
-        expect(s.metin, l10n.phoneTemporarilyBlocked, reason: '$p');
-        expect(s.kaydet, isFalse, reason: '$p');
-      }
-    });
-
-    test('tanınmayan kod Android\'de de genel metin + iz', () {
+    test('tanınmayan kod Android\'de genel metin + iz', () {
       final s = telefonHatasi(_hata('bilinmeyen-bir-kod'), l10n,
-          platform: TargetPlatform.android);
+          gonderim: true, platform: TargetPlatform.android);
       expect(s.metin, l10n.genericError);
       expect(s.kaydet, isTrue);
     });
@@ -109,9 +136,12 @@ void main() {
     for (final g in beklenen.entries) {
       test(g.key, () {
         for (final p in [TargetPlatform.iOS, TargetPlatform.android]) {
-          final s = telefonHatasi(_hata(g.key), l10n, platform: p);
-          expect(s.metin, g.value, reason: '$p');
-          expect(s.kaydet, isFalse, reason: '$p');
+          for (final gonderim in [true, false]) {
+            final s = telefonHatasi(_hata(g.key), l10n,
+                gonderim: gonderim, platform: p);
+            expect(s.metin, g.value, reason: '$p gonderim=$gonderim');
+            expect(s.kaydet, isFalse, reason: '$p gonderim=$gonderim');
+          }
         }
       });
     }
@@ -120,10 +150,25 @@ void main() {
   test('platform verilmezse defaultTargetPlatform okunur', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final s = telefonHatasi(_hata('internal-error'), l10n);
-    expect(s.metin, l10n.genericError);
+    expect(telefonHatasi(_hata('internal-error'), l10n, gonderim: true).metin,
+        l10n.phoneSendRefused);
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    expect(telefonHatasi(_hata('internal-error'), l10n).metin,
-        l10n.phoneTemporarilyBlocked);
+    expect(telefonHatasi(_hata('internal-error'), l10n, gonderim: true).metin,
+        l10n.genericError);
+  });
+
+  // Eski metnin iki ölçülmemiş iddiası geri gelmesin: ret 12 gün sürdü
+  // (saatler değil) ve bir numara günlükteki İLK denemesinde reddedildi
+  // (deneme sayısı değil). Sözlüğün iki dilinde de.
+  test('ret cümlesi süre ya da deneme sayısı iddia etmez', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final tr = l10n.phoneSendRefused.toLowerCase();
+    for (final yasak in ['saat', 'deneme yüzünden', 'çok sayıda']) {
+      expect(tr.contains(yasak), isFalse, reason: yasak);
+    }
+    final ing = en.phoneSendRefused.toLowerCase();
+    for (final yasak in ['hour', 'too many', 'attempts']) {
+      expect(ing.contains(yasak), isFalse, reason: yasak);
+    }
   });
 }
