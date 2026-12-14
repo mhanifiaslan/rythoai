@@ -55,7 +55,21 @@ enum PaywallKaynak {
   abonelikEkrani('subscription_screen'),
 
   /// Jeton mağazasının "paketler aboneye özel" uyarısı.
-  magaza('token_store');
+  magaza('token_store'),
+
+  /// Davet alt sayfasının "Planları gör" düğmesi. KESİNTİ DEĞİL: alt sayfa
+  /// kendiliğinden geldi ama paywall'a geçiş kullanıcının basışı, rota
+  /// türünü o basış seçer. Ayrı etiket şart — davetin kendisi satıyor mu,
+  /// yoksa insanlar zaten başka yoldan mı alıyor, ancak böyle ayrılır.
+  davet('invite_sheet'),
+
+  /// Gökyüzü başlığındaki kalıcı "✦ Rytho+" hapı.
+  ustHap('header_pill'),
+
+  /// Profil'in Rytho+ satırı. `abonelikEkrani`ndan AYRI: o etiket Abonelik
+  /// ekranının içindeki düğmeyi sayıyor; profil satırı oraya uğramadan
+  /// doğrudan buraya açılınca iki yolun dönüşümü karışmasın.
+  profil('profile_row');
 
   const PaywallKaynak(this.etiket, {this.kesinti = false});
 
@@ -89,14 +103,21 @@ bool tamEkranDiyalogMu(BuildContext context) {
 /// bir kullanıcı niyeti — bir basış, bir rota; ikinci basış ilk rota
 /// kapanmadan gelemez. Kesinti yolunu `acPaywall` ile açan çağıran, bayrağı
 /// kendi tutar (bugün yalnız `api.dart`).
+///
+/// [denemeBitti] ekrana "deneme süren bitti" bağlam satırını çizdirir; anlamı
+/// ve kimin verebileceği `PaywallScreen.denemeBitti`de.
 Future<bool?> acPaywall(
   BuildContext context, {
   required PaywallKaynak kaynak,
   PlusOzellik? ozellik,
   String? reason,
+  bool denemeBitti = false,
 }) {
-  final ekran =
-      PaywallScreen(kaynak: kaynak, ozellik: ozellik, reason: reason);
+  final ekran = PaywallScreen(
+      kaynak: kaynak,
+      ozellik: ozellik,
+      reason: reason,
+      denemeBitti: denemeBitti);
   final Route<bool> rota = kaynak.kesinti
       ? MaterialPageRoute<bool>(builder: (_) => ekran, fullscreenDialog: true)
       : FadeThroughRoute<bool>(builder: (_) => ekran);

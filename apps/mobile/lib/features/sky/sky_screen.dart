@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,12 +10,16 @@ import '../../core/discovery.dart';
 import '../../core/motivation.dart';
 import '../../core/providers.dart';
 import '../../core/sound.dart';
-import '../../core/subscription.dart'
+import '../../core/birth_record.dart' show BirthRecord;
+import '../../core/oturum.dart' show oturumIstemiProvider;
+import '../../core/plus_teklif.dart'
     show
-        introPaywallShown,
-        markIntroPaywallShown,
-        paywallKarariVerilebilir,
-        subscriptionProvider;
+        YurutmeSonucu,
+        kTeklifGecikmesi,
+        oturumIsteminiYurut,
+        plusHapGorunurProvider;
+import '../../core/subscription.dart'
+    show abonelikDurumunuOku, subscriptionProvider;
 import '../../theme/rytho_theme.dart';
 import '../../theme/rytho_tokens.dart';
 import '../../widgets/atlas_widgets.dart';
@@ -26,17 +31,16 @@ import '../../widgets/reading_card.dart';
 import '../../widgets/star_burst.dart';
 import '../../widgets/token_chip.dart';
 import '../shell/app_shell.dart' show shellTabProvider;
-import '../paywall/paywall_acilis.dart';
 import '../paywall/ozellik_katalogu.dart';
+import '../paywall/plus_davet.dart' show PlusUstHap;
 import '../paywall/plus_locked_card.dart';
 import 'calendar_strip.dart';
 import 'sign_story_screen.dart';
 import '../../widgets/basis_sheet.dart';
 import '../chat/chat_screen.dart';
-import '../../core/api.dart' show friendlyError;
+import '../../core/api.dart' show apiProvider, friendlyError;
 import '../profile/diary_screen.dart' show DiaryScreen;
-import '../../core/notifications.dart'
-    show ensureNotificationPermissionAsked, pendingNotificationProvider;
+import '../../core/notifications.dart' show pendingNotificationProvider;
 import '../../l10n/app_localizations.dart';
 
 /// Ana ekranın ÖN-ÇEKECEĞİ burç anahtarları (P2-2).
@@ -61,6 +65,28 @@ List<String> onCekilecekBurclar(int kullaniciBurcIndeksi) =>
 
 /// Keşif halkasındaki dilim sayısı — "1/3" etiketinin paydası.
 const int kKesifDilimi = 3;
+
+/// Oturum isteminin (tanıtım, bildirim izni, Rytho+ daveti) Gökyüzü'nde
+/// açılabileceği ekran — SAF karar, bekçisi tablo (`plus_davet_test`).
+///
+/// * [sekme] 0: başka sekmedeyken açılan teklif kullanıcının baktığı şeyin
+///   önüne, bağlamsız düşerdi.
+/// * [rotaOnde]: üstte hikâye, sohbet ya da başka bir sayfa varken teklif o
+///   sayfanın ÜSTÜNE açılırdı.
+/// * [kapi] bilinmiyor değil: abonelik okunmadan kilit kartının yerinde
+///   iskelet duruyor — kullanıcı henüz hiçbir değer görmedi.
+/// * [gunluk] veri dalında: yüklenirken ya da hatadayken de aynı gerekçe.
+bool teklifEkraniUygun({
+  required int sekme,
+  required bool rotaOnde,
+  required PlusHali kapi,
+  required AsyncValue<Object?> gunluk,
+}) =>
+    sekme == 0 &&
+    rotaOnde &&
+    kapi != PlusHali.bilinmiyor &&
+    gunluk.hasValue &&
+    !gunluk.hasError;
 
 /// GÖKYÜZÜ — **bugün** ekranı.
 ///
@@ -104,7 +130,21 @@ class SkyScreen extends ConsumerStatefulWidget {
 class _SkyScreenState extends ConsumerState<SkyScreen> {
   int? _selectedSign;
   bool _streakTouched = false;
-  bool _introPaywallHandled = false;
+
+  /// Oturum isteminin (tanıtım / bildirim izni / Rytho+ daveti) işlendiği
+  /// ya da planlandığı oturum. Yeni oturum (≥30 dk arka plan) bunu geride
+  /// bırakır ve istem yeniden değerlendirilir; ertelenen istem `null`a
+  /// döner ki aynı oturumda bir daha denensin.
+  int? _isleneOturum;
+
+  /// İstem ilk değerden [kTeklifGecikmesi] sonra çalışır; ekran söküldüğünde
+  /// iptal edilir.
+  Timer? _istemZamanlayici;
+
+  /// Günlük kapı VERİ dalına en az bir kez ulaştı: "ilk değer ekranda".
+  /// Yükleme ya da hata dalındayken istem açılmaz — kullanıcı henüz hiçbir
+  /// şey görmedi.
+  bool _ilkDegerGoruldu = false;
 
   /// Seri BU oturumda büyüdüyse yeni sayı (R12-C1) — rozet vurgusu bir kez
   /// oynar. Null: kutlanacak bir şey yok.
@@ -182,62 +222,61 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
     }).catchError((_) {});
   }
 
-  /// Tanıtım paywall'ı: hesap ömründe **bir kez**, kullanıcı ilk değerini
-  /// gördükten sonra.
+  /// Oturum istemi: tanıtım paywall'ı, bildirim izni ya da Rytho+ daveti —
+  /// oturum başına EN ÇOK biri, kullanıcı ilk değerini gördükten sonra.
   ///
-  /// Onboarding biter bitmez göstermek erken terk oranını artırıyor; hiç
-  /// göstermemek ise kilitli karta dokunmayan kullanıcıya Rytho+'ın varlığını
-  /// hiç duyurmuyor. Bu yüzden tetikleyici, ücretsiz günlük yorumun ekrana
-  /// gelmesidir.
+  /// Neyin açılacağına `core/plus_teklif.dart` karar verir (sıra, kadans,
+  /// kitle, hesap başına kayıt); bu ekran yalnız ZAMANI ve EKRAN şartını
+  /// verir. Tanıtım hesap (uid) başına bir kez, yalnız ücretsiz kitleye.
   ///
-  /// Yorum paylaşımı akıştan hikâye okuyucusuna taşındı — paylaşılacak metnin
-  /// tamamı orada görünüyor (bkz. sign_story_screen.dart).
-
-  /// İlk değer ekrana geldikten sonraki tek seferlik akış.
+  /// Neden ilk değerden SONRA: onboarding biter bitmez satış sayfası
+  /// göstermek erken terk oranını artırıyor; hiç göstermemek ise kilitli
+  /// karta dokunmayan kullanıcıya Rytho+'ın varlığını hiç duyurmuyor. Bu
+  /// yüzden tetikleyici, günlük kapının veri dalına gelmesidir (kilitli
+  /// kart da değer anlatır).
   ///
-  /// Sıra önemli: paywall gösterilecekse bildirim izni BU AÇILIŞTA
-  /// istenmez. Kullanıcıyı arka arkaya iki modalla karşılamak ikisinin de
-  /// reddedilme olasılığını artırır; bildirim izni bir sonraki açılışta
-  /// sorulur ve o zaman tek başına görünür.
-  void _maybeShowIntroPaywall() {
-    if (_introPaywallHandled) return;
-    _introPaywallHandled = true;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+  /// Neden [kTeklifGecikmesi] beklenir: kullanıcı ekranı bir an görsün;
+  /// o arada başka bir rota açılırsa (hikâye, bildirim niyeti) istem
+  /// sayaç yakmadan ertelenir.
+  void _istemiPlanla() {
+    final oturum = ref.read(oturumIstemiProvider).oturum;
+    if (_isleneOturum == oturum || !_ilkDegerGoruldu) return;
+    _isleneOturum = oturum;
+    _istemZamanlayici?.cancel();
+    _istemZamanlayici = Timer(kTeklifGecikmesi, () async {
       if (!mounted) return;
-
-      // Karar ancak GERCEK bir cevapla verilir; iki eksik hal de bekler:
-      // (KT3) saglayici HALA YUKLENIYOR — `.value` null doner ve eski
-      // `?? false` bunu "abone degil" sayiyordu; (ilkacilis-2) yukleme bitti
-      // ama istek DUSTU — genis catch `AsyncData(none)` uretiyordu, yani
-      // "abone degil" ile "bilmiyorum" ayirt edilemiyordu. Ikisinde de
-      // abonenin/denemedekinin yuzune paywall aciliyor ve hesap omrundeki
-      // TEK gosterim bosa yaniyordu. Bu acilista hic gosterme (bayrak
-      // YAKILMAZ); bir sonraki acilis gercek cevapla karar verir.
-      final durum = ref.read(subscriptionProvider);
-      if (!paywallKarariVerilebilir(durum)) {
-        await ensureNotificationPermissionAsked();
-        return;
+      final sonuc = await oturumIsteminiYurut(
+        context: context,
+        ref: ref,
+        oturum: oturum,
+        ekranUygun: _ekranUygun,
+        tazeOku: () => abonelikDurumunuOku(ref.read(apiProvider)),
+      );
+      if (sonuc == YurutmeSonucu.ertelendi &&
+          mounted &&
+          _isleneOturum == oturum) {
+        _isleneOturum = null;
       }
-      final abone = durum.value?.active ?? false;
-      final paywallGosterilecek =
-          !abone && !(await introPaywallShown());
-
-      if (paywallGosterilecek) {
-        await markIntroPaywallShown();
-        if (!mounted) return;
-        // Kesinti sınıfı (kullanıcı istemedi, ekran ona geldi): rota türünü
-        // ve analitik etiketini tek kapı seçer.
-        await acPaywall(context, kaynak: PaywallKaynak.tanitim);
-        return;
-      }
-
-      // Bildirim izni: kullanıcı ilk değeri gördü, artık neyin bildirimini
-      // alacağını biliyor. OT3: bayrak istekten SONRA yazılır (ortak
-      // yardımcı) — eski sıra, diyaloğu kapatan kullanıcıya bir daha hiç
-      // sorulmaması demekti.
-      await ensureNotificationPermissionAsked();
     });
+  }
+
+  /// İstemin açılabileceği EKRAN — karar [teklifEkraniUygun]'da, burada
+  /// yalnız o anki değerler okunur. Kök değişimi (giriş, onboarding) bu
+  /// ekranı söker; o yüzden ayrı bir bütçe kalemi gerekmez.
+  bool _ekranUygun() {
+    if (!mounted) return false;
+    return teklifEkraniUygun(
+      sekme: ref.read(shellTabProvider),
+      rotaOnde: ModalRoute.of(context)?.isCurrent ?? true,
+      kapi: ref.read(raporKapisiProvider),
+      gunluk: ref.read(dailyReadingProvider),
+    );
+  }
+
+  @override
+  void dispose() {
+    _istemZamanlayici?.cancel();
+    super.dispose();
   }
 
   @override
@@ -256,14 +295,29 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
     ref.listen(discoveryProvider, (once, simdi) {
       if (!simdi.justCompleted || _kesifKutlama) return;
       ref.read(discoveryProvider.notifier).ackCelebration();
+      // Kutlama snackbar'ı çıkan oturumda Rytho+ daveti atlanır: sevinç
+      // anının hemen ardından satış cümlesi gelmesin.
+      ref.read(oturumIstemiProvider.notifier).kutlama();
       setState(() => _kesifKutlama = true);
       SoundFx.success();
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.discoveryComplete)));
     });
 
+    // Yeni oturum (≥30 dk arka plan) ya da Gökyüzü sekmesine dönüş: istem
+    // yeniden değerlendirilir. Planlama dinleyici geri çağrısında — build
+    // sırasında sağlayıcıya dokunmaz.
+    ref.listen<int>(oturumIstemiProvider.select((b) => b.oturum),
+        (_, _) => _istemiPlanla());
+    ref.listen<int>(shellTabProvider, (_, sekme) {
+      if (sekme == 0) _istemiPlanla();
+    });
+
     final sunSign = profile['sunSign'] as String?;
     final userSignIndex = signIndexOf(sunSign);
+    // Y1: saatsiz doğumda Ay ve Yükselen ölçülmedi; kilit kartı onları
+    // vaat etmez.
+    final saatBiliniyor = BirthRecord.fromProfile(profile).time != null;
     _onCekBurcHikayesi(userSignIndex);
     final selected = _selectedSign ?? (userSignIndex >= 0 ? userSignIndex : 0);
     final streak = (profile['streakCount'] as num?)?.toInt() ?? 0;
@@ -433,9 +487,15 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
                   ),
                   data: (data) {
                     // Kullanıcı ilk değerini gördü (kilitli kart da değer
-                    // anlatır): tanıtım paywall'ı buradan tetiklenir —
-                    // eskiden genel burç kartındaydı, kart kalktı (R3-2).
-                    _maybeShowIntroPaywall();
+                    // anlatır): oturum istemi buradan planlanır — eskiden
+                    // genel burç kartındaydı, kart kalktı (R3-2). Planlama
+                    // kare SONUNDA: build içinden zamanlayıcı kurulmaz.
+                    if (!_ilkDegerGoruldu) {
+                      _ilkDegerGoruldu = true;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _istemiPlanla();
+                      });
+                    }
                     return data == null
                         ? PlusLockedCard(
                             // Katalog üyesi: emoji buradan gelir ve
@@ -444,8 +504,13 @@ class _SkyScreenState extends ConsumerState<SkyScreen> {
                             title: l10n.personalReadingLocked,
                             description: userSignIndex < 0
                                 ? l10n.personalReadingLockedBody
-                                : l10n.personalReadingLockedBodyWithSign(
-                                    signDisplayName(l10n, userSignIndex)),
+                                : saatBiliniyor
+                                    ? l10n.personalReadingLockedBodyWithSign(
+                                        signDisplayName(l10n, userSignIndex))
+                                    : l10n
+                                        .personalReadingLockedBodyWithSignNoTime(
+                                            signDisplayName(
+                                                l10n, userSignIndex)),
                           )
                         : _KisiselOkuma(data: data);
                   },
@@ -619,15 +684,20 @@ class _DiscoveryRingPainter extends CustomPainter {
       old.mask != mask || old.done != done || old.empty != empty;
 }
 
-/// Üst şerit: degrade halkalı avatar + selamlama + günlük düğmesi + bakiye
-/// hapı.
+/// Üst şerit: degrade halkalı avatar + selamlama + (teklif kitlesine)
+/// "✦ Rytho+" hapı + bakiye hapı + günlük düğmesi.
+///
+/// Rytho+ hapı yalnız teklif kitlesinde (deneme, ücretsiz, eski abone) ve
+/// kredi hapının SOLUNDA; o kitlede kredi hapı `compact`. Abone ve
+/// "bilinmiyor" için başlık bugünküyle BİREBİR aynı — aboneye satış hapı,
+/// bilinmezken de bir şey çizilmez (bekçi: `plus_davet_test`).
 ///
 /// Günlük düğmesi BURADA (K7 cihazda geri alındı, 2026-10-14): okumanın
 /// altındaki satır ekranın çok altında kalıyor ve görünmüyordu — sahip
 /// kendi cihazında ölçtü. Sağ üst köşe ekranın hiç kaymayan noktası.
 /// İkon-tek yüzeyin "neye gittiği" sorunu etiketle çözüldü: ekran
 /// okuyucuya adı (`semanticLabel`), uzun basışta ipucu (`Tooltip`).
-class _Header extends StatelessWidget {
+class _Header extends ConsumerWidget {
   const _Header({
     required this.greeting,
     required this.name,
@@ -643,8 +713,9 @@ class _Header extends StatelessWidget {
   final VoidCallback onAvatarTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final hapVar = ref.watch(plusHapGorunurProvider);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
       child: Row(children: [
@@ -681,9 +752,14 @@ class _Header extends StatelessWidget {
                 style: RythoText.display(18, w: FontWeight.w600)),
           ]),
         ),
+        if (hapVar) ...[
+          const PlusUstHap(),
+          const SizedBox(width: RythoSpace.sm),
+        ],
         // Bakiye hapı (U1): ekonomi ana ekranda her an görünür; dokununca
-        // mağaza açılır (Duolingo mücevher sayacı modeli).
-        const TokenChip(),
+        // mağaza açılır (Duolingo mücevher sayacı modeli). Rytho+ hapı
+        // varken `compact`: iki tam hap 360 dp'de adı sıfıra ezerdi.
+        TokenChip(compact: hapVar),
         const SizedBox(width: RythoSpace.sm),
         // Günlüğüm EN SAĞDA (sahip, 2026-10-16): ekranın en sabit köşesi.
         // K5 — ikon taşıyan dolu yüzey `ctaGradient`.

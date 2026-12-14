@@ -29,7 +29,7 @@ import google.auth
 import pytest
 from google.auth import exceptions as google_auth_hatalari
 
-from core import app_gate, config
+from core import app_gate, config, revenuecat
 from core import firestore as firestore_client
 from services import (account_service, gemini_service, partner_service,
                       push_service, sky_service)
@@ -277,8 +277,10 @@ def horizons_hermetik(monkeypatch):
     izole ettigi icin (test_horoscope `temiz_onbellek`) HER test NASA'ya
     yeniden gidiyordu. Uretime yazmiyor (halka acik, salt okuma) ama
     takimin hem suresi hem SONUCU NASA'nin o anki ayakta olusuna bagliydi.
-    Uretim kodunda dogrudan HTTP yapan tek yer burasi (`api/services/core`
-    tarandi).
+    Uretim kodunda dogrudan HTTP yapan IKI yerden biri; oteki
+    `core/revenuecat.py` (pini `revenuecat_hermetik`). `api/services/core`
+    taramasi 2026-12-13'te yinelendi ve beyan artik olculuyor:
+    `test_transfer_rest.py::test_dogrudan_http_yapan_her_modulun_pini_var`.
 
     NEDEN `_horizons_distances` degil `sky_service.httpx`: islevin kendi
     dallari (gunluk onbellek, `except` -> bos sozluk) kosmaya devam etsin.
@@ -292,6 +294,47 @@ def horizons_hermetik(monkeypatch):
     `test_sky_horizons.py::test_pin_sahtelenmemis_gokyuzu_nasa_ya_ulasmaz`.
     """
     monkeypatch.setattr(sky_service, "httpx", _HorizonsYok)
+
+
+class _RevenueCatYok:
+    """`core.revenuecat`in `httpx` modulunun yerine: istemci KURULAMAZ."""
+
+    class Client:
+        def __init__(self, *_a, **_k):
+            raise RuntimeError(
+                "RevenueCat REST testte pinli (conftest.revenuecat_hermetik).")
+
+
+@pytest.fixture(autouse=True)
+def revenuecat_hermetik(monkeypatch):
+    """Hicbir test istemeden GERCEK RevenueCat REST'ine gidemesin.
+
+    CLAUDE.md'nin kurali: dis dunyaya cikan HER yeni istemci icin ayri pin.
+    TRANSFER yedegi (2026-12-13) `core/revenuecat.py` ile yeni bir istemci
+    acti; gizli anahtarla RevenueCat'in musteri verisini okuyor.
+
+    IKI ayak, `gemini_hermetik` emsali:
+
+    * Anahtar ve proje kimligi BOSALTILIR. `config` `load_dotenv()` ile
+      `backend/.env`i okuyor; oraya gercek anahtar konursa (yerel deneme
+      icin konmasi dogal) anahtarin VARLIGI testi canliya gonderirdi.
+      Anahtarsiz modul aga hic cikmiyor — uretimin "yedek kapali" dali,
+      yani pin yeni bir davranis UYDURMUYOR.
+    * Modulun `httpx`i kurulamayan bir istemciyle degistirilir
+      (`horizons_hermetik` ikizi): anahtari kendisi geri koyup sahte
+      istemciyi unutan test de aga cikamaz; modulun `except Exception`
+      dali "beklenmeyen-hata" der.
+
+    v1 `GET /subscribers` musteri YARATIYOR; v2 secildi ama anahtar bir
+    gun v1'e donerse testten canliya giden her GET uretimde YAZIM olurdu.
+
+    Cikis: anahtari ve `revenuecat.httpx`i kendi sahtesiyle degistiren
+    test kendi degerini alir (test_transfer_rest). Bekcisi davranissal:
+    `test_transfer_rest.py::test_pin_sahtelenmemis_transfer_revenuecat_e_ulasmaz`.
+    """
+    monkeypatch.setattr(config, "REVENUECAT_API_KEY", None)
+    monkeypatch.setattr(config, "REVENUECAT_PROJECT_ID", None)
+    monkeypatch.setattr(revenuecat, "httpx", _RevenueCatYok)
 
 
 #: Canli LLM cagrisina ACIK izin. Anahtarin VARLIGI izin DEGILDIR.

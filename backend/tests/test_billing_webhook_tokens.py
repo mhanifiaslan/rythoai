@@ -58,7 +58,10 @@ def sahte(monkeypatch):
     monkeypatch.setattr("api.billing.wallet.debit_refund", _iade)
     monkeypatch.setattr("api.billing.wallet.reverse_refund", _geri_alma)
     monkeypatch.setattr(
-        "api.billing.wallet.reset_allowance", lambda uid, exp: None)
+        "api.billing.wallet.reset_allowance",
+        # `olay` ZORUNLU (cagiranin sozlesmesi): billing onu gecmeyi
+        # unutursa sahte de TypeError verir, yani bu dosya da kizarir.
+        lambda uid, exp, *, olay, **k: None)
     monkeypatch.setattr(
         "api.billing.wallet.transfer_wallet", lambda c, s, t: None)
 
@@ -250,7 +253,7 @@ def test_expiration_olmayan_aktivasyonda_hak_yine_verilir(monkeypatch, sahte):
     cagrilar = []
     monkeypatch.setattr(
         "api.billing.wallet.reset_allowance",
-        lambda uid, exp: cagrilar.append((uid, exp)))
+        lambda uid, exp, *, olay, **k: cagrilar.append((uid, exp, olay)))
 
     with TestClient(app) as client:
         yanit = _gonder(client, {
@@ -260,8 +263,9 @@ def test_expiration_olmayan_aktivasyonda_hak_yine_verilir(monkeypatch, sahte):
 
     assert yanit.status_code == 200
     assert len(cagrilar) == 1
-    uid, exp = cagrilar[0]
+    uid, exp, olay = cagrilar[0]
     assert uid == "u-k2"
+    assert olay == "INITIAL_PURCHASE"
     # Tarih UYDURULMAZ: None oldugu gibi gecer. Hakkin gercekten verildigi
     # cuzdan katmaninda olculuyor (test_wallet.py), cunku burada
     # reset_allowance yamali.

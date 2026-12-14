@@ -10,7 +10,7 @@ import '../../widgets/glass.dart';
 import '../../widgets/onay.dart' show onayla;
 import 'profile_sections.dart' show SettingsPage;
 
-/// ENGELLENENLER — Profil > Gizlilik altında (U17, App Store 1.2).
+/// ENGELLENENLER — Profil > Hesap > Gizlilik altında (U17, App Store 1.2).
 ///
 /// Engel kaydı eskiden yazılıyor ama hiçbir ekranda görünmüyordu:
 /// yanlışlıkla engellenen birinin engelini kaldırmanın yolu yoktu. Liste

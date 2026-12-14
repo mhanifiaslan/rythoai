@@ -205,12 +205,18 @@ enum IzinSonucu { verildi, reddedildi, sorulamadi }
 /// fırlatırsa bayrak yazılmaz ve bir sonraki fırsatta yeniden denenir.
 ///
 /// [requester] test dikişidir; üretimde [requestNotificationPermission].
-Future<void> ensureNotificationPermissionAsked(
+///
+/// Dönüş: izin BU ÇAĞRIDA gerçekten soruldu mu (kullanıcı bir karar
+/// verdi). Oturum bütçesi bunu okur (`core/oturum.dart`): sorulan izin bu
+/// açılışın tek kesintisidir ve Rytho+ daveti bir sonraki oturuma kalır;
+/// sorulamayan ya da önceden sorulmuş izin oturumu kesmez.
+Future<bool> ensureNotificationPermissionAsked(
     {Future<IzinSonucu> Function()? requester}) async {
-  if (await notificationPromptShown()) return;
+  if (await notificationPromptShown()) return false;
   final sonuc = await (requester ?? requestNotificationPermission)();
-  if (sonuc == IzinSonucu.sorulamadi) return;
+  if (sonuc == IzinSonucu.sorulamadi) return false;
   await markNotificationPromptShown();
+  return true;
 }
 
 /// Bildirim iznini ister ve sonucu döndürür.

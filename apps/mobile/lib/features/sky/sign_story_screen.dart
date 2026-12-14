@@ -22,8 +22,40 @@
 /// Ama Instagram'ın 5 saniyesi buraya olduğu gibi taşınamaz: orada içerik bir
 /// görsel, burada ~150 kelimelik bir metin. Sabit süre koysaydık okuma
 /// ortasında sayfa kayardı. Bu yüzden süre **kelime sayısından** hesaplanıyor
-/// (bkz. [okumaSuresi]) ve ekrana parmak değdiği an duruyor — kaydırmak,
-/// basılı tutmak, seçmek: hepsi okuma sayılır.
+/// (bkz. [okumaSuresi]) ve ekrana parmak değdiği an duruyor — kaydırmak da,
+/// basılı tutmak da okuma sayılır. (Metin seçilemiyor: sayfada düz `Text`
+/// var; "seçmek" burada bir tur boyunca yanlış yazılı durdu.)
+///
+/// ## Dokunarak gezinme
+///
+/// Okuma alanının sağına dokunmak sonraki burcu, soluna dokunmak öncekini
+/// açar: halka gibi görünen şeyden açılan hikâye, WhatsApp'taki gibi
+/// gezilir. Alan yalnız sayfa kısmı (PageView); bölmeler, Oynat ve X
+/// kendi dokunuşlarını korur, sayfanın içindeki düğmeler ("Paylaş",
+/// "Tekrar dene") arenada önce kazanır. Dört tuzak var, dördünün de
+/// bekçisi `sky_story_test.dart`ta:
+///
+/// - **Uzun basış.** Dokunma tanıyıcısının üst süre sınırı yok: uzun
+///   basıp bırakmak da "dokunuş" sayılır ve sayfa geçerdi (eşiksiz hâlde
+///   600 ms'lik basışla ölçüldü). Basılı tutmak duraklatmaktır, sayfa
+///   geçirmek değil. `onLongPress` eklemek çare değil: süresi dolunca
+///   arenayı kabul eder (SDK `didExceedDeadline`) ve parmağını koyup
+///   bekledikten sonra kaydırmaya başlayan okurun dikey kaydırmasını
+///   öldürür.
+/// - **Kayan metni durdurmak.** Fırlatılmış uzun metne parmak değince
+///   kaydırma durur; parmak kımıldamadan kalkınca sürükleme reddedilir ve
+///   dokunuş KAZANIR. Korunmasaydı kaydırmayı durdurmak sayfa geçirir,
+///   son burçta ekranı kapatırdı.
+/// - **Ekran okuyucu.** SDK'nın semantik dokunuşu düğümün MERKEZİNE düşer
+///   ve merkez "sonraki" alanında; çift dokunuş sayfa geçirirdi. Alan
+///   semantik dışıdır, ekran okuyucu açıkken de dokunuşu hiç dinlemez:
+///   o kullanıcının yolu bölme düğmeleri ve sayfanın kaydırma eylemleri.
+///   VoiceOver'ın tap eylemi olmayan öğede etkinleştirmeyi gerçek bir
+///   dokunuşa çevirip çevirmediği bu depoda ÖLÇÜLMEDİ; ikinci kapı o
+///   ihtimal açık kaldığı için var.
+/// - **Son burç.** Sağa dokunuş ekranı kapatır (sahip kararı, 2026-12-13):
+///   kullanıcının eylemi. Kendiliğinden ilerleme son burçta yine kapatmaz
+///   (`_bittiMi`).
 ///
 /// ## Hareket azaltma ve görünür düğme (D5)
 ///
@@ -36,6 +68,12 @@
 /// kullanıcısı için hiç yoktu.
 library;
 
+import 'dart:async';
+
+// `material.dart` bu sabiti dışa aktarmıyor (gesture_detector.dart'ın
+// `show` listesinde yok). Uzun basış eşiği SDK'nınkiyle AYNI olmalı:
+// kendi sayımızı yazsaydık sistemin "uzun basış" dediğiyle ayrışırdı.
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -56,6 +94,11 @@ import '../share/share_card.dart';
 /// yarısında (24 dp): tam 48 başlığı aşağı iterdi, 24 ise şeridin ritmini
 /// bozmadan vurulabilir.
 const double kBolmeHedefi = 24;
+
+/// Okuma alanında "önceki"nin payı (sol taraf); kalanı "sonraki".
+/// Eşit bölünmedi: "sonraki" çok daha sık yapılan iş ve başparmak sağda
+/// duruyor.
+const double kOncekiAlanOrani = 1 / 3;
 
 /// Dakikada okunan kelime — Türkçe için ölçülen aralığın alt ucu (200-250).
 /// Alt uç bilinçli: hızlı okuyan zaten kaydırır, yavaş okuyanın metni
@@ -117,21 +160,97 @@ class _SignStoryScreenState extends ConsumerState<SignStoryScreen>
   /// durmuş başlar, kullanıcı isterse Oynat'a basar.
   bool? _oynuyor;
 
+  /// Okuma metninin dikey kaydırması TAM ŞU AN bitti mi. Yalnız bittiği
+  /// olay dağıtımının içinde true; bir mikro görev sonra söner.
+  bool _kaymaYeniBitti = false;
+
+  /// Bu basış kayan metni durdurmak için miydi. Parmak inerken kilitlenir,
+  /// dokunuş kalkışta okunur.
+  bool _basisKaymayiDurdurdu = false;
+
+  /// Bu basış [kLongPressTimeout]'u aştı mı. Kalkışta SÖNDÜRÜLMEZ, bir
+  /// sonraki inişte sıfırlanır: kalkışta dış `Listener` dokunuştan ÖNCE
+  /// çalışır, söndürseydi dokunuş bayrağı hiç göremezdi.
+  bool _uzunBasis = false;
+
+  /// Zaman damgası değil sayaç: testte `PointerEvent.timeStamp` sıfır
+  /// geliyor, damga farkı ölçümü testte ölürdü; sayaç sahte zamanla
+  /// ilerler.
+  Timer? _uzunBasisSayaci;
+
   void _bittiMi(AnimationStatus durum) {
     if (durum != AnimationStatus.completed) return;
     if (_konum + 1 < widget.order.length) {
       _gec(_konum + 1);
     }
-    // Son burçta ekranı KAPATMIYORUZ. Instagram son hikâyeden sonra çıkar
-    // ama orada içerik 5 saniyelik bir görsel; burada okuma ortasında
-    // kullanıcıyı ekrandan atmak olurdu.
+    // Son burçta ekranı KENDİLİĞİNDEN kapatmıyoruz. Instagram son hikâyeden
+    // sonra çıkar ama orada içerik 5 saniyelik bir görsel; burada okuma
+    // ortasında kullanıcıyı ekrandan atmak olurdu. Sağa DOKUNUŞ ise kapatır
+    // (`_dokunus`): o kullanıcının kendi eylemi.
   }
 
   @override
   void dispose() {
+    _uzunBasisSayaci?.cancel();
     _sure.dispose();
     _sayfa.dispose();
     super.dispose();
+  }
+
+  void _parmakIndi() {
+    // Sıra ince ve bekçisi var (sky_story_test "fırlatma"): parmak kayan
+    // metne değdiğinde okuma listesinin dikey sürükleme tanıyıcısı aynı
+    // iniş olayında kaydırmayı tutar (`hold`) ve ScrollEnd bildirimi o an
+    // gelir. Olay en derinden köke dağıtıldığı için bu dış Listener ondan
+    // SONRA çalışır; bayrak tam o pencerede true'dur.
+    _basisKaymayiDurdurdu = _kaymaYeniBitti;
+    _uzunBasis = false;
+    _uzunBasisSayaci?.cancel();
+    _uzunBasisSayaci = Timer(kLongPressTimeout, () => _uzunBasis = true);
+    _duraklat(true);
+  }
+
+  void _parmakKalkti() {
+    // Askıda sayaç kalmasın: widget testi biten testte bekleyen Timer
+    // görürse düşer, uygulamada da her dokunuş bir sayaç bırakırdı.
+    _uzunBasisSayaci?.cancel();
+    _uzunBasisSayaci = null;
+    _duraklat(false);
+  }
+
+  bool _kaymaBitti(ScrollEndNotification bildirim) {
+    // Yalnız dikey: yatay olan sayfanın kendisi (PageView). Sayfa geçişi
+    // sürerken yapılan dokunuş geçişi tutar ve yatay ScrollEnd üretir;
+    // onu saysaydık art arda hızlı dokunuş kaybolurdu.
+    if (bildirim.metrics.axis == Axis.vertical) {
+      _kaymaYeniBitti = true;
+      // Kendiliğinden biten kaydırmanın bayrağı bir sonraki dokunuşa
+      // taşınmasın: iniş olayı ayrı bir olay döngüsü adımında gelir,
+      // mikro görev ondan önce çalışır.
+      scheduleMicrotask(() => _kaymaYeniBitti = false);
+    }
+    return false;
+  }
+
+  /// Okuma alanına dokunuş. [oran]: dokunuşun alan genişliğine oranı.
+  void _dokunus(double oran) {
+    if (_uzunBasis || _basisKaymayiDurdurdu) return;
+    if (oran < kOncekiAlanOrani) {
+      if (_konum > 0) {
+        _gec(_konum - 1);
+        return;
+      }
+      // İlk burçta geri gidilecek yer yok: WhatsApp'taki gibi başa sarar.
+      // `value` ataması sayacı zaten durdurur; akabiliyorsa yeniden başlar.
+      _sure.value = 0;
+      if (_akabilir && _kurulanKonum == _konum) _sure.forward();
+      return;
+    }
+    if (_konum + 1 >= widget.order.length) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    _gec(_konum + 1);
   }
 
   void _gec(int hedef) {
@@ -183,6 +302,9 @@ class _SignStoryScreenState extends ConsumerState<SignStoryScreen>
     final renk = RythoColors.signColors[burc % 12];
     // İlk karar burada: azaltma açıksa durmuş başlar (bkz. kütüphane notu).
     _oynuyor ??= !reduceMotion(context);
+    // Ekran okuyucu açıkken alana ulaşan "dokunuş" bir etkinleştirmedir,
+    // gezinme değil (bkz. kütüphane notu, "Ekran okuyucu").
+    final ekranOkuyucu = MediaQuery.accessibleNavigationOf(context);
 
     // Aktif sayfanın metni gelir gelmez sayaç kurulur. Sayacı sayfanın
     // içinden kurmak, PageView komşu sayfaları da inşa ettiği için yanlış
@@ -200,9 +322,9 @@ class _SignStoryScreenState extends ConsumerState<SignStoryScreen>
       body: Listener(
         // Parmak değdiği an durur, kalkınca devam eder: kaydırmak da,
         // basılı tutmak da okuma sayılır.
-        onPointerDown: (_) => _duraklat(true),
-        onPointerUp: (_) => _duraklat(false),
-        onPointerCancel: (_) => _duraklat(false),
+        onPointerDown: (_) => _parmakIndi(),
+        onPointerUp: (_) => _parmakKalkti(),
+        onPointerCancel: (_) => _parmakKalkti(),
         child: Stack(
           children: [
             // Zemin seçili burcun rengini alır: hangi hikâyede olduğun
@@ -241,19 +363,36 @@ class _SignStoryScreenState extends ConsumerState<SignStoryScreen>
                     onClose: () => Navigator.of(context).pop(),
                   ),
                   Expanded(
-                    child: PageView.builder(
-                      controller: _sayfa,
-                      itemCount: widget.order.length,
-                      onPageChanged: (i) {
-                        // Sayaç sıfırlanır; yeni sayfanın metni gelince
-                        // kendi süresiyle yeniden kurulur.
-                        _sure.stop();
-                        _sure.value = 0;
-                        _kurulanKonum = null;
-                        setState(() => _konum = i);
-                      },
-                      itemBuilder: (_, i) =>
-                          _BurcSayfasi(signIndex: widget.order[i]),
+                    child: NotificationListener<ScrollEndNotification>(
+                      onNotification: _kaymaBitti,
+                      child: LayoutBuilder(
+                        // Dokunma alanı YALNIZ sayfayı sarar: başlık ve
+                        // bölmeler bu alanın dışında kalır. Dokunuş geçişi
+                        // de `_gec` üzerinden gider; hareket azaltmada
+                        // anında atlar.
+                        builder: (_, alan) => GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          excludeFromSemantics: true,
+                          onTapUp: ekranOkuyucu
+                              ? null
+                              : (d) =>
+                                  _dokunus(d.localPosition.dx / alan.maxWidth),
+                          child: PageView.builder(
+                            controller: _sayfa,
+                            itemCount: widget.order.length,
+                            onPageChanged: (i) {
+                              // Sayaç sıfırlanır; yeni sayfanın metni gelince
+                              // kendi süresiyle yeniden kurulur.
+                              _sure.stop();
+                              _sure.value = 0;
+                              _kurulanKonum = null;
+                              setState(() => _konum = i);
+                            },
+                            itemBuilder: (_, i) =>
+                                _BurcSayfasi(signIndex: widget.order[i]),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -488,12 +627,21 @@ class _BurcSayfasi extends ConsumerWidget {
               Text(data['reading'] ?? '', style: RythoType.reading),
               const SizedBox(height: RythoSpace.xl),
               Center(
-                child: GoldButton(
-                  text: l10n.shareReading,
-                  filled: false,
-                  icon: const Icon(Icons.ios_share_rounded,
-                      size: 16, color: RythoColors.parchment),
-                  onPressed: () => _paylas(context, l10n, data),
+                // Kendi semantik düğümü ŞART: GoldButton'ın düğmesi kap
+                // değil ve okuma metniyle TEK düğüme birleşiyordu (test
+                // ağacında ölçüldü 2026-12-13: "virgo: … Paylaş", düğme
+                // rolü + dokunma eylemi). O düğümde metnin tamamı bir
+                // "Paylaş" düğmesiydi; metne çift dokunuş paylaşımı açardı
+                // (cihazda dinlenmedi).
+                child: Semantics(
+                  container: true,
+                  child: GoldButton(
+                    text: l10n.shareReading,
+                    filled: false,
+                    icon: const Icon(Icons.ios_share_rounded,
+                        size: 16, color: RythoColors.parchment),
+                    onPressed: () => _paylas(context, l10n, data),
+                  ),
                 ),
               ),
             ],

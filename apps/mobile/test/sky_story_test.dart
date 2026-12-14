@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsNode;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,8 +56,11 @@ Widget _sar(Widget child) => _sarGenel(child, _yorum);
 
 Widget _sarGenel(
         Widget child, Map<String, dynamic> Function(String) uretici,
-        {bool hareketAzalt = false}) =>
+        {bool hareketAzalt = false, bool ekranOkuyucu = false}) =>
     ProviderScope(
+      // Riverpod 3 düşen sağlayıcıyı kendiliğinden yeniden dener; hata
+      // dalını ("Tekrar dene") çizen test o bekleyişte takılı kalırdı.
+      retry: (_, _) => null,
       overrides: [
         signHoroscopeProvider.overrideWith((ref, key) async => uretici(key)),
       ],
@@ -69,8 +74,10 @@ Widget _sarGenel(
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('tr'),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(disableAnimations: hareketAzalt),
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: hareketAzalt,
+            accessibleNavigation: ekranOkuyucu,
+          ),
           child: child!,
         ),
         home: Scaffold(body: child),
@@ -127,16 +134,22 @@ void main() {
 
     testWidgets('ilerleme cubugu her burc icin bir bolme gosterir',
         (tester) async {
+      final semantik = tester.ensureSemantics();
       await tester.pumpWidget(_sar(const SignStoryScreen(
           order: [5, 0, 1, 2, 3, 4], initialIndex: 2)));
       await _bekle(tester);
 
       // Bolmeler dokunulabilir olmali — atlamanin tek yolu kaydirma degil.
-      final bolmeler = find.descendant(
-        of: find.byType(SignStoryScreen),
-        matching: find.byType(GestureDetector),
-      );
-      expect(tester.widgetList(bolmeler).length, greaterThanOrEqualTo(6));
+      // Sayim bolmenin KENDI adiyla ("i/adet") ve KESIN: eski hali ekrandaki
+      // butun GestureDetector'lari ">= 6" diye sayiyordu; okuma alanina
+      // eklenen dokunma dedektoru o sayima karisip bir bolmenin kaybini
+      // gizlerdi.
+      expect(find.bySemanticsLabel(RegExp(r'^\d+/6$')), findsNWidgets(6));
+      for (var i = 1; i <= 6; i++) {
+        expect(tester.getSemantics(find.bySemanticsLabel('$i/6')),
+            isSemantics(isButton: true, hasTapAction: true));
+      }
+      semantik.dispose();
     });
   });
 
@@ -205,9 +218,10 @@ void main() {
       expect(find.textContaining('aries:'), findsOneWidget);
     });
 
-    testWidgets('son burcta ekran KAPANMAZ', (tester) async {
+    testWidgets('son burcta sure dolunca ekran KAPANMAZ', (tester) async {
       // Instagram son hikayeden sonra cikar; burada okuma ortasinda
-      // kullaniciyi ekrandan atmak olurdu.
+      // kullaniciyi ekrandan atmak olurdu. Yalniz KENDILIGINDEN ilerleme
+      // icin: saga DOKUNUS kullanicinin eylemi ve kapatir (D1 grubu).
       await tester.pumpWidget(
           _sarKisa(const SignStoryScreen(order: [5], initialIndex: 0)));
       await _bekle(tester);
@@ -343,4 +357,326 @@ void main() {
           reason: 'sayaç yer tutucusu çıplak sayı olmasın');
     });
   });
+
+  group('dokunarak gezinme (D1)', () {
+    // Sahip (2026-12-13): hikâyede sağa/sola dokunarak geçiş — WhatsApp
+    // alışkanlığı. Test yüzeyi 800 px genişliğinde: x=100 "önceki" alanında
+    // (sol 1/3), x=700 "sonraki" alanında. y=400 okuma alanında; bölmeler ve
+    // başlık bunun çok üstünde, "Paylaş" ortada (x≈400) kalıyor.
+    const sol = Offset(100, 400);
+    const sag = Offset(700, 400);
+
+    testWidgets('sağa dokunuş sonraki, sola dokunuş önceki burcu açar',
+        (tester) async {
+      await tester.pumpWidget(_sar(const SignStoryScreen(
+          order: [5, 0, 1, 2], initialIndex: 1)));
+      await _bekle(tester);
+      expect(find.textContaining('aries:'), findsOneWidget);
+
+      await tester.tapAt(sag);
+      await _bekle(tester);
+      expect(find.textContaining('taurus:'), findsOneWidget);
+
+      await tester.tapAt(sol);
+      await _bekle(tester);
+      expect(find.textContaining('aries:'), findsOneWidget);
+
+      // Sınır tek sabitten: oranın hemen solu "önceki", hemen sağı
+      // "sonraki". Karşılaştırma kayarsa burası kızarır; oranın kendisi
+      // önerinin kararı (sol 1/3), sessizce oynamasın diye ayrıca çivili.
+      expect(kOncekiAlanOrani, closeTo(1 / 3, 1e-9));
+      final genislik = tester.getSize(find.byType(PageView)).width;
+      await tester.tapAt(Offset(genislik * kOncekiAlanOrani - 4, 400));
+      await _bekle(tester);
+      expect(find.textContaining('virgo:'), findsOneWidget);
+      await tester.tapAt(Offset(genislik * kOncekiAlanOrani + 4, 400));
+      await _bekle(tester);
+      expect(find.textContaining('aries:'), findsOneWidget);
+    });
+
+    testWidgets('geçiş sürerken ikinci dokunuş kaybolmaz: iki burç ilerler',
+        (tester) async {
+      // Öneride hesapla verilmişti (ölçülmemiş): onPageChanged geçişin
+      // ortasında tetiklenir, `_konum` erken güncellenir. Ayrıca geçiş
+      // sürerken dokunuş PageView'i tutar ve YATAY ScrollEnd üretir; kayma
+      // bekçisi onu sayarsa bu ikinci dokunuş yutulurdu.
+      await tester.pumpWidget(_sar(const SignStoryScreen(
+          order: [5, 0, 1, 2], initialIndex: 0)));
+      await _bekle(tester);
+
+      await tester.tapAt(sag);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(sag);
+      await _bekle(tester);
+      expect(find.textContaining('taurus:'), findsOneWidget,
+          reason: 'ikinci hızlı dokunuş yutuldu');
+    });
+
+    testWidgets('ilk burçta sola dokunuş sayfayı değiştirmez, başa sarar',
+        (tester) async {
+      await tester.pumpWidget(
+          _sarKisa(const SignStoryScreen(order: [5, 0, 1], initialIndex: 0)));
+      await _bekle(tester);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+
+      double ilerleme() => tester
+          .widgetList<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator))
+          .first
+          .value!;
+      expect(ilerleme(), greaterThan(0.3),
+          reason: 'ön koşul: sayaç ilerlemiş olmalı, yoksa sarma ölçülmez');
+
+      await tester.tapAt(sol);
+      await tester.pump();
+      expect(ilerleme(), lessThan(0.05), reason: 'ilerleme başa sarmalı');
+      expect(find.textContaining('virgo:'), findsOneWidget);
+      expect(find.textContaining('aries:'), findsNothing);
+
+      // Başa saran sayaç durmuş kalmaz: kendi süresiyle yeniden akar.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 7));
+      await _bekle(tester);
+      expect(find.textContaining('aries:'), findsOneWidget,
+          reason: 'başa saran sayaç yeniden akmalı');
+    });
+
+    testWidgets('son burçta sağa dokunuş ekranı KAPATIR', (tester) async {
+      // Kendiliğinden ilerleme son burçta kapatmaz ("son burcta sure
+      // dolunca ekran KAPANMAZ"); bu, kullanıcının KENDİ eylemi (sahip
+      // kararı).
+      await tester.pumpWidget(_sar(Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) =>
+                const SignStoryScreen(order: [5, 0], initialIndex: 0),
+          )),
+          child: const Text('aç'),
+        ),
+      )));
+      await tester.tap(find.text('aç'));
+      await _bekle(tester);
+      await _bekle(tester);
+      expect(find.textContaining('virgo:'), findsOneWidget);
+
+      // Son burç değilken sağ dokunuş KAPATMAZ, geçer.
+      await tester.tapAt(sag);
+      await _bekle(tester);
+      expect(find.byType(SignStoryScreen), findsOneWidget);
+      expect(find.textContaining('aries:'), findsOneWidget);
+
+      await tester.tapAt(sag);
+      await _bekle(tester);
+      await _bekle(tester);
+      expect(find.byType(SignStoryScreen), findsNothing,
+          reason: 'son burçta sağa dokunuş ekranı kapatmalı');
+      expect(find.text('aç'), findsOneWidget);
+    });
+
+    testWidgets('uzun basış SAĞ alanda bile sayfa geçirmez; kısa basış geçirir',
+        (tester) async {
+      // Dokunma tanıyıcısının üst süre sınırı yok: eşiksiz hâlde 600 ms
+      // basıp bırakmak "dokunuş" sayılıp sayfayı geçirirdi. Basılı tutmak
+      // duraklatmaktır.
+      await tester.pumpWidget(_sar(const SignStoryScreen(
+          order: [5, 0, 1], initialIndex: 0)));
+      await _bekle(tester);
+
+      final uzun = await tester.startGesture(sag);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
+      await uzun.up();
+      await _bekle(tester);
+      expect(find.textContaining('virgo:'), findsOneWidget,
+          reason: 'uzun basış sayfa geçirmemeli');
+      expect(find.textContaining('aries:'), findsNothing);
+
+      // Eşiğin altı hâlâ dokunuş: bekçi her basışı yutmuyor.
+      final kisa = await tester.startGesture(sag);
+      await tester.pump(kLongPressTimeout ~/ 2);
+      await kisa.up();
+      await _bekle(tester);
+      expect(find.textContaining('aries:'), findsOneWidget,
+          reason: 'eşik altındaki basış dokunuştur');
+    });
+
+    testWidgets('parmak ekrandayken ekran sökülürse uzun basış sayacı '
+        'askıda KALMAZ', (tester) async {
+      // Parmak kalkmadan ekran kapanabilir (bildirim niyeti, kök değişimi,
+      // geri hareketi): sayacı yalnız `_parmakKalkti` iptal etseydi süreçte
+      // ölü bir zamanlayıcı kalırdı. Test bitişi bekleyen Timer'ı yakalar;
+      // sayacın süresi DOLMADAN ağaç söküldüğü için iptal yalnız
+      // `dispose`tan gelebilir.
+      await tester.pumpWidget(_sar(const SignStoryScreen(
+          order: [5, 0, 1], initialIndex: 0)));
+      await _bekle(tester);
+
+      await tester.startGesture(sag);
+      await tester.pump(kLongPressTimeout ~/ 4);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('kayan metni durduran dokunuş sayfa geçirmez; kendiliğinden '
+        'biten kaymadan sonraki dokunuş geçirir', (tester) async {
+      // Öneride SDK kaynağından çıkarılan, ölçülmemiş sıra burada çivilenir:
+      // kaydırmayı tutan dokunuşun ScrollEnd'i dış Listener'dan ÖNCE gelir.
+      // Bu sıra tutmasaydı kaydırmayı durdurmak sayfa geçirir, son burçta
+      // ekranı kapatırdı.
+      await tester.pumpWidget(_sarGenel(
+          const SignStoryScreen(order: [5, 0, 1], initialIndex: 0),
+          _cokUzunYorum));
+      await _bekle(tester);
+
+      double kayma() => tester
+          .state<ScrollableState>(find.descendant(
+              of: find.byType(ListView), matching: find.byType(Scrollable)))
+          .position
+          .pixels;
+
+      await tester.fling(find.byType(ListView), const Offset(0, -200), 1500);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final once = kayma();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(kayma(), greaterThan(once),
+          reason: 'ön koşul: dokunuş anında metin hâlâ kayıyor olmalı');
+
+      await tester.tapAt(sag);
+      await tester.pump();
+      final durdugu = kayma();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(kayma(), durdugu,
+          reason: 'ön koşul: dokunuş kaydırmayı durdurmalı');
+      await _bekle(tester);
+      expect(find.textContaining('virgo:'), findsOneWidget,
+          reason: 'kaydırmayı durduran dokunuş sayfa geçirmemeli');
+      expect(find.textContaining('aries:'), findsNothing);
+
+      // Kendiliğinden biten kaydırmanın bayrağı sonraki dokunuşa taşınmaz.
+      await tester.fling(find.byType(ListView), const Offset(0, -200), 1500);
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final durgun = kayma();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(kayma(), durgun, reason: 'ön koşul: kaydırma bitmiş olmalı');
+      await tester.tapAt(sag);
+      await _bekle(tester);
+      expect(find.textContaining('aries:'), findsOneWidget,
+          reason: 'duran metne dokunuş sayfa geçirmeli');
+    });
+
+    testWidgets('"Tekrar dene"ye dokunmak sayfa geçirmez', (tester) async {
+      var istek = 0;
+      await tester.pumpWidget(_sarGenel(
+          const SignStoryScreen(order: [5, 0, 1], initialIndex: 0), (key) {
+        istek++;
+        throw Exception('ağ yok');
+      }));
+      await _bekle(tester);
+      final dugme = find.text('Tekrar dene');
+      expect(dugme, findsOneWidget);
+      // Düğme "sonraki" alanında olmalı; solda kalsaydı test hiçbir şey
+      // kanıtlamazdı (ilk burçta sol dokunuş zaten geçmez).
+      expect(
+          tester.getCenter(dugme).dx /
+              tester.getSize(find.byType(PageView)).width,
+          greaterThan(kOncekiAlanOrani));
+      final onceki = istek;
+
+      await tester.tap(dugme);
+      await _bekle(tester);
+      expect(istek, greaterThan(onceki),
+          reason: 'düğme kendi dokunuşunu almalı');
+      expect(find.text('Başak'), findsOneWidget,
+          reason: 'iç düğmeye dokunuş sayfa geçirmemeli');
+      expect(find.text('Koç'), findsNothing);
+    });
+
+    testWidgets('okuma metninin semantik düğümünde ve atalarında dokunma '
+        'eylemi yok', (tester) async {
+      // SDK'nın semantik dokunuşu düğümün MERKEZİNE düşer; merkez
+      // "sonraki" alanında olduğu için ekran okuyucunun çift dokunuşu
+      // sayfa geçirirdi.
+      final semantik = tester.ensureSemantics();
+      await tester.pumpWidget(_sar(const SignStoryScreen(
+          order: [5, 0, 1], initialIndex: 0)));
+      await _bekle(tester);
+
+      SemanticsNode? dugum = tester.getSemantics(find.textContaining('virgo:'));
+      var sayilan = 0;
+      while (dugum != null) {
+        expect(dugum.getSemanticsData().hasAction(SemanticsAction.tap), isFalse,
+            reason: 'düğüm ${dugum.id} dokunma eylemi taşıyor');
+        sayilan++;
+        dugum = dugum.parent;
+      }
+      expect(sayilan, greaterThan(1), reason: 'ön koşul: atalar gezildi');
+      semantik.dispose();
+    });
+
+    testWidgets('"Paylaş" okuma metniyle tek semantik düğüme birleşmez',
+        (tester) async {
+      // Test ağacında ölçüldü (2026-12-13): GoldButton'ın düğmesi kap
+      // olmadığı için metin ve düğme TEK düğümdü — "virgo: … Paylaş",
+      // düğme rolü, dokunma eylemi. Metnin tamamı bir "Paylaş" düğmesiydi
+      // (cihazda dinlenmedi); üstteki "atalarında dokunma eylemi yok"
+      // bekçisi de o birleşme sürerken anlamsızdı.
+      final semantik = tester.ensureSemantics();
+      await tester.pumpWidget(_sar(const SignStoryScreen(
+          order: [5, 0, 1], initialIndex: 0)));
+      await _bekle(tester);
+
+      final metin = tester.getSemantics(find.textContaining('virgo:'));
+      expect(metin.label, isNot(contains('Paylaş')));
+      expect(metin, isSemantics(isButton: false, hasTapAction: false));
+      expect(tester.getSemantics(find.bySemanticsLabel('Paylaş')),
+          isSemantics(isButton: true, hasTapAction: true));
+      semantik.dispose();
+    });
+
+    testWidgets('hareket azaltmada dokunuş ANINDA geçer, assert ile düşmez',
+        (tester) async {
+      await tester.pumpWidget(_sarKisaAzaltilmis(
+          const SignStoryScreen(order: [5, 0, 1], initialIndex: 0)));
+      await _bekle(tester);
+
+      await tester.tapAt(sag);
+      // Saat İLERLEMEDEN iki kare: kaydırma animasyonu olsaydı sayfa
+      // yerinden oynamamış olurdu.
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('aries:'), findsOneWidget,
+          reason: 'hareket azaltmada geçiş anında olmalı');
+    });
+
+    testWidgets('ekran okuyucu açıkken alan dokunuşu dinlemez; bölme '
+        'düğmeleri çalışır', (tester) async {
+      final semantik = tester.ensureSemantics();
+      await tester.pumpWidget(_sarGenel(
+          const SignStoryScreen(order: [5, 0, 1], initialIndex: 0), _yorum,
+          ekranOkuyucu: true));
+      await _bekle(tester);
+
+      await tester.tapAt(sag);
+      await _bekle(tester);
+      expect(find.textContaining('virgo:'), findsOneWidget,
+          reason: 'ekran okuyucuda alana ulaşan dokunuş gezinme değil');
+
+      // O kullanıcının yolu bölme düğmeleri: kapanmamış olmalı.
+      await tester.tap(find.bySemanticsLabel('2/3'));
+      await _bekle(tester);
+      expect(find.textContaining('aries:'), findsOneWidget);
+      semantik.dispose();
+    });
+  });
 }
+
+/// Ekrana sığmayan metin: test yüzeyinde (800×600) birkaç ekran boyu kayar,
+/// fırlatma sonu değmeden yavaşlar. Süre üst sınırda (30 sn), test boyunca
+/// kendiliğinden geçiş olmaz.
+Map<String, dynamic> _cokUzunYorum(String key) =>
+    {'reading': '$key: ${List.filled(900, 'kelime').join(' ')}'};

@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from core import config, entitlements, wallet
+from core import config, entitlements, revenuecat, wallet
 from core import firestore as firestore_client
 from core.auth import AuthUser, get_current_user
 from core.i18n import get_language
@@ -143,6 +143,17 @@ def _environment(event: dict[str, Any]) -> str:
 #: Bu olayin yukunde `app_user_id` YOKTUR; kimlikler `transferred_from` ve
 #: `transferred_to` listelerinde gelir.
 _TRANSFER_EVENT = "TRANSFER"
+
+#: Abonelik kaydının olaydan değil RevenueCat REST OKUMASINDAN doğduğunu
+#: söyleyen `kaynak` değeri. Ölçüleni yanlış adla sunmamak için: kayıt bir
+#: mağaza olayının değil bir okumanın ürünü. Sonraki her webhook `set()` ile
+#: tam yazdığı için alan kendiliğinden kalkar; yani alanın VARLIĞI "henüz
+#: bir olayla doğrulanmadı" demek (panelin 360 görünümünde ham görünür).
+_REST_KAYNAGI = "revenuecat-rest"
+
+#: Anonim RevenueCat kimliklerinin öneki. Bu kimliklerin `users` dokümanı
+#: yoktur; REST yedeği onlar için ÇAĞRILMAZ (bkz. `_rest_ile_devir`).
+_ANONIM_ONEK = "$RCAnonymousID:"
 
 
 class SubscriptionStatus(BaseModel):
@@ -293,15 +304,467 @@ def _subscription_ref(client, uid: str):
             .collection("private").document("subscription"))
 
 
+def _devir_izi_mi(kayit: dict[str, Any]) -> bool:
+    """Bu kaynak kaydı yalnız "abonelik buradan BAŞKA YERE devredildi"
+    diyen bir iz mi?
+
+    Devir kaynağı kapatırken `{active: False, lastEvent: TRANSFER}`
+    yazıyor. Böyle bir kayıt devredilecek bir şey taşımaz: ya silinmiş bir
+    hesaba yazılmış zombidir (üretimde ölçüldü: `users/A` yok,
+    `users/A/private/subscription` = `{active: false, lastEvent, updatedAt}`)
+    ya da aboneliğin çoktan başka kimliğe geçtiğini söyler. RevenueCat aynı
+    kimliği YENİ bir devrin kaynağı olarak gösteriyorsa bizim kaydımız
+    bayattır; onu kopyalamak hedefe "kapalı" yazıp ödeyen kullanıcıyı
+    kilitlerdi.
+
+    Bu kural olmasaydı REST yedeği tam gerektiği yerde koşmazdı: ilk geçişte
+    kaynağa yazılan iz, aynı olay yeniden geldiğinde "kaynak kaydı" sayılıp
+    hedefe `active: False` olarak kopyalanıyordu (ölçüldü).
+
+    Aktif kayıt (`lastEvent` TRANSFER olsa bile — devirle AÇILMIŞ kayıt
+    böyledir) iz DEĞİLDİR ve kopyalanır.
+    """
+    return (not kayit.get("active")
+            and kayit.get("lastEvent") == _TRANSFER_EVENT)
+
+
+def _kaynaklari_kapat(client, var_olanlar: list[str], kaynaklar: list[str],
+                      event_id: str | None) -> None:
+    """Kaynakları EN SONDA kapatır — yalnız VAR OLAN dokümanları.
+
+    Var olmayan dokümana yazmak onu YARATIYORDU: silinmiş A hesabına
+    `{active: False, lastEvent: TRANSFER}` zombisi böyle doğdu ve aynı olay
+    tekrar gelince kopyalanıp hedefi kapatıyordu. `merge` korunuyor:
+    kaynağın ürün/bitiş alanları geçmiş için kalır.
+
+    `devirOlayi` = "bu olayın HEDEF yazımı TAMAMLANDI". Yalnız o zaman
+    verilir (`event_id` dolu gelir): kopya yolunda hedefler yazıldıktan
+    sonra, REST yolunda ise ancak sorulan HER hedef `aktif` olarak
+    işlendiyse. Aynı olay yeniden gelirse (RevenueCat "en az bir kez"
+    teslim ediyor) işaret hedeflerin yeniden yazılmasını keser; olmasaydı
+    tekrar gelen olay kapatılmış kaynağı görüp hedefi de kapatırdı.
+
+    REST yolunda hedefe HİÇBİR şey yazılmadan da işaret konuyordu (404,
+    401, anahtarsız, boş liste) ve aynı olayın yeniden gönderimi REST'e hiç
+    gitmeden "zaten-islendi" diye kapanıyordu (ölçüldü): proje kimliği ya da
+    anahtar düzeltilse bile o kullanıcı kilitli kalırdı. Bu yüzden
+    işaretsiz kapatma (`event_id=None`) yapılır; kaynak yine kapanır, iz
+    biçimine döner ve yeniden gönderimde REST tekrar sorulur.
+    """
+    simdi = dt.datetime.now(dt.timezone.utc)
+    kapanis: dict[str, Any] = {"active": False, "lastEvent": _TRANSFER_EVENT,
+                               "updatedAt": simdi}
+    if event_id:
+        kapanis["devirOlayi"] = event_id
+    for kaynak in var_olanlar:
+        _subscription_ref(client, kaynak).set(kapanis, merge=True)
+    for kaynak in kaynaklar:
+        # `update()` tabanlı: doküman yoksa yazmaz, zombi üretmez.
+        _mirror_plan(client, kaynak, {"active": False})
+
+
+def _rest_izi_kimligi(event_id: str | None, hedef: str) -> str | None:
+    return f"transfer-rest-{event_id}-{hedef}" if event_id else None
+
+
+def _zaman(deger: Any) -> float | None:
+    """Kayıt tarihinin karşılaştırılabilir hâli; tarih değilse None."""
+    try:
+        return float(deger.timestamp())
+    except AttributeError:
+        return None
+
+
+def _etkin_aktif(kayit: dict[str, Any] | None) -> bool:
+    """Kayıt BUGÜN erişim veriyor mu — `entitlements.get_subscription`ın
+    kuralıyla: `active` ve bitişi (varsa) geçmemiş. Bayrağa tek başına
+    bakmak, yenilemesi kaçmış süresi geçmiş bir kaydı aktif sayardı."""
+    if not kayit or not kayit.get("active"):
+        return False
+    bitis = _zaman(kayit.get("expiresAt"))
+    simdi = dt.datetime.now(dt.timezone.utc).timestamp()
+    return bitis is None or bitis >= simdi
+
+
+def _aktif_kayit_onde(mevcut: dict[str, Any] | None, bitis: Any) -> bool:
+    """`mevcut` aktif ve bitişi `bitis`ten GERİDE DEĞİL mi?
+
+    Devrin hedefe yazan iki yolunun (REST yedeği, kopya) ortak sorusu:
+    hedefin kendi kaydı zaten en az bu kadar erişim veriyorsa onu ezmek
+    erişimi ya kısaltır ya kapatır. İki bitişten biri yoksa (ya da tarih
+    değilse) hangisinin ileride olduğu ÖLÇÜLEMEZ: False — karar çağıranın.
+    """
+    if not mevcut or not mevcut.get("active"):
+        return False
+    mevcut_bitis, yeni_bitis = _zaman(mevcut.get("expiresAt")), _zaman(bitis)
+    if mevcut_bitis is None or yeni_bitis is None:
+        return False
+    return mevcut_bitis >= yeni_bitis
+
+
+def _kopya_gereksiz(mevcut: dict[str, Any] | None,
+                    kayit: dict[str, Any]) -> str | None:
+    """Kopya yolunda hedefin kaydını EZMEMEK için gerekçe; yazılmalıysa None.
+
+    Eski kopya hedefe körlemesine `set()` yazıyordu (ölçüldü 2026-12-14):
+    hedef aktif 2101 + kaynak pasif 2020 → hedef KİLİTLENDİ; kaynak aktif
+    2100 → hedefin 2101'i 2100'e KISALDI. Devir kaynağın aboneliğini hedefe
+    getirir; hedefin kendi kaydının verdiği erişimi geri ALMAZ.
+
+    * `hedef-kaydi-onde`: hedef aktif ve bitişi kopyanınkinden geride değil
+      (REST yolunun `olay-kaydi-guncel` kapısıyla aynı soru,
+      `_aktif_kayit_onde`).
+    * `kaynak-pasif`: kopya PASİF, hedef bugün erişim veriyor. Pasif kayıt
+      hiçbir erişim taşımaz; bitişi hedefinkinden ileride olsa bile yazmak
+      hedefin kendi erişimini kapatırdı (`REFUND` takma adı ve
+      `SUBSCRIPTION_PAUSED` olayın taşıdığı bitişle `active: False` yazar;
+      o bitişin gerçek olayda ileride gelip gelmediği ÖLÇÜLMEDİ). Bu,
+      "bitiş geride değilse" kuralından GENİŞ: pasif kopyanın tarihi erişim
+      ölçüsü değil.
+
+    Bitişsiz aktif kopya ile bitişli aktif hedef karşılaştırılamaz:
+    eski davranış (yazılır) sürer.
+    """
+    if _aktif_kayit_onde(mevcut, kayit.get("expiresAt")):
+        return "hedef-kaydi-onde"
+    if not kayit.get("active") and _etkin_aktif(mevcut):
+        return "kaynak-pasif"
+    return None
+
+
+def _kaynak_onceligi(kayit: dict[str, Any]) -> tuple[bool, float]:
+    """Çok kaynaklı devirde kopyalanacak kaydın sırası: önce BUGÜN erişim
+    veren, eşitlikte en geç bitişli. `max` eşitlikte ilk adayı tuttuğu
+    için tam eşitlikte sıra (ilk kaynak) belirler.
+
+    Eski kural "devir izi olmayan İLK kayıt kazanır"dı (ölçüldü
+    2026-12-14): `[süresi geçmiş, aktif]` sırasında hedefe süresi geçmiş
+    kayıt kopyalandı, aktif kaynak kapatılıp işaretlendi — ödeyen
+    kullanıcı kilitlendi, yalnız `transferred_from` sırası yüzünden.
+    Bitişsiz kayıt eşitlikte bitişliye yenilir: ölçülmüş son, ölçülmemişin
+    önünde."""
+    bitis = _zaman(kayit.get("expiresAt"))
+    return (_etkin_aktif(kayit), bitis if bitis is not None else float("-inf"))
+
+
+def _rest_kaydi_gereksiz(mevcut: dict[str, Any] | None,
+                         yetki: revenuecat.PlusYetkisi,
+                         okuma_basi: dt.datetime) -> str | None:
+    """REST yazımını ATLATAN gerekçe; yazılmalıysa None.
+
+    İki hâl, ikisi de "ölçüm mevcut kayıttan YENİ değil":
+
+    * `eszamanli-olay`: kayıt REST okuması BAŞLADIKTAN sonra yazıldı.
+      Webhook `def` (iş parçacığı havuzu) olduğu için aynı kimliğe gelen
+      bir RENEWAL, REST çağrısı sürerken (bütçe 40 sn) işlenebiliyor; REST
+      cevabı ondan ÖNCE okunmuş bir gerçektir. Ölçüldü: sahte REST'in
+      içinden işlenen RENEWAL (bitiş 2101) TRANSFER'in `set()`iyle 2100'e
+      ve `kaynak: revenuecat-rest`e eziliyordu — kullanıcı ödediği dönemin
+      bir kısmında kilitli kalırdı, yani onarılan sınıfın ta kendisi.
+    * `olay-kaydi-guncel`: kayıt bir OLAYLA yazılmış (`kaynak` yok), aktif
+      ve bitişi REST'inkinden geride değil. REST ona bir şey eklemez; ezmek
+      ölçülmüş ürün kimliğini (REST'te `products` gömülmezse) None'a
+      indirir ve olayla doğrulanmış kaydı "henüz doğrulanmadı" diye
+      etiketlerdi.
+
+    Okuma ile yazım arasındaki pencere milisaniyelere iner, sıfırlanmaz
+    (transaction yok; tek yazan bu webhook değil, bkz. `transfer_wallet`).
+    """
+    if not mevcut:
+        return None
+    try:
+        guncellendi = mevcut.get("updatedAt")
+        if guncellendi is not None and guncellendi >= okuma_basi:
+            return "eszamanli-olay"
+    except TypeError:
+        pass
+    if mevcut.get("kaynak") == _REST_KAYNAGI:
+        return None
+    if _aktif_kayit_onde(mevcut, yetki.bitis):
+        return "olay-kaydi-guncel"
+    return None
+
+
+#: Panel izi gerektiren REST sonuçlarının adları (`adminAudit.action`).
+#: Hepsi olay+hedef başına TEK sabit kimlikli dokümana yazılır
+#: (`_rest_izi`): RevenueCat aynı olayı 5 kez daha yollayabiliyor, her
+#: deneme ayrı satır bıraksaydı panel gürültüye boğulurdu; tek doküman
+#: hep SON sonucun adını taşır.
+_IZ_ANAHTARSIZ = "billing.transfer_kaynak_yok"
+_IZ_MUSTERI_YOK = "billing.transfer_rest_musteri_yok"
+_IZ_YAZILMADI = "billing.transfer_rest_yazilmadi"
+_IZ_GECICI = "billing.transfer_rest_gecici"
+_IZ_KALICI = "billing.transfer_rest_hatasi"
+_IZ_COZULDU = "billing.transfer_rest_cozuldu"
+
+
+def _rest_kaydi(yetki: revenuecat.PlusYetkisi,
+                simdi: dt.datetime) -> dict[str, Any]:
+    """REST'in ölçtüğünden abonelik kaydı — webhook kaydının alanlarıyla.
+
+    `expiresAt` saat dilimli `datetime` OLMAK ZORUNDA: `get_subscription`
+    tarih olmayan değerde süre kontrolünü atlıyor ve kayıt sonsuza dek açık
+    kalırdı. `willRenew` yalnız ölçüldüyse yazılır (iade dalı emsali).
+    """
+    kayit: dict[str, Any] = {
+        "active": True,
+        "productId": yetki.urun,
+        "expiresAt": yetki.bitis,
+        "isTrial": bool(yetki.deneme),
+        "lastEvent": _TRANSFER_EVENT,
+        "store": yetki.magaza,
+        "kaynak": _REST_KAYNAGI,
+        "updatedAt": simdi,
+    }
+    if yetki.yenilenecek is not None:
+        kayit["willRenew"] = yetki.yenilenecek
+    return kayit
+
+
+def _rest_ile_devir(client, event: dict[str, Any],
+                    hedefler: list[str]) -> tuple[dict[str, Any], bool]:
+    """Kaynak abonelik kaydı YOK: hedefin güncel yetkisini RevenueCat'e sor.
+
+    (Cüzdansız kaynağın BİTİŞSİZ aktif kaydı da buraya gelir — tutma için
+    dönem sonu yalnız buradan ölçülür; gerekçe `_handle_transfer`da.)
+
+    Ölçülen olay (2026-12-13): A hesabı silindi (`private/subscription`
+    silmeyle gitti), kullanıcı eski B hesabıyla satın al'a bastı, App Store
+    ikinci abonelik satmadı, RevenueCat aboneliği B'ye devretti. Bu dal
+    yokken B'ye hiçbir şey yazılmıyordu: istemci "alındı" dedi, sunucu
+    kilitli tuttu. Hesap silme ekranı "hesabı silmek aboneliği durdurmaz"
+    diyor, yani silip geri dönen her kullanıcı aynı yerden geçer.
+
+    Döner: (yanıt gövdesi, tamamlandı). `tamamlandı` yalnız sorulan HER
+    hedef `aktif` olarak işlendiyse True; çağıran kaynağa `devirOlayi`
+    işaretini ancak o zaman koyar (bkz. `_kaynaklari_kapat`).
+
+    Sonuçlar (RevenueCat aynı olayı 200 dışı yanıtta ~80 dk boyunca 5 kez
+    yeniden yolluyor):
+
+    * aktif → önce cüzdan işareti (hak VERİLMEZ, gerekçe
+      `wallet.donem_isaretini_hak_vermeden_kur`), sonra tam `set()` kayıt,
+      plan aynası, parasal OLMAYAN gelir kaydı. Hedefin kaydı REST
+      okumasından yeni ya da ona eşitse yazılmaz (`_rest_kaydi_gereksiz`).
+      `users/{hedef}` dokümanı OLMASA da yazılır: o dokümanı istemci
+      kuruyor (doğum kaydı, bildirim tercihi), yani kurulumu bitmemiş yeni
+      bir hesap da satın al/geri yükle'ye basabilir ve atlamak onu tam bu
+      olayın sınıfında kilitli bırakırdı. Kopya yolu ve öteki olaylar da
+      doküman varlığına bakmıyor.
+    * yok → hedefe abonelik yazılmaz (mevcut kaydına da dokunulmaz).
+      Gerekçe `revenuecat.CELISKILI_NEDENLER`deyse (RevenueCat'in kendi
+      görüşü erişim verebilir: boş liste, yetki adı uyuşmazlığı, 404, ek
+      süre, bitişsiz ya da promosyon erişimi) WARNING + panel izi;
+      ötekilerde (süresi geçmiş, RevenueCat de erişim vermiyor) INFO.
+    * okunamadı ve geçici → 503 (RevenueCat yeniden dener).
+    * okunamadı ve kalıcı (401/403/bozuk yanıt/anahtar biçimi) → 200 +
+      ERROR + panel izi: yeniden denemek anahtarı düzeltmez.
+
+    TARİHSİZ TUTMA (musluk-3, ölçüldü 2026-12-14): REST X'i VEREMEDİĞİ her
+    dalda — anahtarsız, müşteri-yok, çelişkili "yok", geçici, kalıcı —
+    hedefin cüzdanına `wallet.donemi_bilinmeden_hakki_tut` yazılır. Yokken
+    hedefe ne kayıt ne tutma kalıyordu; hedefe düşen ilk tarihli olay
+    (iptal, geri açma) kaydı X ile yazıyor ve tembel tazeleme silinmiş
+    kaynakta HARCANMIŞ dönemin 100'ünü yeniden veriyordu. Erişim yine
+    olayla gelir; hak o dönemi başlatan olayla. "Tutarlı yok"ta (RevenueCat
+    de erişim vermiyor) yazılmaz: o abonelik için bu hedefe gelecek dönem
+    ortası olay beklenmiyor, yeniden alım dönem başlatan olaydır. Aktif
+    dalda kayıt "olay yolu daha yeni" diye ATLANSA da tarihli tutma kurulur
+    (`donem_isaretini_hak_vermeden_kur` işaret X'i kapsıyorsa yazmaz): 503
+    penceresinde hedefe düşen iptal kaydı X ile yazıyor ve yeniden deneme
+    eskiden tutmayı atlıyordu.
+
+    Yeniden deneme güvenli: cüzdan devri iki uçlu defterle (hedefte
+    `ledger/transfer-{id}`, kaynakta `devirCikisOlaylari` —
+    `wallet.transfer_wallet`), gelir kaydı sabit kimlikle, tutmalar
+    yalnız ileri/bir kez, REST yazımı güncel gerçeğe yakınsıyor.
+    (Düzeltme 2026-12-14: burada "her yan etki idempotent" yazıyordu; cüzdan
+    devrinin kaynak tarafı DEĞİLDİ — yeniden deneme iki deneme arasında
+    kaynağa yüklenen krediyi siliyordu, ölçüldü 150 → 50.)
+    """
+    event_id = str(event.get("id") or "") or None
+    sorulacak = [h for h in hedefler if not h.startswith(_ANONIM_ONEK)]
+    if not sorulacak:
+        # Anonim kimliğin kaydı, ileride gelecek "anonim → uid" devrinde o
+        # devrin kendi REST yedeğiyle kurulur; anonim kimlik için `users`
+        # dokümanı da cüzdan da yaratılmaz.
+        logger.info("TRANSFER: kaynak abonelik kaydi yok, hedefler anonim; "
+                    "REST sorulmadi (olay=%s).", event_id)
+        return ({"status": "ok", "event": _TRANSFER_EVENT, "active": False,
+                 "reason": "anonim-hedef"}, False)
+
+    if not revenuecat.yapilandirildi():
+        # Bugünkü davranış sürer ama SESSİZ değil: eski INFO satırı panelde
+        # görünmüyordu; 2026-12-13 olayı ancak Cloud Run logu ve Firestore
+        # elle okunarak teşhis edildi.
+        logger.warning("TRANSFER: kaynak abonelik kaydi yok ve RevenueCat "
+                       "REST anahtari tanimsiz; hedefe abonelik YAZILMADI "
+                       "(olay=%s hedef=%s).", event_id, sorulacak)
+        for hedef in sorulacak:
+            wallet.donemi_bilinmeden_hakki_tut(client, hedef)
+            _rest_izi(_rest_izi_kimligi(event_id, hedef), _IZ_ANAHTARSIZ,
+                      hedef, event_id, "rest-anahtari-yok")
+        return ({"status": "ok", "event": _TRANSFER_EVENT, "active": False,
+                 "reason": "rest-anahtari-yok"}, False)
+
+    son_an = revenuecat._saat() + revenuecat.WEBHOOK_REST_BUTCESI_SN
+    gecici_hata = False
+    aktif_yazildi = False
+    aktif_sayisi = 0
+    nedenler: list[str] = []
+    for hedef in sorulacak:
+        okuma_basi = dt.datetime.now(dt.timezone.utc)
+        yetki = revenuecat.guncel_plus_yetkisi(hedef, son_an=son_an)
+        iz_kimligi = _rest_izi_kimligi(event_id, hedef)
+        if yetki.durum == "aktif":
+            aktif_sayisi += 1
+            # Hedefin kaydı REST ÇAĞRISINDAN SONRA, yazımdan hemen önce
+            # yeniden okunur: çağrı saniyeler sürebiliyor ve araya giren
+            # bir olay kaydı bayat okumayla ezilmemeli.
+            mevcut_anlik = _subscription_ref(client, hedef).get()
+            mevcut = ((mevcut_anlik.to_dict() or {})
+                      if getattr(mevcut_anlik, "exists", False) else None)
+            atla = _rest_kaydi_gereksiz(mevcut, yetki, okuma_basi)
+            if atla is None:
+                # SIRA: cüzdan işareti ÖNCE. Abonelik kaydı önce yazılsaydı
+                # aradaki bir harcama hakkı tazeleyip X'i yazardı.
+                wallet.donem_isaretini_hak_vermeden_kur(client, hedef,
+                                                        yetki.bitis)
+                simdi = dt.datetime.now(dt.timezone.utc)
+                kayit = _rest_kaydi(yetki, simdi)
+                _subscription_ref(client, hedef).set(kayit)
+                _mirror_plan(client, hedef, kayit)
+                aktif_yazildi = True
+                logger.info("TRANSFER: kaynak kaydi yok, abonelik RevenueCat "
+                            "REST'ten yazildi: hedef=%s urun=%s bitis=%s "
+                            "sandbox=%s (olay=%s)", hedef, yetki.urun,
+                            yetki.bitis, yetki.sandbox, event_id)
+            else:
+                # Erişim hedefte zaten olayla doğrulanmış, kayda dokunulmaz.
+                # Cüzdanın HAK kararı ise yine kurulur: kaydı yazan olay
+                # dönem ortası bir olay (iptal) olabilir ve o dönemin hakkı
+                # silinmiş kaynakta harcandı. Eskiden "o dönemin hakkını olay
+                # yolu yönetti" deniyordu; iptal hak yönetmez, yalnız X'i
+                # yazar ve tembel tazeleme harcanmış dönemi yeniden veriyordu
+                # (musluk-3'ün 503 hâli, ölçüldü). Dönem başlatan olay
+                # gelmişse işaret X'i kapsar ve işlev hiçbir şey yazmaz.
+                # Kaydın bitişi X'ten İLERİDEYSE (± aynı dönem sapması)
+                # hedefin süren dönemi X değil: o dönemin kararı kendi olay
+                # yolundadır, X'e tutma yazmak ona bir şey eklemez.
+                kayit_bitisi = _zaman((mevcut or {}).get("expiresAt"))
+                olculen = _zaman(yetki.bitis)
+                if (kayit_bitisi is None or olculen is None
+                        or kayit_bitisi - olculen
+                        <= wallet._AYNI_DONEM_TOLERANSI_SN):
+                    wallet.donem_isaretini_hak_vermeden_kur(client, hedef,
+                                                            yetki.bitis)
+                aktif_yazildi = aktif_yazildi or bool((mevcut or {}).get(
+                    "active"))
+                logger.info("TRANSFER: REST aktif ama hedefin kaydi daha "
+                            "yeni (%s); yazilmadi (olay=%s hedef=%s).",
+                            atla, event_id, hedef)
+            # Devir bu hedefe oldu: zaman çizelgesi kaydı her iki hâlde de.
+            _record_revenue_event(
+                event, _TRANSFER_EVENT, hedef, monetary=False,
+                doc_id=f"{event.get('id')}-{hedef}",
+                ek={"kaynak": _REST_KAYNAGI, "productId": yetki.urun,
+                    "store": yetki.magaza, "expirationAt": yetki.bitis,
+                    "isTrial": bool(yetki.deneme),
+                    # Ortam REST'in ölçtüğü: TRANSFER olayı `environment`ı
+                    # belgeye göre yalnız "bazen" taşıyor. REST de
+                    # söylemezse olayınki kalır.
+                    **({"environment": "SANDBOX" if yetki.sandbox
+                        else "PRODUCTION"}
+                       if yetki.sandbox is not None else {})})
+            _rest_izini_coz(iz_kimligi, "aktif" if atla is None
+                            else f"aktif/{atla}")
+            continue
+        nedenler.append(str(yetki.neden))
+        if (yetki.durum != "yok"
+                or yetki.neden in revenuecat.CELISKILI_NEDENLER):
+            # X bilinmiyor ama dönem bu hedefe gelebilir: tarihsiz tutma
+            # (docstring "TARİHSİZ TUTMA"). Geçici hatada 503'ten ÖNCE —
+            # iki deneme arasında hedefe düşen olay da tutmaya takılsın.
+            wallet.donemi_bilinmeden_hakki_tut(client, hedef)
+        if yetki.durum == "yok":
+            if yetki.neden == "musteri-yok":
+                # RevenueCat bu kimliği az önce devrin HEDEFİ olarak andı;
+                # 404 ya yanlış proje kimliği ya da devrin REST'e henüz
+                # yansımaması demek (ikisi de ölçülmedi).
+                logger.warning("TRANSFER: RevenueCat REST hedefi tanimiyor "
+                               "(404) — proje kimligini kontrol et "
+                               "(olay=%s hedef=%s).", event_id, hedef)
+                _rest_izi(iz_kimligi, _IZ_MUSTERI_YOK, hedef, event_id,
+                          str(yetki.neden))
+            elif yetki.neden in revenuecat.CELISKILI_NEDENLER:
+                # Olayın kendi sessizlik sınıfı: RevenueCat hedefi devrin
+                # alıcısı olarak andı, istemci erişimi görebilir, sunucu
+                # yazmadı. INFO burada kimseye görünmezdi.
+                logger.warning("TRANSFER: kaynak kaydi yok ve REST'ten "
+                               "yazilabilir Plus yetkisi okunamadi (%s); "
+                               "hedefe yazilmadi (olay=%s hedef=%s).",
+                               yetki.neden, event_id, hedef)
+                _rest_izi(iz_kimligi, _IZ_YAZILMADI, hedef, event_id,
+                          str(yetki.neden))
+            else:
+                logger.info("TRANSFER: kaynak kaydi yok ve RevenueCat de "
+                            "erisim vermiyor (%s); hedefe yazilmadi "
+                            "(olay=%s hedef=%s).", yetki.neden, event_id,
+                            hedef)
+                _rest_izini_coz(iz_kimligi, f"yok/{yetki.neden}")
+            continue
+        if yetki.gecici:
+            gecici_hata = True
+            logger.warning("TRANSFER: RevenueCat REST gecici okunamadi (%s); "
+                           "webhook 503 donuyor, RevenueCat yeniden "
+                           "deneyecek (olay=%s hedef=%s).", yetki.neden,
+                           event_id, hedef)
+            _rest_izi(iz_kimligi, _IZ_GECICI, hedef, event_id,
+                      str(yetki.neden), sayac=True)
+        else:
+            logger.error("TRANSFER: RevenueCat REST kalici hata (%s); hedefe "
+                         "abonelik YAZILMADI (olay=%s hedef=%s).",
+                         yetki.neden, event_id, hedef)
+            _rest_izi(iz_kimligi, _IZ_KALICI, hedef, event_id,
+                      str(yetki.neden))
+
+    if gecici_hata:
+        # Gövdede yalnız sabit bir ad: neden ve anahtar yanıta GİRMEZ.
+        raise HTTPException(status_code=503,
+                            detail="revenuecat_rest_unavailable")
+    sonuc: dict[str, Any] = {"status": "ok", "event": _TRANSFER_EVENT,
+                             "active": aktif_yazildi,
+                             "kaynak": _REST_KAYNAGI}
+    if nedenler:
+        sonuc["reason"] = ",".join(nedenler)
+    return sonuc, aktif_sayisi == len(sorulacak)
+
+
 def _handle_transfer(client, event: dict[str, Any]) -> dict[str, Any]:
     """Aboneligi eski kimlik(ler)den yeni kimlige tasir.
 
     Olayin yukunde urun ve bitis tarihi gelmiyor, bu yuzden kayit eski
     dokumandan KOPYALANIR. Sifirdan "aktif" yazsaydik bitis tarihini
     kaybeder ve suresi gecmis bir aboneligi sonsuza kadar acik birakirdik.
+    Kopyalanacak kayit YOKSA olcumu RevenueCat REST'ten alir
+    (`_rest_ile_devir`). Kaynakta CUZDAN yoksa kopya aylik hakki vermez
+    (donem tutulur; bitissiz kayitta donem REST'ten olculur, REST yoksa
+    tarihsiz tutulur) — silinmis
+    hesaba magaza olayinin yazdigi kayit "sil -> iptal -> geri yukle"
+    dongusunu her turda +100 yapiyordu. Birden cok kaynakta once bugun
+    erisim veren, esitlikte en gec biten kayit kopyalanir
+    (`_kaynak_onceligi`); hedefin kendi kaydi ondeyse ya da kopya pasifken
+    hedef aktifse hedef yazilmaz (`_kopya_gereksiz`).
+
+    SIRA (cuzdan devrinin olculmus dersi, `wallet.transfer_wallet`): butun
+    kaynaklar once OKUNUR, sonra hedefler yazilir, kaynaklar EN SONDA
+    kapatilir. Eski sirada kaynak hedef yazilmadan kapatiliyordu; hedef
+    yazimi gecici dusup webhook 500 donunce yeniden denemede kaynak zaten
+    "kapali" oldugu icin hedefe kapali kayit gidiyordu (olculdu).
     """
     kaynaklar = [u for u in (event.get("transferred_from") or []) if u]
     hedefler = [u for u in (event.get("transferred_to") or []) if u]
+    event_id = str(event.get("id") or "") or None
 
     if not hedefler:
         logger.warning("TRANSFER olayinda hedef kimlik yok; atlandi.")
@@ -318,43 +781,134 @@ def _handle_transfer(client, event: dict[str, Any]) -> dict[str, Any]:
     # (sıra tersine döndü — bkz. wallet.transfer_wallet). Kimlik geçmezsek
     # webhook tekrarı çift kredi verir. RevenueCat her olayda `id` yolluyor;
     # `_record_revenue_event` de aynı alanı idempotency için kullanıyor.
-    wallet.transfer_wallet(client, kaynaklar, hedefler,
-                           event_id=str(event.get("id") or "") or None)
+    kaynakta_cuzdan_var = wallet.transfer_wallet(client, kaynaklar, hedefler,
+                                                 event_id=event_id)
 
-    kayit: dict[str, Any] | None = None
+    # 1) Bütün kaynaklar OKUNUR; hiçbirine henüz yazılmaz.
+    adaylar: list[dict[str, Any]] = []
+    var_olanlar: list[str] = []
+    zaten_islendi = False
     for kaynak in kaynaklar:
         anlik = _subscription_ref(client, kaynak).get()
-        if anlik.exists and kayit is None:
-            kayit = anlik.to_dict() or None
-        # Erisim iki kimlikte birden acik kalmamali.
-        _subscription_ref(client, kaynak).set(
-            {"active": False, "lastEvent": _TRANSFER_EVENT,
-             "updatedAt": dt.datetime.now(dt.timezone.utc)},
-            merge=True,
-        )
+        if not anlik.exists:
+            continue
+        veri = anlik.to_dict() or {}
+        var_olanlar.append(kaynak)
+        if event_id and veri.get("devirOlayi") == event_id:
+            zaten_islendi = True
+        elif not _devir_izi_mi(veri):
+            # Yalnız KULLANILABİLİR kaynaklar aday: bir iz, başka kaynağın
+            # gerçek kaydını gölgelemez.
+            adaylar.append(veri)
+    # Önce bugün erişim veren, eşitlikte en geç biten (`_kaynak_onceligi`);
+    # `transferred_from` sırası karar vermez.
+    kayit: dict[str, Any] | None = (max(adaylar, key=_kaynak_onceligi)
+                                    if adaylar else None)
+
+    if zaten_islendi:
+        # Bu olay hedefleri zaten yazdı (işaret ancak hedef yazımlarından
+        # SONRA konuyor); yarım kalan kapanışı tamamla, hedefe dokunma.
+        _kaynaklari_kapat(client, var_olanlar, kaynaklar, event_id)
+        logger.info("TRANSFER tekrari: olay %s zaten islenmis.", event_id)
+        return {"status": "ok", "event": _TRANSFER_EVENT,
+                "reason": "zaten-islendi"}
+
+    if (kayit is not None and not kaynakta_cuzdan_var
+            and kayit.get("active") and kayit.get("expiresAt") is None
+            and revenuecat.yapilandirildi()):
+        # Cüzdansız kaynağın BİTİŞSİZ aktif kaydı: aşağıdaki tutma için X
+        # yok. Kopyalansaydı hedefin işaretsiz cüzdanı, X taşıyan ilk olayda
+        # (ör. B'de iptal) tembel tazelemeyle o dönemin hakkını yeniden
+        # alıyordu — ölçüldü 2026-12-14: sil → iptal → bitişsiz geri aç →
+        # geri yükle → iptal = +100. Böyle bir kayıt pratikte silinmiş
+        # hesabın zombisidir (dönemi başlatan olay cüzdanı kurardı); ölçümü
+        # REST'ten al. REST kapalıysa kopya sürer (erişim açık kalır) ve
+        # hedefe TARİHSİZ tutma yazılır (aşağıda `tut_tarihsiz`).
+        # (Düzeltme 2026-12-14: burada "bu artık yol açık kalır" yazıyordu;
+        # REST sırları deploy betiğinde isteğe bağlı olduğu için açık kalan
+        # yol varsayılan kurulumdu — musluk-3, ölçüldü.)
+        logger.info("TRANSFER: kaynak kaydi bitissiz ve kaynakta cuzdan yok; "
+                    "donem REST'ten olculuyor (olay=%s).", event_id)
+        kayit = None
 
     if kayit is None:
-        # Kaynak dokuman yoksa devredecek bir sey de yok. Uydurma bir kayit
-        # yazmak, odemesi olmayan kullaniciya erisim vermek olurdu.
-        logger.info("TRANSFER: kaynak abonelik kaydi bulunamadi.")
-        return {"status": "ok", "event": _TRANSFER_EVENT, "active": False}
+        # Kopyalanacak kayıt yok. Uydurma bir kayıt yazmak ödemesi olmayan
+        # kullanıcıya erişim vermek olurdu; ölçümü RevenueCat'ten al. 503
+        # fırlarsa kaynaklar kapatılmaz — yeniden denemede yine okunurlar.
+        sonuc, tamamlandi = _rest_ile_devir(client, event, hedefler)
+        # İşaret YALNIZ her hedef yazıldıysa: hiçbir şey yazılmadan konan
+        # işaret, aynı olayın yeniden gönderimini REST'e sormadan
+        # kapatıyordu (bkz. `_kaynaklari_kapat`).
+        _kaynaklari_kapat(client, var_olanlar, kaynaklar,
+                          event_id if tamamlandi else None)
+        return sonuc
 
+    # 2) HEDEFLER. Kopyada `devirOlayi` taşınmaz: hedef kaydı "devredildi"
+    #    görünmemeli.
+    kayit = {k: v for k, v in kayit.items() if k != "devirOlayi"}
     kayit = {**kayit, "lastEvent": _TRANSFER_EVENT,
              "updatedAt": dt.datetime.now(dt.timezone.utc)}
+    # Kaynağın CÜZDANI YOKSA dönem bilgisi devirle gelmez: aktif kaydı
+    # işaretsiz hedefe yazmak tembel tazelemeyi tetikler ve o dönemin
+    # hakkını yeniden verir. Ölçülen yol (2026-12-14): silinmiş A'ya
+    # mağazadan iptal/ödeme sorunu olayı düşer, webhook A'ya aktif bir kayıt
+    # yazar; A'nın cüzdanı silmeyle gitmiştir. Bu kayıt "kullanılabilir
+    # kaynak" sayılıp kopyalanıyor, REST'e sorulmuyor ve B harcanmış dönemin
+    # 100'ünü alıyordu — "sil → iptal → başka hesapta geri yükle" her turda.
+    # REST yolunun kararı burada da geçerli: erişim açılır, hak o dönemi
+    # başlatan bir sonraki olayla gelir. Kaynağın cüzdanı VARSA dokunulmaz:
+    # dönem devirle taşındı; işareti geride kalmışsa (kaçmış yenileme)
+    # kaynakta da alacağı hakkı hedef tembel tazelemeyle alır.
+    # SIRA: cüzdan işareti abonelik kaydından ÖNCE (gerekçesi
+    # `wallet.donem_isaretini_hak_vermeden_kur`'da); hata yutulmaz, 500 →
+    # RevenueCat yeniden dener.
+    tut = (not kaynakta_cuzdan_var and bool(kayit.get("active"))
+           and kayit.get("expiresAt") is not None)
+    # Aynı karar, X olmadan: cüzdansız kaynağın BİTİŞSİZ aktif kaydı buraya
+    # yalnız REST kapalıyken gelir (yukarıdaki yönlendirme). Tutma yokken
+    # hedefe düşen ilk iptal (X taşır) silinmiş kaynakta harcanmış dönemin
+    # hakkını tembel tazelemeyle yeniden veriyordu (ölçüldü).
+    tut_tarihsiz = (not kaynakta_cuzdan_var and bool(kayit.get("active"))
+                    and kayit.get("expiresAt") is None)
+    aktif = False
     for hedef in hedefler:
-        _subscription_ref(client, hedef).set(kayit)
-        _mirror_plan(client, hedef, kayit)
+        # Hedefin kaydı yazımdan hemen önce okunur (`_rest_ile_devir`
+        # emsali). Önde ya da kopyanın kapatacağı aktif kayıt EZİLMEZ
+        # (`_kopya_gereksiz`); cüzdana da dokunulmaz — hedefin erişimini ve
+        # o dönemin hakkını kendi olay yolu yönetti (REST yolunun aynı
+        # kararı). Devir yine OLDU: zaman çizelgesi kaydı ve kaynak
+        # kapanışı (`devirOlayi` dahil) aynen sürer; işaret "bu olayın
+        # hedef işi tamamlandı" demek ve hedefin doğru hâli zaten yerinde.
+        mevcut_anlik = _subscription_ref(client, hedef).get()
+        mevcut = ((mevcut_anlik.to_dict() or {})
+                  if getattr(mevcut_anlik, "exists", False) else None)
+        atla = _kopya_gereksiz(mevcut, kayit)
+        if atla is None:
+            if tut:
+                wallet.donem_isaretini_hak_vermeden_kur(client, hedef,
+                                                        kayit["expiresAt"])
+            elif tut_tarihsiz:
+                wallet.donemi_bilinmeden_hakki_tut(client, hedef)
+            _subscription_ref(client, hedef).set(kayit)
+            _mirror_plan(client, hedef, kayit)
+            aktif = aktif or bool(kayit.get("active"))
+        else:
+            aktif = aktif or bool((mevcut or {}).get("active"))
+            logger.info("TRANSFER: hedefin mevcut kaydi korundu (%s); "
+                        "kopya yazilmadi (olay=%s hedef=%s).", atla,
+                        event_id, hedef)
         # Zaman çizelgesi (AD5): hedef başına ayrı doküman — TRANSFER'in
         # tek `event.id`'si var ama iki hedef aynı kaydı ezmemeli.
         _record_revenue_event(event, _TRANSFER_EVENT, hedef, monetary=False,
                               doc_id=f"{event.get('id')}-{hedef}")
-    for kaynak in kaynaklar:
-        _mirror_plan(client, kaynak, {"active": False})
+
+    # 3) KAYNAKLAR en sonda: buraya gelindiyse erişim hedefte. Erişim iki
+    #    kimlikte birden açık kalmamalı.
+    _kaynaklari_kapat(client, var_olanlar, kaynaklar, event_id)
 
     logger.info("Abonelik devredildi: %s -> %s aktif=%s",
-                kaynaklar, hedefler, kayit.get("active"))
-    return {"status": "ok", "event": _TRANSFER_EVENT,
-            "active": bool(kayit.get("active"))}
+                kaynaklar, hedefler, aktif)
+    return {"status": "ok", "event": _TRANSFER_EVENT, "active": aktif}
 
 
 def _plan_from(record: dict[str, Any] | None,
@@ -421,7 +975,8 @@ def _bump_revenue_totals(client, uid: str, environment: str,
 
 def _record_revenue_event(event: dict[str, Any], event_type: str,
                           uid: str, *, monetary: bool = True,
-                          doc_id: str | None = None) -> None:
+                          doc_id: str | None = None,
+                          ek: dict[str, Any] | None = None) -> None:
     """Olayi append-only gelir/abonelik defterine yazar (W3 → AD5).
 
     Abonelik dokumani ``set()`` ile ezildigi icin gecmis tutmuyor; para
@@ -436,6 +991,11 @@ def _record_revenue_event(event: dict[str, Any], event_type: str,
 
     Yazim EN-IYI-CABA: gelir kaydi dusse bile abonelik/cuzdan islemeye devam
     eder — muhasebe kaydi ugruna kullanicinin erisimi kesilmez.
+
+    ``ek``: olayın TAŞIMADIĞI ama başka bir yerden ölçülmüş alanlar (REST
+    devrinde ürün, bitiş, ortam ve ``kaynak``). TRANSFER olayında ürün ve
+    bitiş yok; kayıt yalnız olaydan kurulsaydı zaman çizelgesinde "neyin
+    devredildiği" boş kalırdı.
     """
     event_id = str(event.get("id") or "")
     if not event_id:
@@ -457,7 +1017,7 @@ def _record_revenue_event(event: dict[str, Any], event_type: str,
             partner_id = (attribution.to_dict() or {}).get("partnerId")
 
         fiyat = event.get("price") if monetary else 0
-        client.collection("revenueEvents").document(doc_id or event_id).set({
+        govde: dict[str, Any] = {
             "uid": uid,
             "eventType": event_type,
             "productId": event.get("product_id"),
@@ -482,7 +1042,11 @@ def _record_revenue_event(event: dict[str, Any], event_type: str,
                            if event.get("period_type") else None),
             "cancelReason": event.get("cancel_reason"),
             "expirationAt": _ms_to_datetime(event.get("expiration_at_ms")),
-        })
+        }
+        if ek:
+            govde.update(ek)
+        client.collection("revenueEvents").document(doc_id or event_id).set(
+            govde)
     except Exception as exc:
         logger.warning("Gelir defteri yazilamadi (%s): %s", event_id, exc)
         return
@@ -571,12 +1135,86 @@ def _denetim_izi(action: str, uid: Any, params: dict[str, Any]) -> None:
         pass
 
 
+def _rest_izi(iz_kimligi: str | None, eylem: str, hedef: str,
+              event_id: str | None, neden: str, *,
+              sayac: bool = False) -> None:
+    """REST yedeğinin panel izi — olay+hedef başına TEK doküman.
+
+    Sabit kimlik: RevenueCat aynı olayı en çok 5 kez daha yolluyor; rastgele
+    kimlikle her deneme ayrı satır bırakırdı. Doküman hep SON sonucun adını
+    (`action`) ve nedenini taşır; `sayac` geçici hatalarda deneme sayısını
+    artırır (altı deneme de düşerse olay kaybolur ve geriye kalan TEK iz
+    budur; kullanıcı en geç bir sonraki RENEWAL'da kendiliğinden düzelir).
+    Olay kimliği yoksa sabit kimlik kurulamaz, genel ize düşer.
+    En-iyi-çaba: iz uğruna webhook'un asıl işi 500'e çevrilmez.
+    """
+    params: dict[str, Any] = {"eventId": event_id, "neden": neden}
+    if not iz_kimligi:
+        _denetim_izi(eylem, hedef, params)
+        return
+    try:
+        from google.cloud import firestore as gcf
+        client = firestore_client.get_client()
+        if client is None:
+            return
+        if sayac:
+            params["deneme"] = gcf.Increment(1)
+        client.collection("adminAudit").document(iz_kimligi).set({
+            "adminUid": "system", "adminEmail": "webhook",
+            "action": eylem, "targetUid": hedef, "params": params,
+            "at": dt.datetime.now(dt.timezone.utc)}, merge=True)
+    except Exception:
+        pass
+
+
+def _rest_izini_coz(iz_kimligi: str | None, sonuc: str) -> None:
+    """Önceki denemelerin izi varsa adını "çözüldü"ye çevirir, SONUCU yazar.
+
+    Çevrilmezse panelde, olay çoktan sonuçlanmışken "geçici hata" satırı
+    kalırdı — ölçülen sonuç yanlış adla sunulurdu. Yalnız aktif sonuçta
+    değil, RevenueCat'in de erişim vermediği "yok" sonucunda da çağrılır
+    (ölçüldü: 503 sonra "yok" gelince iz "geçici" adıyla kalıyordu).
+    İz yoksa YAZILMAZ: her başarılı devir panelde başıboş bir "çözüldü"
+    satırı doğurmamalı.
+    """
+    if not iz_kimligi:
+        return
+    try:
+        client = firestore_client.get_client()
+        if client is None:
+            return
+        ref = client.collection("adminAudit").document(iz_kimligi)
+        if getattr(ref.get(), "exists", False):
+            ref.set({"action": _IZ_COZULDU, "params": {"sonuc": sonuc},
+                     "at": dt.datetime.now(dt.timezone.utc)}, merge=True)
+    except Exception:
+        pass
+
+
 @router.post("/revenuecat")
-async def revenuecat_webhook(
+def revenuecat_webhook(
     payload: dict[str, Any],
     authorization: str | None = Header(default=None),
 ):
-    """RevenueCat abonelik olaylarini kullanicinin gizli kaydina yazar."""
+    """RevenueCat abonelik olaylarini kullanicinin gizli kaydina yazar.
+
+    `async def` DEĞİL, bilerek: gövdede tek bir `await` yok, Firestore
+    çağrıları eşzamanlı ve TRANSFER yedeği saniyeler sürebilen bir REST
+    çağrısı yapıyor. `async def` içinde bunlar olay döngüsünü kilitler ve
+    aynı örnekteki BÜTÜN istekler (sohbet dahil) bekler. Düz `def`'i FastAPI
+    iş parçacığı havuzunda koşturur.
+
+    BEDELİ: `async def` aynı örnekteki webhook'ları fiilen SIRAYA
+    diziyordu; artık paralel koşabilirler. Örnekler arası paralellik
+    zaten vardı (`--max-instances 3`), yani sınıf yeni değil ama pencere
+    büyüdü: REST çağrısı sürerken aynı kimliğe işlenen bir olay bayat
+    okumayla ezilebilirdi — `_rest_kaydi_gereksiz` yazımdan hemen önce
+    kaydı yeniden okuyarak bunu kapatıyor (bekçi:
+    `test_rest_okumasi_surerken_gelen_yenileme_ezilmez`).
+    `wallet.reset_allowance`ın transaction'sız tam `set`i ile
+    `credit_pack` arasındaki kayıp-güncelleme yarışı da aynı sınıftan;
+    ayrı iş, kapatılmadı.
+    """
     _verify_secret(authorization)
 
     event = payload.get("event") or {}
@@ -834,8 +1472,13 @@ async def revenuecat_webhook(
     # ("bir sonraki RENEWAL gercek tarihi yazar") tam tersini uretiyordu.
     #
     # Artik None oldugu gibi geciliyor: hak verilir, isaret TASINMAZ.
+    #
+    # Olay türü ve kimliği de geçer: hak kararı dönem BAŞLATAN olay ile
+    # dönem ORTASI olayı ayırıyor (bkz. `wallet.DONEM_BASLATAN_OLAYLAR`).
     if event_type in _ACTIVATING_EVENTS:
-        wallet.reset_allowance(uid, expires_at)
+        wallet.reset_allowance(uid, expires_at, olay=event_type,
+                               event_id=str(event.get("id") or "") or None,
+                               urun=event.get("product_id"))
 
     logger.info("Abonelik guncellendi: uid=%s olay=%s aktif=%s", uid, event_type, active)
     return {"status": "ok", "event": event_type, "active": active}

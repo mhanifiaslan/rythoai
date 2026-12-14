@@ -54,6 +54,113 @@ function Invoke-Gcloud {
     if ($kod -ne 0) { throw "$Adim basarisiz (gcloud cikis kodu $kod)." }
 }
 
+# Cloud Run'a baglanan Secret Manager sirlari. On kontrol ve --set-secrets
+# bayragi bu IKI listeden uretilir; elle yazilmis ayri bir bayrak listesi
+# olsaydi biri guncellenip oteki unutulurdu.
+#
+# ZORUNLU: biri eksikse servis calismaz (Gemini, webhook imzasi, zamanlayici).
+$ZORUNLU_SIRLAR = @(
+    "GEMINI_API_KEY",
+    "REVENUECAT_WEBHOOK_SECRET",
+    "NOTIFY_SCHEDULER_SECRET"
+)
+# ISTEGE BAGLI (2026-12-13): TRANSFER yedegi. Kaynak abonelik kaydi yoksa
+# (orn. kaynak hesap silindi) backend hedefin guncel yetkisini RevenueCat
+# REST v2'ye sorar (backend/core/revenuecat.py). Eksikse yedek KAPALI
+# deploy edilir; backend o dali WARNING + panel izi ile gecer. Zorunlu
+# OLMAMALARININ sebebi: zorunlu olsalardi sahip sirlari acana kadar HER
+# deploy dururdu - backend'e ait ilgisiz bir acil duzeltme dahil.
+# Anahtar V2 GIZLI anahtar, yalniz `customer_information:subscriptions:read`
+# izniyle. Proje kimligi gizli degil; Secret Manager'da durmasinin sebebi
+# degerin depoda olmamasi.
+$ISTEGE_BAGLI_SIRLAR = @(
+    "REVENUECAT_API_KEY",
+    "REVENUECAT_PROJECT_ID"
+)
+
+# Sirrin `latest` SURUMUNUN durumu: VAR | YOK | OKUNAMADI.
+# Yalniz STDOUT okunur, stderr gecici dosyaya gider. Ilk hali `2>&1` ile
+# ikisini birlestirip tum ciktiyi "ENABLED" ile karsilastiriyordu: gcloud'un
+# stderr'e yazdigi herhangi bir uyari satiri (guncelleme bildirimi gibi)
+# ciktiya karisir ve VAR olan sir "eksik" gorunurdu.
+# "Yok" ile "okunamadi" AYRI: gcloud oturumu dusmusse butun sirlar "eksik"
+# gorunurdu ve sahip var olan sirlari yeniden yaratmaya kalkardi.
+# Kapsam siniri: servis hesabinin okuma izni BURADA OLCULMEZ (izin proje
+# duzeyinde de verilmis olabilir, sir duzeyinde aramak yanlis alarm verir).
+# Sirrin kendisi degil `latest` SURUMU sorulur: --set-secrets `:latest`
+# istiyor ve surumsuz ya da surumu kapatilmis sir da deploy'u dusurur.
+function Get-SirDurumu {
+    param([Parameter(Mandatory = $true)][string]$Sir)
+    $hataDosyasi = [System.IO.Path]::GetTempFileName()
+    $eskiTercih = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $cikti = & gcloud secrets versions describe latest --secret $Sir --project $PROJECT --format "value(state)" 2> $hataDosyasi
+        $kod = $LASTEXITCODE
+        $hata = Get-Content -Raw -LiteralPath $hataDosyasi -ErrorAction SilentlyContinue
+    } finally {
+        $ErrorActionPreference = $eskiTercih
+        Remove-Item -LiteralPath $hataDosyasi -Force -ErrorAction SilentlyContinue
+    }
+    if ($kod -eq 0) {
+        if ((($cikti | Out-String).Trim()) -eq "ENABLED") { return "VAR" }
+        return "YOK"
+    }
+    if ("$hata" -match "NOT_FOUND") { return "YOK" }
+    return "OKUNAMADI"
+}
+
+# ON KAPI: --set-secrets'a baglanan bir sir Secret Manager'da YOKSA deploy
+# ancak 2. adimda, imaj derlendikten SONRA gcloud'un kendi hatasiyla duser
+# (create-scheduler.ps1 ayni sinifi "Permission denied on secret" diye
+# yaziyor). Kontrol derlemeden ONCE durur ve yapilacak adimi soyler.
+Write-Host "On kontrol: Secret Manager sirlari..."
+$bagliSirlar = @()
+$eksikZorunlu = @()
+$eksikIstegeBagli = @()
+$okunamayanSirlar = @()
+foreach ($sir in ($ZORUNLU_SIRLAR + $ISTEGE_BAGLI_SIRLAR)) {
+    $durum = Get-SirDurumu -Sir $sir
+    if ($durum -eq "VAR") {
+        $bagliSirlar += $sir
+    } elseif ($durum -eq "OKUNAMADI") {
+        $okunamayanSirlar += $sir
+    } elseif ($ZORUNLU_SIRLAR -contains $sir) {
+        $eksikZorunlu += $sir
+    } else {
+        $eksikIstegeBagli += $sir
+    }
+}
+# OKUNAMAYAN sir istege bagli olsa bile DURDURUR: --set-secrets mevcut sir
+# baglarini once kaldirir (gcloud belgesi), yani okunamadi diye listeden
+# dusen ama canlida bagli olan bir sir bu deploy'la sessizce SOKULURDU.
+if ($okunamayanSirlar.Count -gt 0) {
+    throw ("Secret Manager okunamadi: " + ($okunamayanSirlar -join ", ") +
+        ". gcloud oturumunu ve '$PROJECT' yetkisini kontrol et (gcloud auth login; gcloud secrets list --project $PROJECT). Deploy DURDURULDU, imaj derlenmedi.")
+}
+if ($eksikZorunlu.Count -gt 0) {
+    throw "Eksik zorunlu sir yuzunden deploy DURDURULDU, imaj derlenmedi: $($eksikZorunlu -join ', ')."
+}
+if ($eksikIstegeBagli.Count -gt 0) {
+    Write-Warning ("RevenueCat REST sirlari eksik (" + ($eksikIstegeBagli -join ", ") +
+        "): TRANSFER yedegi KAPALI deploy ediliyor. Kaynak kaydi olmayan devirde hedefe abonelik YAZILMAZ; panelde 'billing.transfer_kaynak_yok' izi kalir.")
+    Write-Host "Yedegi acmak icin (sahip), sonra bu betigi yeniden calistir:"
+    Write-Host "  1. RevenueCat paneli > Project settings > API keys > + New: Version V2,"
+    Write-Host "     izin YALNIZ customer_information:subscriptions:read (okuma). Yazma izni VERME."
+    Write-Host "  2. Project settings > General: 'Project ID' degerini al (gizli degil)."
+    Write-Host "  3. Her degeri bir dosyaya yaz (komut satirina DEGIL). Deger ASCII ve"
+    Write-Host "     satir sonsuz olmali: PS 5.1'de '>' ve Out-File UTF-16 yazar, backend"
+    Write-Host "     onu 'anahtar-bicimi' diye reddeder. Gecmise dusmeyen yol:"
+    Write-Host '       [System.IO.File]::WriteAllText("<dosya>", (Read-Host "deger"))'
+    Write-Host "     gcloud secrets create <SIR> --project $PROJECT --replication-policy automatic --data-file <dosya>"
+    Write-Host "     (sir zaten var ama etkin surumu yoksa: gcloud secrets versions add <SIR> --project $PROJECT --data-file <dosya>)"
+    Write-Host "     Sonra dosyayi sil."
+    Write-Host "  4. Cloud Run servis hesabina okuma izni (sir basina):"
+    Write-Host "     gcloud secrets add-iam-policy-binding <SIR> --project $PROJECT --member serviceAccount:<PROJE_NO>-compute@developer.gserviceaccount.com --role roles/secretmanager.secretAccessor"
+    Write-Host "     (<PROJE_NO>: gcloud projects describe $PROJECT --format value(projectNumber))"
+}
+$sirBaglari = ($bagliSirlar | ForEach-Object { "$($_)=$($_):latest" }) -join ","
+
 Write-Host "1/2 Cloud Build ile imaj derleniyor..."
 Invoke-Gcloud -Adim "Cloud Build" -Arguments @(
     "builds", "submit", $repoRoot,
@@ -113,7 +220,7 @@ Invoke-Gcloud -Adim "Cloud Run deploy" -Arguments @(
     "--max-instances", "3",
     "--min-instances", "1",
     "--set-env-vars", "RYTHO_DEV_MODE=0,GOOGLE_CLOUD_PROJECT=$PROJECT,RYTHO_TOKENS_ENFORCE=1,RYTHO_USD_TRY=42,RYTHO_SUB_PRICES_USD={rytho_plus_monthly:4.4}",
-    "--set-secrets", "GEMINI_API_KEY=GEMINI_API_KEY:latest,REVENUECAT_WEBHOOK_SECRET=REVENUECAT_WEBHOOK_SECRET:latest,NOTIFY_SCHEDULER_SECRET=NOTIFY_SCHEDULER_SECRET:latest")
+    "--set-secrets", $sirBaglari)
 
 # --min-instances 1 BILINCLI VE UCRETLI bir karar.
 #

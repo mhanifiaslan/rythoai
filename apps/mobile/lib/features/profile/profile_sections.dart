@@ -11,7 +11,9 @@
 /// Gruplama zaten vardı ama **tek seviyeliydi**: her grup açıktı, hepsi aynı
 /// anda görünüyordu. Gruplamanın işe yaraması için kapanabilmesi gerekiyor.
 ///
-/// Profil artık altı satır; her satır kendi sayfasını açıyor.
+/// Her satır kendi sayfasını açıyor. Bildirimler profilin üst düzeyinden,
+/// gizlilik, dil ve sesler ile hakkında Hesap ekranından açılır
+/// (`hesap_ekrani.dart`, 2026-12-13).
 library;
 
 import 'package:flutter/material.dart';

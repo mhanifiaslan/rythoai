@@ -717,7 +717,7 @@ class AppLocalizationsTr extends AppLocalizations {
       'Ücretsiz katmanda tek kişi eklenir; Rytho+ ile on kişiye kadar ekler, her biriyle sinastri okursun.';
 
   @override
-  String get profileTitle => 'Sicil';
+  String get profileTitle => 'Profil';
 
   @override
   String get settings => 'Ayarlar';
@@ -1784,7 +1784,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get phoneNoCodeHelp =>
-      'SMS hâlâ gelmediyse operatör gecikmesi olabilir. Numaranı kontrol et, kodu tekrar gönder ya da bu adımı atlayıp sonra Profil → Giriş yöntemleri\'nden doğrula.';
+      'SMS hâlâ gelmediyse operatör gecikmesi olabilir. Numaranı kontrol et, kodu tekrar gönder ya da bu adımı atlayıp sonra Profil → Hesap → Giriş yöntemleri\'nden doğrula.';
 
   @override
   String get phoneRegionUnsupported =>
@@ -2241,7 +2241,22 @@ class AppLocalizationsTr extends AppLocalizations {
   String get diaryDeleteTitle => 'Bu girişi silmek istiyor musun?';
 
   @override
-  String get profileSectionAccount => 'Hesap';
+  String get accountGroupYours => 'Hesabın';
+
+  @override
+  String get accountRowSubtitle =>
+      'Kişisel bilgiler, gizlilik, dil, geri bildirim';
+
+  @override
+  String get personalInfo => 'Kişisel bilgiler';
+
+  @override
+  String get profilePlusFreeSubtitle => 'Kişiye özel okumalar ve raporlar';
+
+  @override
+  String profilePlusTrialDays(int days) {
+    return 'Deneme · $days gün kaldı';
+  }
 
   @override
   String get profileSectionPrefs => 'Tercihler';
@@ -2315,7 +2330,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String blockUserConfirmBody(String name) {
-    return '$name sana arkadaşlık isteği ya da tepki gönderemez; aranızdaki arkadaşlık ya da bekleyen istek silinir. Engeli Profil > Gizlilik > Engellenenler\'den kaldırabilirsin.';
+    return '$name sana arkadaşlık isteği ya da tepki gönderemez; aranızdaki arkadaşlık ya da bekleyen istek silinir. Engeli Profil > Hesap > Gizlilik > Engellenenler\'den kaldırabilirsin.';
   }
 
   @override
@@ -2974,7 +2989,11 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get trialBannerLastDay =>
-      'Tüm Rytho+ özellikleri açık — bugün son gün.';
+      'Tüm Rytho+ özellikleri açık — denemenin son 24 saati.';
+
+  @override
+  String get paywallTrialEnded =>
+      'Deneme süren bitti. Günlük burç yorumun ve gökyüzü açık kalıyor.';
 
   @override
   String chartWheelSemantics(int rings, int aspects) {
@@ -3384,4 +3403,58 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get readingFullToggle => 'Okumanın tamamı';
+
+  @override
+  String personalReadingLockedBodyWithSignNoTime(String sign) {
+    return 'Genel $sign yorumu hikâye halkasında. Rytho+ ile bu okuma senin doğum haritanla yazılır.';
+  }
+
+  @override
+  String get plusPillLabel => 'Rytho+';
+
+  @override
+  String get plusPillSemantics => 'Rytho+ planlarını gör';
+
+  @override
+  String get plusInviteSeePlans => 'Planları gör';
+
+  @override
+  String get plusInviteNotNow => 'Şimdi değil';
+
+  @override
+  String get plusInviteTrialTitle => 'Denemenin son 24 saati';
+
+  @override
+  String get plusInviteTrialBody =>
+      'Deneme bitince ücret alınmaz, kart da istenmez. Kişiye özel okumalar kapanır; günlük burç yorumun ve gökyüzü açık kalır.';
+
+  @override
+  String get plusInviteKeepExploring => 'Keşfetmeye devam';
+
+  @override
+  String get plusInviteFreeTitle => 'Okumaların senin haritanla yazılsın';
+
+  @override
+  String get plusInviteFreeBody =>
+      'Hikâye halkasındaki burç yorumu o burçtaki herkes için aynı. Rytho+ her günü senin doğum haritanla okur.';
+
+  @override
+  String plusInviteFreeBodyWithSign(String sign) {
+    return 'Hikâye halkasındaki $sign yorumu o burçtaki herkes için aynı. Rytho+ her günü senin doğum haritanla okur.';
+  }
+
+  @override
+  String plusInviteBasis(String moon, String rising) {
+    return 'Ay: $moon · Yükselen: $rising';
+  }
+
+  @override
+  String get plusInviteExplore => 'Rytho+\'ı keşfet';
+
+  @override
+  String get plusInviteLapsedTitle => 'Rytho+ üyeliğin sona erdi';
+
+  @override
+  String get plusInviteLapsedBody =>
+      'Kişiye özel okumaların Rytho+ ile yeniden açılır. Günlük burç yorumun ve gökyüzü her zaman açık.';
 }

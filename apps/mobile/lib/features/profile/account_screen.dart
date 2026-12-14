@@ -1,4 +1,8 @@
-/// Hesap: görünen ad ve kullanıcı adı düzenleme.
+/// Kişisel bilgiler: görünen ad, kullanıcı adı, e-posta ve telefon.
+///
+/// Başlığı "Hesap" değil "Kişisel bilgiler" (2026-12-13): Hesap artık bu
+/// sayfayı açan EKRANIN adı (`hesap_ekrani.dart`); aynı adı taşıyan satır
+/// ile sayfa, kullanıcıya nerede olduğunu söylemiyordu.
 ///
 /// ## Neden var
 ///
@@ -17,7 +21,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'delete_account.dart' show showDeleteAccountSheet;
 import 'phone_verify_screen.dart';
 
 import '../../core/friends.dart';
@@ -173,7 +176,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     final eposta = FirebaseAuth.instance.currentUser?.email;
 
     return CosmicScaffold(
-      appBar: AppBar(title: Text(l10n.accountSection)),
+      appBar: AppBar(title: Text(l10n.personalInfo)),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(RythoSpace.xl, RythoSpace.md,
@@ -303,21 +306,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               busy: _mesgul,
               onPressed: _degisti ? _kaydet : null,
             ),
-            // Hesap silme (R3-5): profil dibinden buraya taşındı — hesapla
-            // ilgili her şey tek başlık altında. Mağaza kuralı ("gömülü
-            // olmamalı") korunur: Profil → Hesap tek dokunuş ve satır
-            // açıkça görünür. Yazarak-onay akışı aynı (DeleteAccountSheet).
-            const SizedBox(height: RythoSpace.lg),
-            Center(
-              child: TextButton(
-                onPressed: () => showDeleteAccountSheet(context),
-                child: Text(
-                  l10n.deleteAccount,
-                  style:
-                      RythoText.label(12, color: RythoColors.parchmentDim),
-                ),
-              ),
-            ),
+            // Hesap silme buradan KALKTI (2026-12-13): Hesap ekranının son
+            // satırı, tek giriş (`hesap_ekrani.dart`). Burada formun dibinde
+            // 12 pt soluk bir düğmeydi; Play'in silme sayfası "en alttaki
+            // satır" diyordu ve ikisi aynı şey değildi.
           ],
         ),
       ),

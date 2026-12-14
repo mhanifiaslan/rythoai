@@ -105,7 +105,7 @@ kapılarını koşmaz. Ayrıntı `docs/mac-devir.md` §4 B7.
 
 **Testler üretime yazabiliyordu.** `conftest.py`'de autouse pinler var
 (ilk üçü `kapi_hermetik`, `depolama_hermetik`, `firestore_hermetik`; sonra
-`auth`, `gemini`, `push`, `adc`, `horizons`). Sebep ölçüldü:
+`auth`, `gemini`, `push`, `adc`, `horizons`, `revenuecat`). Sebep ölçüldü:
 üretimde `users/dev-user` dokümanı bulundu, içinde o gün yazılmış bir
 `termsConsent` vardı — `RYTHO_DEV_MODE` varsayılanı `"1"` ve makinede ADC var.
 Pin sonrası takım süresi **214 sn → 83 sn** düştü.
@@ -974,6 +974,76 @@ GC'de DEĞİL `MethodHandleNatives.resolve`'daydı ve hem JBR 21'de hem
 Temurin 17'de tekrarladı — yani JDK satıcısı değildi. `flutter clean`
 sonrası tekrarlamadı. Çökme günlüğü `apps/mobile/android/hs_err_pid*.log`;
 **çöken iş parçacığına bak**, "GC" görünce bellek sanma.
+
+### ⚠️ Silip geri gelen abone Plus'sız kaldı — TRANSFER (ölçüldü 2026-12-13)
+
+TestFlight 54, sandbox: abone ol → hesabı sil → Apple ile BAŞKA (var
+olan) hesaba gir → yeniden satın al. Ekran "alındı" dedi, Plus açılmadı.
+Ölçülen zincir (Cloud Run logu + Firestore, salt okuma): RevenueCat
+`TRANSFER` (eski uid → yeni uid) geldi; `_handle_transfer` kaynağın
+`private/subscription` kaydını kopyalamaya çalıştı, silme onu götürmüştü
+→ `TRANSFER: kaynak abonelik kaydi bulunamadi.`, 200, hedefe hiçbir şey.
+İstemci 15 sn bütçede `sunucuGecikti` ile yine "başarılı" dedi. Aynı
+işleyici silinmiş uid'e `private/subscription` zombisi yazdı (`users`
+dokümanı yokken). Eski hesaptaki kredi paketi silmeyle gitti.
+
+**Onarım (yalnız backend; depoda, canlıda DEĞİL):** kaynak kaydı yoksa
+RevenueCat REST **v2** `GET /v2/projects/{proje}/customers/{uid}/subscriptions`
+(`core/revenuecat.py`). v1 `GET /subscribers` müşteri YARATIR — seçilmedi.
+Erişim `gives_access`'ten, ürün `store_identifier`'dan (iç `prod…`
+kimliği iade kapısını bozardı). REST ile açılan dönemde aylık hak
+VERİLMEZ, bir sonraki gerçek RENEWAL verir (sahip kararı 2026-12-13;
+verilseydi sil → geri yükle her seferinde 100 kredi). Pin:
+`revenuecat_hermetik`.
+
+⚠️ **Onarım turlarının İKİSİ sıradan abonede hak kaybı doğurdu** (biri
+K2 bayrağının harcamada korunması, biri cüzdansız canlı abonede dönem
+ortası olayın yazılmaması). İkisini de HEAD'i yan yana koşturan farksal
+ölçüm yakaladı — ikincisini 3043 senaryoluk koşu (`git archive HEAD
+backend` ayrı dizine; iki ağaç aynı sahte Firestore + sabit saat).
+Birim testleri ikisinde de yeşildi. Ders:
+cüzdan çekirdeğine dokunan her değişiklik HEAD'e karşı farksal koşulur;
+"eksik" yönlü her fark ya bilinen bir musluğun kapanmasıdır ya kusurdur.
+Aynı turda bir bekçi KÖR çıktı (mutasyonla): `test_kopya_devri_k2_bayragini_tasir`
+adı "bayrağı taşır" diyordu ama senaryosunda bayrak hiç doğmuyordu; artık
+ön koşulu da assert ediyor. Durum bekçisi, sınadığı durumun GERÇEKTEN
+kurulduğunu kendisi doğrular.
+
+**Anahtar yoksa** davranış eskisidir (Plus açılmaz) ama artık WARNING +
+panel izi bırakır. Sahibin adımı: RevenueCat → Project settings → API keys
+→ **+ New secret API key**, sürüm **V2**, izin YALNIZ
+`customer_information:subscriptions:read`; Secret Manager'a
+`REVENUECAT_API_KEY` ve `REVENUECAT_PROJECT_ID`. `infra/deploy-backend.ps1`
+ikisini İSTEĞE BAĞLI sır sayar (yoksa uyarır, durmaz) — betik bu Mac'te
+koşturulamadı (pwsh yok), ilk koşu Windows'ta gözle doğrulanmalı.
+
+**Açık, sahip kararı:** (1) silinmiş hesaba TRANSFER DIŞI olaylar
+(CANCELLATION, RENEWAL, BILLING_ISSUE…) hâlâ `private/*` zombisi yazıyor
+— kapatmak ya silinenler listesi (silme ilkesiyle çelişir) ya da her
+olayda Auth sorgusu demek; (2) yıllık abonede aylık 100 yıl boyunca
+tazelenmiyor (yıllık ürünün mağazada açık olup olmadığı ölçülmedi);
+(3) ileri bitişli SUBSCRIPTION_EXTENDED/PRODUCT_CHANGE aynı dönemde hakkı
+100'e tamamlıyor (mevcut politika). Ek süredeki ödeme sorunlu abone
+sunucuda Plus kilidine düşüyor (`get_subscription`, kod okundu, gerçek
+BILLING_ISSUE'da ölçülmedi).
+
+### Satış teklifi + 4 satırlık profil + hikâye dokunuşu (2026-12-13/14)
+
+Sahip: deneme kullanıcısı satın almaya neredeyse hiç yönlendirilmiyordu;
+profil 11 satırdı; hikâyede yalnız kaydırma vardı. Kararlar
+(2026-12-13): davet merdiveni 3→7→14→30 gün (eski abone 7→14→30), kaydın
+ilk günü yok, günde en çok 1; denemede YALNIZ son 24 saatte bir kez;
+Gizlilik Hesap'ın altına (uygulama içi gizlilik metninde yol cümlesi
+"Profil > Hesap > Gizlilik" — onaylı hukuk değişikliği); son burçta sağa
+dokunuş ekranı kapatır. Tek sınıflandırıcı `plusTeklifKitlesi`
+(bilinmiyor/abone/deneme/eskiAbone/ücretsiz); aboneye teklif EN AĞIR hata
+ve beş kilidin her birinin bekçisi var (taze `/billing/status`, satın
+alma sonrası 7 gün, para ekranı sonrası 72 sa, süreç bayrağı, bilinmiyor
+= hiçbir şey). Kurallar `docs/ozellikler.md` §8. Simülatörde görüldü:
+başlık hapı, 4 satır, Hesap ekranı, sol/sağ dokunuş. Cihazda bakılmadı:
+320 dp başlık, VoiceOver/TalkBack, gerçek parmakla fırlatma.
+⚠️ Yan etki: tanıtım paywall'ı artık kaydın İLK günü açılmıyor (davet
+kurallarına bağlandı) — sahibe sorulacak.
 
 ## 7. iOS durumu
 

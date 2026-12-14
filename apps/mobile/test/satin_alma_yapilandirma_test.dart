@@ -109,6 +109,12 @@ const _kapiKaydi = <String, String>{
       'if (getirici == null && !billingConfigured) return const [];',
   'lib/core/subscription.dart::abonelikKaynakMagazasi':
       'if (getirici == null && !billingConfigured) return null;',
+  // Teklif akışı "süresi geçti" diyen sunucu cevabında mağazaya sorar.
+  // iOS'ta yapılandırılmamış SDK'da `getCustomerInfo` de
+  // `CommonFunctionality.sharedInstance` üzerinden fatalError'a gider
+  // (pod kaynağında okundu, 2026-12-14).
+  'lib/core/subscription.dart::magazaYetkisiniOku':
+      'if (getirici == null && !billingConfigured) return MagazaYetkisi.magazaYok;',
   'lib/core/subscription.dart::ensureBillingIdentity':
       'if (!billingConfigured) throw const SatinAlmaYapilandirilmamis();',
   'lib/core/subscription.dart::purchasePackage':

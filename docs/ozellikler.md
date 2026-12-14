@@ -436,6 +436,77 @@ alınan paketler (50/100/200 — 2026-10-14'te 100/300/1000'den indi) **hiç yan
 Kilitli ekranda ücretli uca **istek bile atılmaz** — kart gösterilir, ödeme
 ekranı ancak dokununca açılır.
 
+### Satış yüzeyleri ve kadans (D2, sahip onayı 2026-12-13)
+
+Kod: `core/plus_teklif.dart` (karar + kayıt + akış), `core/oturum.dart`
+(oturum bütçesi), `features/paywall/plus_davet.dart` (davet + başlık hapı).
+Bu bölüm koddan sapmamalı; sapma görülürse kod esastır ve bölüm düzeltilir.
+
+**Kitle tek sınıflandırıcıdan** (`plusTeklifKitlesiProvider`): `bilinmiyor`
+· `abone` · `deneme` · `eskiAbone` · `ucretsiz`. Teklif yalnız son üçüne;
+`abone` ve `bilinmiyor` hiçbir yüzeyde teklif görmez, sayaç da yanmaz.
+Teklif yüzeyleri `active`e bakmaz (kaynak bekçisi).
+
+**Yüzeyler:**
+
+| Yüzey | Kime | Nasıl açılır |
+|---|---|---|
+| Gökyüzü başlığında "✦ Rytho+" hapı | deneme, ücretsiz, eski abone | dokununca paywall (`header_pill`); kredi hapının SOLUNDA, o kitlede kredi hapı kısa; 360 dp altında yalnız glif |
+| Tanıtım paywall'ı | yalnız ücretsiz, hesap (uid) başına bir kez | otomatik (`intro`); bu cihaz hesabı denemede gördüyse "deneme bitti" bağlamıyla |
+| Rytho+ daveti (fiyatsız alt sayfa) | deneme (son 24 saat, bir kez), ücretsiz (tanıtımdan sonra), eski abone | otomatik; tek dolu düğme "Planları gör" paywall'ı açar (`invite_sheet`) |
+| Kilit kartı, Atlas kilitleri, 402 | kapının önündeki kullanıcı | kullanıcı dokununca / sunucu reddedince (değişmedi; açılan paywall yine de oturumu keser ve 72 saatlik sessizliği başlatır) |
+
+Davette fiyat, yüzde, sayaç, "son şans" dili, ünlem YOK; tek sayı sunucunun
+deneme gününden türeyen "son 24 saat" başlığı. Fiyat yalnız paywall'da.
+
+**Oturum** = soğuk açılış ya da ≥30 dk arka plandan dönüş. Oturum başına
+**en çok bir kesinti**, öncelik sırası: kök değişimi > Büyük Üçlü perdesi >
+bildirim niyeti > 402 / para ekranı > tanıtım > bildirim izni > davet.
+Tanıtım gösterilen oturumda bildirim izni sorulmaz (bir sonraki oturum);
+keşif kutlaması çıkan oturumda davet atlanır. Push ile teklif YOK.
+
+**Otomatik teklif (tanıtım ya da davet) şartları — hepsi birlikte:**
+- Hesap kaydının (`plusTeklif.<uid>`, cihazda) ilk takvim günü değil.
+- Bugün otomatik teklif yapılmadı (günde en çok bir).
+- Son para ekranından (paywall, kredi mağazası, 402 dahil) beri 72 saat
+  geçti; denemede 24 saat.
+- Bu cihazda son 7 günde başarılı satın alma / geri yükleme yok (paywall'da
+  da Abonelik ekranında da damga basılır); bu süreçte varsa başlık hapı ve
+  profilin teklif satırı da gizli (oturum kapanınca bayrak kalkar).
+- Ekran: Gökyüzü sekmesi önde, üstünde başka rota yok, günlük kapı veri
+  dalında; ilk değer çizildikten 1 sn sonra. O arada başka rota açılırsa
+  iptal, sayaç yanmaz.
+- Göstermeden hemen önce `/billing/status` TAZE okunur; cevap `abone` ya da
+  okunamadı ise hiçbir şey açılmaz, sayaç yanmaz. Önbellek yalnız taze
+  cevap başarılı VE farklıysa tazelenir (ve teklif ancak yeniden okunmuş
+  önbellek yerine oturunca açılır).
+- Yeni oturumda (açılış oturumu hariç) önbellekteki kitle `deneme` ya da
+  `abone` ise karar da taze cevapla verilir: deneme günü azalır, deneme
+  biter, abonelik dönemi biter — hiçbiri uygulamaya olay getirmiyor ve
+  süreç günlerce açık kalabiliyor.
+- Taze cevap "eski abone" diyorsa davetten önce mağazaya (RevenueCat)
+  sorulur: sunucu süresi geçen kaydı nedeninden ayırmıyor (ek süredeki
+  ödeme sorunu, gecikmiş yenileme webhook'u). Mağaza yetki veriyor ya da
+  cevap vermiyorsa davet açılmaz.
+- Davet açıkken kitle abone/bilinmiyor olursa sayfa kendini kapatır.
+
+**Kadans (takvim günü, son otomatik tekliften):**
+- Ücretsiz: tanıtım → 3 → 7 → 14 → 30 → 30 … ("bir daha gösterme" yok).
+- Eski abone: düşüşü bu cihaz gördüyse ilk uygun oturumda "sona erdi"
+  daveti, sonra 7 → 14 → 30; görmediyse (ör. yeniden kurulum) 7'den başlar.
+- Deneme: yalnız `trialDaysLeft == 1` iken bir kez; merdiveni ilerletmez.
+- Satın almayla bitmeyen her sonuç ("Şimdi değil", sürükleme, "Planları
+  gör"e basıp almadan dönmek) merdiveni bir basamak ilerletir. Abone
+  görülünce merdiven sıfırlanır.
+
+**Göç:** eski cihaz geneli `introPaywallShown` true ise bu cihazda onu İLK
+okuyan hesap tanıtımı görmüş sayılır ve genel anahtar silinir.
+
+**Analitik:** `plus_invite_shown{kind: trial_last|free|lapsed, step: 1..5}`,
+`plus_invite_result{kind, result: cta|not_now|dismiss}`; davetten açılan
+paywall `paywall_shown{reason: invite_sheet}`, başlık hapından
+`header_pill`.
+
 ---
 
 ## 9. "Ölçülmeyen söylenmez" — dört somut kanıt

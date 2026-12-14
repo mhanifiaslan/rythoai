@@ -10,7 +10,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rytho/core/plus_teklif.dart'
+    show sonSatinAlma, surecteSatinAlindiProvider;
 import 'package:rytho/core/subscription.dart';
 import 'package:rytho/core/wallet.dart';
 import 'package:rytho/features/profile/subscription_screen.dart';
@@ -19,6 +22,7 @@ import 'package:rytho/theme/rytho_theme.dart';
 import 'package:rytho/widgets/atlas_widgets.dart' show GoldButton;
 import 'package:rytho/widgets/common.dart' show ErrorCard;
 import 'package:rytho/widgets/glass.dart' show SkeletonList;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dart:io';
 
@@ -51,7 +55,9 @@ Widget _uygulama(Widget ekran) => MaterialApp(
 /// `durum: null` = okuma HİÇ tamamlanmaz (yükleniyor);
 /// `cuzdan: null` = bakiye hiç gelmez.
 Future<void> _ciz(WidgetTester tester,
-    {required SubscriptionStatus? durum, WalletStatus? cuzdan = WalletStatus.none}) async {
+    {required SubscriptionStatus? durum,
+    WalletStatus? cuzdan = WalletStatus.none,
+    List<Override> ek = const []}) async {
   tester.view.physicalSize = const Size(1200, 12000);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -64,6 +70,7 @@ Future<void> _ciz(WidgetTester tester,
       walletProvider.overrideWith((_) => cuzdan == null
           ? Completer<WalletStatus>().future
           : Future.value(cuzdan)),
+      ...ek,
     ],
     child: _uygulama(const SubscriptionScreen()),
   ));
@@ -138,6 +145,58 @@ void main() {
     expect(_doluDugme(tester), 1);
   });
 
+  // Tek sınıflandırıcı (2026-12-13): eski ölçüt `active && ürün kimliği boş`
+  // iki hesabı yanlış adlandırıyordu.
+  testWidgets('ürünsüz, denemesiz aktif (FORCE_PLUS) deneme SAYILMAZ: '
+      '"Deneme sürümü" ve "Rytho+\'a geç" YOK, "Yönet" var', (tester) async {
+    final l10n = _tr();
+    await _ciz(tester, durum: const SubscriptionStatus(active: true));
+
+    expect(find.text(l10n.subStatusTrial), findsNothing);
+    expect(find.text(l10n.subGoPlus), findsNothing);
+    expect(find.text(l10n.subManage), findsOneWidget);
+  });
+
+  testWidgets('denemede satın alıp iade eden (ürün kimliği + deneme günü) '
+      'DENEME: plan adı "Aylık" değil, "Rytho+\'a geç" var', (tester) async {
+    final l10n = _tr();
+    await _ciz(tester,
+        durum: const SubscriptionStatus(
+            active: true, productId: 'rytho_plus_monthly', trialDaysLeft: 2));
+
+    expect(find.text(l10n.subPlanMonthly), findsNothing,
+        reason: 'ödenmemiş plan ödenmiş gibi adlandırılmaz');
+    expect(find.text(l10n.subStatusTrial), findsOneWidget);
+    expect(find.text(l10n.subGoPlus), findsOneWidget);
+    expect(find.text(l10n.subManage), findsNothing);
+  });
+
+  testWidgets('deneme son gün: "son 24 saat" — "bugün son gün" DEĞİL '
+      '(sunucu kalan süreyi yukarı yuvarlar)', (tester) async {
+    final l10n = _tr();
+    await _ciz(tester,
+        durum: const SubscriptionStatus(active: true, trialDaysLeft: 1));
+    expect(find.text(l10n.trialBannerLastDay), findsOneWidget);
+    expect(l10n.trialBannerLastDay, contains('24'));
+    expect(find.textContaining('bugün son gün'), findsNothing);
+  });
+
+  testWidgets('okunamadı: hata kartının yanında geri yükleme yine görünür',
+      (tester) async {
+    final l10n = _tr();
+    await _ciz(tester, durum: SubscriptionStatus.bilinmiyor);
+    expect(find.byType(ErrorCard), findsOneWidget);
+    expect(find.text(l10n.restorePurchases), findsOneWidget);
+  });
+
+  testWidgets('yükleniyor: iskeletin altında geri yükleme yine görünür',
+      (tester) async {
+    final l10n = _tr();
+    await _ciz(tester, durum: null);
+    expect(find.byType(SkeletonList), findsOneWidget);
+    expect(find.text(l10n.restorePurchases), findsOneWidget);
+  });
+
   testWidgets('bakiye gelmeden "—", "0" YOK', (tester) async {
     await _ciz(tester, durum: SubscriptionStatus.none, cuzdan: null);
 
@@ -155,6 +214,31 @@ void main() {
 
     expect(find.text('0'), findsNothing);
     expect(find.text('— / —'), findsOneWidget);
+  });
+
+  group('geri yükleme — teklif kilidi 3 burada da', () {
+    // Bu ekrana abonelik okunamamışken (bilinmiyor) de gelinir; geri
+    // yüklemeden sonra sunucu yetkiyi geç yazarsa kitle bir süre "abone
+    // değil" okunur. Damga ve bayrak paywall'dakiyle AYNI yoldan basılmazsa
+    // ödemiş kullanıcı başlıkta hap, sonraki oturumda davet görürdü.
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    for (final (ad, sonuc) in [('başarılı', true), ('abonelik yok', false)]) {
+      testWidgets('$ad → damga ${sonuc ? 've süreç bayrağı' : 'BASILMAZ'}',
+          (tester) async {
+        await _ciz(tester, durum: SubscriptionStatus.bilinmiyor, ek: [
+          geriYukleyiciProvider.overrideWithValue((_) async => sonuc),
+        ]);
+        await tester.tap(find.text(_tr().restorePurchases));
+        await tester.pump();
+        await tester.pump();
+        final kap = ProviderScope.containerOf(
+            tester.element(find.byType(SubscriptionScreen)));
+        expect(kap.read(surecteSatinAlindiProvider), sonuc);
+        expect(await sonSatinAlma(), sonuc ? isNotNull : isNull);
+        await tester.pump(const Duration(seconds: 5));
+      });
+    }
   });
 
   group('Kaynak bekçisi', () {

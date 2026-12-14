@@ -305,7 +305,7 @@
   "benefitIchingBody": "Gerçek olasılıklarla atılan çekim ve hareketli çizgilerin Rytho yorumu.",
   "benefitPeopleTitle": "10 kişilik çevre",
   "benefitPeopleBody": "Ücretsiz katmanda tek kişi eklenir; Rytho+ ile on kişiye kadar ekler, her biriyle sinastri okursun.",
-  "profileTitle": "Sicil",
+  "profileTitle": "Profil",
   "settings": "Ayarlar",
   "sounds": "Sesler",
   "privacy": "Gizlilik",
@@ -855,7 +855,7 @@
       }
     }
   },
-  "phoneNoCodeHelp": "SMS hâlâ gelmediyse operatör gecikmesi olabilir. Numaranı kontrol et, kodu tekrar gönder ya da bu adımı atlayıp sonra Profil → Giriş yöntemleri'nden doğrula.",
+  "phoneNoCodeHelp": "SMS hâlâ gelmediyse operatör gecikmesi olabilir. Numaranı kontrol et, kodu tekrar gönder ya da bu adımı atlayıp sonra Profil → Hesap → Giriş yöntemleri'nden doğrula.",
   "phoneRegionUnsupported": "Şu an yalnız +90 ile başlayan numaralara kod gönderebiliyoruz.",
   "phoneChangeNumber": "Numarayı değiştir",
   "phoneLinkedDone": "Telefonun doğrulandı.",
@@ -1057,7 +1057,12 @@
   "diaryDeleted": "Giriş silindi.",
   "diaryFootnote": "Girişlerin yalnız sana görünür ve Rytho'nun sohbet hafızasına girer. Hesabını silersen hepsi silinir.",
   "diaryDeleteTitle": "Bu girişi silmek istiyor musun?",
-  "profileSectionAccount": "Hesap",
+  "accountGroupYours": "Hesabın",
+  "accountRowSubtitle": "Kişisel bilgiler, gizlilik, dil, geri bildirim",
+  "personalInfo": "Kişisel bilgiler",
+  "profilePlusFreeSubtitle": "Kişiye özel okumalar ve raporlar",
+  "profilePlusTrialDays": "Deneme · {days} gün kaldı",
+  "@profilePlusTrialDays": { "placeholders": { "days": { "type": "int" } } },
   "profileSectionPrefs": "Tercihler",
   "feedbackTitle": "Geri bildirim",
   "feedbackLead": "Hata, öneri ya da aklına takılan bir şey — doğrudan bize ulaşır.",
@@ -1081,7 +1086,7 @@
   "removeFriendConfirmBody": "{name} listenden çıkar; ortak okumalar kapanır. İstersen yeniden ekleyebilirsin.",
   "@removeFriendConfirmBody": {"placeholders": {"name": {"type": "String"}}},
   "blockUserConfirmTitle": "Engelle",
-  "blockUserConfirmBody": "{name} sana arkadaşlık isteği ya da tepki gönderemez; aranızdaki arkadaşlık ya da bekleyen istek silinir. Engeli Profil > Gizlilik > Engellenenler'den kaldırabilirsin.",
+  "blockUserConfirmBody": "{name} sana arkadaşlık isteği ya da tepki gönderemez; aranızdaki arkadaşlık ya da bekleyen istek silinir. Engeli Profil > Hesap > Gizlilik > Engellenenler'den kaldırabilirsin.",
   "@blockUserConfirmBody": {"placeholders": {"name": {"type": "String"}}},
   "requestMoreActions": "Engelle ya da şikayet et",
   "userBlockedSnack": "{name} engellendi.",
@@ -1346,7 +1351,8 @@
   "trialBannerTitle": "Deneme süren aktif",
   "trialBannerDays": "Tüm Rytho+ özellikleri açık — {days} gün kaldı.",
   "@trialBannerDays": { "placeholders": { "days": { "type": "int" } } },
-  "trialBannerLastDay": "Tüm Rytho+ özellikleri açık — bugün son gün.",
+  "trialBannerLastDay": "Tüm Rytho+ özellikleri açık — denemenin son 24 saati.",
+  "paywallTrialEnded": "Deneme süren bitti. Günlük burç yorumun ve gökyüzü açık kalıyor.",
 
   "chartWheelSemantics": "Astroloji çarkı: {rings} halka, {aspects} açı. Ayrıntılar aşağıdaki konum tablosunda.",
   "@chartWheelSemantics": { "placeholders": { "rings": { "type": "int" }, "aspects": { "type": "int" } } },
@@ -1572,5 +1578,29 @@
   },
   "solarReturnRealmsNoTime": "Doğum saatin olmadan yılın evrenleri hesaplanamıyor; yılın duygusal iklimi yine de aşağıda.",
   "solarReturnMoonClimate": "Yılın duygusal iklimi",
-  "readingFullToggle": "Okumanın tamamı"
+  "readingFullToggle": "Okumanın tamamı",
+  "personalReadingLockedBodyWithSignNoTime": "Genel {sign} yorumu hikâye halkasında. Rytho+ ile bu okuma senin doğum haritanla yazılır.",
+  "@personalReadingLockedBodyWithSignNoTime": {
+    "placeholders": { "sign": { "type": "String" } }
+  },
+  "plusPillLabel": "Rytho+",
+  "plusPillSemantics": "Rytho+ planlarını gör",
+  "plusInviteSeePlans": "Planları gör",
+  "plusInviteNotNow": "Şimdi değil",
+  "plusInviteTrialTitle": "Denemenin son 24 saati",
+  "plusInviteTrialBody": "Deneme bitince ücret alınmaz, kart da istenmez. Kişiye özel okumalar kapanır; günlük burç yorumun ve gökyüzü açık kalır.",
+  "plusInviteKeepExploring": "Keşfetmeye devam",
+  "plusInviteFreeTitle": "Okumaların senin haritanla yazılsın",
+  "plusInviteFreeBody": "Hikâye halkasındaki burç yorumu o burçtaki herkes için aynı. Rytho+ her günü senin doğum haritanla okur.",
+  "plusInviteFreeBodyWithSign": "Hikâye halkasındaki {sign} yorumu o burçtaki herkes için aynı. Rytho+ her günü senin doğum haritanla okur.",
+  "@plusInviteFreeBodyWithSign": {
+    "placeholders": { "sign": { "type": "String" } }
+  },
+  "plusInviteBasis": "Ay: {moon} · Yükselen: {rising}",
+  "@plusInviteBasis": {
+    "placeholders": { "moon": { "type": "String" }, "rising": { "type": "String" } }
+  },
+  "plusInviteExplore": "Rytho+'ı keşfet",
+  "plusInviteLapsedTitle": "Rytho+ üyeliğin sona erdi",
+  "plusInviteLapsedBody": "Kişiye özel okumaların Rytho+ ile yeniden açılır. Günlük burç yorumun ve gökyüzü her zaman açık."
 }

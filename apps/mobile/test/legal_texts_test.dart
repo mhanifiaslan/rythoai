@@ -262,9 +262,13 @@ void main() {
           '${en['tabProfile']} > ${en['accountSection']} > ${en['deleteAccount']}';
       expect(aiTr, contains(yolTr));
       expect(aiEn, contains(yolEn));
-      // Hesap Ekranı'nda düğme gerçekten o etiketle duruyor mu.
+      // Hesap ekranında satır gerçekten o etiketle duruyor mu. 2026-12-13'ten
+      // beri "Hesap" bir EKRAN (`hesap_ekrani.dart`) ve silme onun son
+      // satırı; Kişisel bilgiler formundaki eski düğme kalktı.
+      expect(_kaynak('lib/features/profile/hesap_ekrani.dart'),
+          contains('title: l10n.deleteAccount'));
       expect(_kaynak('lib/features/profile/account_screen.dart'),
-          contains('l10n.deleteAccount'));
+          isNot(contains('l10n.deleteAccount')));
     });
 
     test('kaldırılan onay modeli metne geri gelmedi', () {
@@ -276,6 +280,9 @@ void main() {
       // uygulama içi izin ve geri alma vaadi okunurken bekçi yeşil kalırdı.
       for (final eski in [
         'Profil > Gizlilik',
+        // Gizlilik 2026-12-13'ten beri Hesap'ın altında; yol değişti, yasak
+        // değişmedi — yeni yol da yapay zeka bölümüne girmez.
+        'Profil > Hesap > Gizlilik',
         'kapalı kalır',
         'İzin vermezsen',
         'yeniden verebilir',
@@ -287,6 +294,7 @@ void main() {
       }
       for (final eski in [
         'Profile > Privacy',
+        'Profile > Account > Privacy',
         'stay off',
         'If you do not give it',
         'give this permission again',
@@ -340,6 +348,63 @@ void main() {
       expect(aiTr, contains('yaş aralıkları'));
       expect(aiEn, contains('birth time'));
       expect(aiEn, contains('age ranges'));
+    });
+  });
+
+  // D4 (sahip onayı 2026-12-13): Gizlilik profilin üst düzeyinden Hesap
+  // ekranına indi. Uygulama içi metinlerdeki yollar ARB etiketlerinden
+  // KURULUP aranır: elle yazılsaydı bir etiket değişince metin var olmayan
+  // bir menüyü gösterirdi ve bekçi yeşil kalırdı.
+  group('uygulama içi yol cümleleri — Hesap ara düğümü', () {
+    Map<String, dynamic> arb(String dil) =>
+        jsonDecode(_kaynak('lib/l10n/app_$dil.arb')) as Map<String, dynamic>;
+    String bolum(LegalSections s, String baslik) =>
+        s.firstWhere((b) => b.$1 == baslik).$2;
+    final tr = arb('tr');
+    final en = arb('en');
+
+    test('yüz okuma rızası: Profil > Hesap > Gizlilik (TR+EN), eski yol yok',
+        () {
+      final yuzTr = bolum(kPrivacyPolicyTr, 'Yüz okuma');
+      final yuzEn = bolum(kPrivacyPolicyEn, 'Face reading');
+      expect(yuzTr,
+          contains('${tr['tabProfile']} > ${tr['accountSection']} > '
+              '${tr['privacy']}'));
+      expect(yuzEn,
+          contains('${en['tabProfile']} > ${en['accountSection']} > '
+              '${en['privacy']}'));
+      expect(yuzTr, isNot(contains('${tr['tabProfile']} > ${tr['privacy']}')));
+      expect(yuzEn, isNot(contains('${en['tabProfile']} > ${en['privacy']}')));
+    });
+
+    test('engelleme onayı: Profil > Hesap > Gizlilik > Engellenenler', () {
+      for (final d in [tr, en]) {
+        expect(
+            d['blockUserConfirmBody'] as String,
+            contains('${d['tabProfile']} > ${d['accountSection']} > '
+                '${d['privacy']} > ${d['blockedUsersTitle']}'));
+      }
+    });
+
+    test('telefon kodu gelmedi: Profil → Hesap → Giriş yöntemleri', () {
+      for (final d in [tr, en]) {
+        expect(
+            d['phoneNoCodeHelp'] as String,
+            contains('${d['tabProfile']} → ${d['accountSection']} → '
+                '${d['signInMethodsRow']}'));
+      }
+    });
+
+    test('Hesap satırının adı uygulamada accountSection (yolun ara düğümü '
+        'gerçekten o etiketi taşır)', () {
+      expect(_kaynak('lib/features/profile/profile_screen.dart'),
+          contains('title: l10n.accountSection'));
+      expect(_kaynak('lib/features/profile/hesap_ekrani.dart'),
+          contains('title: l10n.accountSection'));
+      expect(_kaynak('lib/features/profile/hesap_ekrani.dart'),
+          contains('title: l10n.privacy'));
+      expect(_kaynak('lib/features/profile/hesap_ekrani.dart'),
+          contains('title: l10n.signInMethodsRow'));
     });
   });
 }

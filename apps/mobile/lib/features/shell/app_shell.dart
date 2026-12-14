@@ -15,6 +15,7 @@ import '../../core/notifications.dart'
         PendingNotification,
         pendingNotificationProvider,
         resolveNotificationRoute;
+import '../../core/oturum.dart' show Kesinti, oturumIstemiProvider;
 import '../../core/people.dart' show peopleProvider;
 import '../../theme/rytho_tokens.dart' show RythoMotion;
 import '../../widgets/motion.dart' show kapili;
@@ -148,6 +149,10 @@ class _AppShellState extends ConsumerState<AppShell> {
     final sonuc = ref.read(justOnboardedProvider);
     if (sonuc == null) return;
     ref.read(justOnboardedProvider.notifier).state = null;
+    // Perde (ya da "harita sonra çizilecek" notu) bu açılışın kesintisi:
+    // onboarding'in hemen ardından üstüne bildirim izni ya da Rytho+
+    // daveti binmesin (oturum bütçesi, core/oturum.dart).
+    ref.read(oturumIstemiProvider.notifier).kesinti(Kesinti.buyukUclu);
     final profil = ref.read(profileProvider).value ?? const {};
     final gunes = profil['sunSign'] as String?;
     final ay = profil['moonSign'] as String?;
@@ -177,6 +182,12 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// Tek istisna `signalSheet`: sinyaller yüklü olmalı, onu SkyScreen
   /// tüketir — burada NİYETE DOKUNULMAZ.
   void _niyetIsle(PendingNotification niyet) {
+    // Bildirime dokunarak gelen kullanıcı bir şey görmeye geldi: bu oturumda
+    // önüne tanıtım, izin ya da Rytho+ daveti konmaz. İşaret rota türünden
+    // ÖNCE — sinyal sayfasını Gökyüzü tüketiyor ama açılış yine niyetin.
+    if (mounted) {
+      ref.read(oturumIstemiProvider.notifier).kesinti(Kesinti.bildirimNiyeti);
+    }
     final rota = resolveNotificationRoute(niyet.data);
     if (rota.kind == NotificationRouteKind.signalSheet) return;
     if (!mounted) return;

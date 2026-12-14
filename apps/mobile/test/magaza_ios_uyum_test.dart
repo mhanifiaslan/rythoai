@@ -354,11 +354,13 @@ void main() {
     Widget ekran(SubscriptionStatus durum,
             {GeriYukleyici? geriYukleyici,
             MusteriBilgisiGetirici? musteriGetirici,
-            AbonelikSayfasiAcici? adresAcici}) =>
+            AbonelikSayfasiAcici? adresAcici,
+            Future<SubscriptionStatus>? bekleyen}) =>
         ProviderScope(
           retry: (_, _) => null,
           overrides: [
-            subscriptionProvider.overrideWith((_) async => durum),
+            subscriptionProvider
+                .overrideWith((_) => bekleyen ?? Future.value(durum)),
             walletProvider.overrideWith((_) async => WalletStatus.none),
             if (geriYukleyici != null)
               geriYukleyiciProvider.overrideWithValue(geriYukleyici),
@@ -388,18 +390,35 @@ void main() {
     });
 
     // Apple 3.1.1: aboneliği satan ve yöneten ekranda geri yükleme ŞART.
+    // Okunamadı ve yükleniyor hâlleri 2026-12-13'te eklendi: eski hâl orada
+    // yalnız hata kartı / iskelet çiziyordu — aboneliği okunamayan, yani
+    // geri yüklemeye en çok ihtiyacı olan kullanıcıdan düğme saklanıyordu.
     for (final (ad, durum) in [
       ('ücretsiz', SubscriptionStatus.none),
       (
         'abone',
         const SubscriptionStatus(active: true, productId: 'rytho_plus_monthly')
       ),
+      ('deneme', const SubscriptionStatus(active: true, trialDaysLeft: 2)),
+      ('eski abone',
+          const SubscriptionStatus(
+              active: false, productId: 'rytho_plus_monthly')),
+      ('okunamadı', SubscriptionStatus.bilinmiyor),
     ]) {
       testWidgets('"Satın alımları geri yükle" görünür — $ad', (tester) async {
         await _ciz(tester, ekran(durum));
         expect(find.text(_tr().restorePurchases), findsOneWidget);
       });
     }
+
+    testWidgets('"Satın alımları geri yükle" görünür — yükleniyor',
+        (tester) async {
+      await _ciz(
+          tester,
+          ekran(SubscriptionStatus.none,
+              bekleyen: Completer<SubscriptionStatus>().future));
+      expect(find.text(_tr().restorePurchases), findsOneWidget);
+    });
 
     // U47'nin ekrandaki hâli: saf eşleme fonksiyonunun testleri `_manage`
     // eski `storeSubscriptionUri`'ye dönse de yeşil kalırdı.

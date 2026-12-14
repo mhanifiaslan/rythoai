@@ -32,6 +32,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_config.dart' show mustForceUpdateProvider;
 import 'device_session.dart' show DeviceConflict, deviceConflictProvider;
+import 'plus_teklif.dart' show surecteSatinAlindiProvider;
 import 'providers.dart' show authStateProvider;
 
 class GateRootGuard extends ConsumerWidget {
@@ -67,6 +68,9 @@ class GateRootGuard extends ConsumerWidget {
     ref.listen<AsyncValue<User?>>(authStateProvider, (onceki, simdi) {
       if (onceki?.value != null && simdi.hasValue && simdi.value == null) {
         _kokeDon();
+        // Süreçteki satın alma bayrağı çıkan hesabındı; sonra giren hesabın
+        // teklif yüzeylerini gizlemesin (gerekçe bayrağın belgesinde).
+        ref.read(surecteSatinAlindiProvider.notifier).state = false;
       }
     });
     return child;

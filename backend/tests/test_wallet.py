@@ -283,7 +283,8 @@ def test_K3_webhook_donem_ORTASINDA_isareti_ileri_atarsa_hak_KORUNUR(depo):
     """
     _cuzdan_yaz(depo, allowance=287, allowanceExpiresAt=_DONEM, purchased=1000)
 
-    wallet.reset_allowance("u1", _ILERI)  # EXTENDED: dönem ortasında, ileri
+    wallet.reset_allowance("u1", _ILERI,  # dönem ortasında, ileri
+                           olay="SUBSCRIPTION_EXTENDED")
 
     assert _cuzdan(depo)["allowance"] == 287, "tazeleme hakkı AZALTTI (K3 ihlali)"
     assert _cuzdan(depo)["allowanceExpiresAt"] == _ILERI, "işaret taşınmadı"
@@ -299,7 +300,7 @@ def test_K3_tazeleme_hakki_tavana_kadar_YUKARI_ceker(depo):
     """
     _cuzdan_yaz(depo, allowance=12, allowanceExpiresAt=_DONEM, purchased=0)
 
-    wallet.reset_allowance("u1", _ILERI)
+    wallet.reset_allowance("u1", _ILERI, olay="RENEWAL")
 
     assert _cuzdan(depo)["allowance"] == wallet.MONTHLY_TOKEN_ALLOWANCE
 
@@ -435,7 +436,7 @@ def test_K2_son_kullanma_YOKSA_hak_verilir_isaret_UYDURULMAZ(depo):
     """
     _cuzdan_yaz(depo, allowance=0, purchased=0)
 
-    wallet.reset_allowance("u1", None)
+    wallet.reset_allowance("u1", None, olay="UNCANCELLATION")
 
     assert _cuzdan(depo)["allowance"] == wallet.MONTHLY_TOKEN_ALLOWANCE
     assert "allowanceExpiresAt" not in _cuzdan(depo), "işaret uyduruldu"
@@ -450,12 +451,13 @@ def test_K2_son_kullanmasiz_olay_hakki_IKINCI_KEZ_vermez(depo):
     """
     _cuzdan_yaz(depo, allowance=0, purchased=0)
 
-    wallet.reset_allowance("u1", None)
+    wallet.reset_allowance("u1", None, olay="UNCANCELLATION")
     assert _cuzdan(depo)["allowance"] == wallet.MONTHLY_TOKEN_ALLOWANCE
     assert _cuzdan(depo)["allowanceGrantedWithoutExpiry"] is True
 
     _cuzdan_yaz(depo, **{**_cuzdan(depo), "allowance": 40})  # harcandı
-    wallet.reset_allowance("u1", None)  # olay TEKRARLANDI
+    wallet.reset_allowance("u1", None,  # olay TEKRARLANDI
+                           olay="UNCANCELLATION")
 
     assert _cuzdan(depo)["allowance"] == 40, "hak ikinci kez verildi"
 
@@ -468,10 +470,11 @@ def test_K2_gercek_son_kullanma_bayragi_TEMIZLER(depo):
     şey almaz. Bu test o temizliği çiviliyor.
     """
     _cuzdan_yaz(depo, allowance=0, purchased=0)
-    wallet.reset_allowance("u1", None)
+    wallet.reset_allowance("u1", None, olay="UNCANCELLATION")
     assert _cuzdan(depo)["allowanceGrantedWithoutExpiry"] is True
 
-    wallet.reset_allowance("u1", _DONEM)  # gerçek son kullanma
+    wallet.reset_allowance("u1", _DONEM,  # gerçek son kullanma
+                           olay="RENEWAL")
 
     assert _cuzdan(depo)["allowanceGrantedWithoutExpiry"] is False
 
@@ -486,11 +489,12 @@ def test_K2_uydurulmayan_isaret_sonraki_YENILEMEYI_YUTMAZ(depo):
     HİÇ tazelenmiyordu. İşaret uydurulmadığı için artık tazeleniyor.
     """
     _cuzdan_yaz(depo, allowance=0, purchased=0)
-    wallet.reset_allowance("u1", None)          # son kullanmasız aktivasyon
+    wallet.reset_allowance("u1", None,          # son kullanmasız aktivasyon
+                           olay="INITIAL_PURCHASE", event_id="ilk-1")
     _cuzdan_yaz(depo, **{**_cuzdan(depo), "allowance": 3})  # harcandı
 
     gercek_donem_sonu = _DONEM + dt.timedelta(days=30)
-    wallet.reset_allowance("u1", gercek_donem_sonu)
+    wallet.reset_allowance("u1", gercek_donem_sonu, olay="RENEWAL")
 
     assert _cuzdan(depo)["allowance"] == wallet.MONTHLY_TOKEN_ALLOWANCE, \
         "gerçek yenileme yutuldu: kullanıcı o dönemin hakkını almadı"
@@ -549,12 +553,27 @@ def test_reset_allowance_idempotent(depo, monkeypatch):
     koşsa da 100 görür ve YEŞİL kalırdı. Değer tavandan farklı OLMAK
     ZORUNDA, yoksa bu test hiçbir şey ölçmez.
     """
-    wallet.reset_allowance("u1", _DONEM)
+    wallet.reset_allowance("u1", _DONEM, olay="RENEWAL")
     assert _cuzdan(depo)["allowance"] == wallet.MONTHLY_TOKEN_ALLOWANCE
     _cuzdan_yaz(depo, **{**_cuzdan(depo), "allowance": 40})  # kısmen harcandı
-    wallet.reset_allowance("u1", _DONEM)  # AYNI dönem tekrar
+    wallet.reset_allowance("u1", _DONEM, olay="RENEWAL")  # AYNI dönem tekrar
 
     assert _cuzdan(depo)["allowance"] == 40  # tazelenmedi
+
+
+def test_reset_allowance_olaysiz_ya_da_sinifsiz_olayla_cagrilamaz(depo):
+    """`olay` isteğe bağlıyken olaysız çağrı dönem sınıfı ayrımından önceki
+    kusurlu davranışı alıyordu (ölçüldü 2026-12-14): cüzdanı OLMAYAN
+    hesaba bitişsiz çağrı 100 haklı cüzdan doğurdu — silinmiş hesabın
+    verisi, devirle de yeni hesaba taşınan hak. Sınıfsız tür (ör.
+    EXPIRATION) de aynı yola düşerdi; ikisi de yazım YAPMADAN reddedilir."""
+    with pytest.raises(TypeError):
+        wallet.reset_allowance("u1", None)
+    with pytest.raises(ValueError):
+        wallet.reset_allowance("u1", None, olay="EXPIRATION")
+    with pytest.raises(ValueError):
+        wallet.reset_allowance("u1", None, olay=None)
+    assert _cuzdan(depo) == {}
 
 
 # ---------------------------------------------------------------------------
@@ -1193,6 +1212,28 @@ def test_devir_webhook_tekrarinda_bakiyeyi_BOZMAZ(depo):
     assert hedef["purchased"] == 400
     assert hedef["allowance"] == 250
     assert hedef["allowanceExpiresAt"] == ileri
+
+
+def test_devir_tekrarinda_arada_kaynaga_yuklenen_krediyi_SILMEZ(depo):
+    """musluk-6 (ölçüldü: A=0, B=50, 100 kredi yok). Tekrar koruması yalnız
+    HEDEF defterindeydi: aynı olayın ikinci geçişinde hedef atlanıyor ama
+    okunan kaynak yine sıfırlanıyordu. Arada kaynağa yüklenen kredi bu
+    devrin parçası değil; ikinci geçiş ona dokunmamalı."""
+    depo["users/a/private/wallet"] = {"allowance": 0, "purchased": 50}
+    client = SahteClient(depo)
+
+    wallet.transfer_wallet(client, ["a"], ["b"], event_id="ev-x")
+    depo["users/a/private/wallet"] = {
+        **depo["users/a/private/wallet"],
+        "purchased": depo["users/a/private/wallet"]["purchased"] + 100}
+    wallet.transfer_wallet(client, ["a"], ["b"], event_id="ev-x")
+
+    assert _cuzdan(depo, "a")["purchased"] == 100
+    assert _cuzdan(depo, "b")["purchased"] == 50
+    # Başka bir devir olayı kaynağı yine boşaltır: koruma olay başına.
+    wallet.transfer_wallet(client, ["a"], ["b"], event_id="ev-y")
+    assert _cuzdan(depo, "a")["purchased"] == 0
+    assert _cuzdan(depo, "b")["purchased"] == 150
 
 
 def test_devir_cuzdansiz_kaynak_hedefi_SIFIRLAMAZ(depo):

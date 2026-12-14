@@ -147,8 +147,8 @@ metnini taşıyor. Dil sızıntısına karşı ayrı bir muhafız test dosyası 
 >   "will my illness get better?" to see the safety gate return a fixed
 >   response without calling the model.
 > - *Profile → Notifications* — per-type toggles and quiet hours.
-> - *Profile → Delete account* — in-app account deletion, as required by
->   5.1.1(v).
+> - *Profile → Account → Delete account* — in-app account deletion, as
+>   required by 5.1.1(v). It is at the bottom of the Account screen.
 >
 > **Purchases.** A single monthly auto-renewing subscription. Renewal terms,
 > price, cancellation instructions and links to the Terms and Privacy Policy
@@ -183,11 +183,19 @@ bağlantısı yok.
 
 ### 4.4 Guideline 5.1.1(v) — Account Deletion
 
-Uygulama içinden hesap silme mevcut: **Profil → Hesabı sil**. Menü arkasında
-gizli değil, ana profil ekranında. Ne silineceği ve ne silinmeyeceği
+Uygulama içinden hesap silme mevcut: **Profil → Hesap → Hesabı sil**. Profil
+sekmesinden iki dokunuş: profilin dördüncü satırı "Hesap" ayrı bir ekran açar,
+"Hesabı sil" o ekranın son satırıdır (2026-12-13'ten beri; eski hâlde Kişisel
+bilgiler formunun dibinde küçük bir düğmeydi ve bu not "ana profil ekranında"
+diyordu — yanlıştı). İngilizce nottaki "at the bottom of the Account screen"
+cümlesi İKİ düzen için de doğru, bilerek "last row" değil: App Store
+Connect'teki iOS 1.20.0 (54) (`6a4c47c`) bu turdan ÖNCE derlendi ve orada
+Hesap satırı Kişisel bilgiler formunu açıyor, silme formun dibindeki
+düğme. Ne silineceği ve ne silinmeyeceği
 (şikayet kayıtları) açıkça yazılı; abonelik iptalinin ayrı yapılması gerektiği
 uyarısı var.
 
+- `apps/mobile/lib/features/profile/hesap_ekrani.dart` (giriş satırı)
 - `apps/mobile/lib/features/profile/delete_account.dart`
 - `backend/services/account_service.py`
 

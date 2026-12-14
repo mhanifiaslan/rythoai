@@ -29,6 +29,7 @@ import 'package:rytho/features/profile/birth_record_screen.dart';
 import 'package:rytho/features/profile/delete_account.dart';
 import 'package:rytho/features/profile/diary_screen.dart';
 import 'package:rytho/features/profile/feedback_screen.dart';
+import 'package:rytho/features/profile/hesap_ekrani.dart';
 import 'package:rytho/features/profile/profile_screen.dart';
 import 'package:rytho/features/profile/profile_sections.dart'
     show NotificationSettingsScreen;
@@ -76,7 +77,17 @@ const _profil = <String, dynamic>{
   'quietTo': 8,
 };
 
-Future<void> _darEkranda(WidgetTester tester, Widget home) async {
+/// Abone hâli: mağaza ürünü olan gerçek abone (ürünsüz `active: true`
+/// FORCE_PLUS'tır; eski fikstür onu "abone" diye adlandırıyordu).
+const _abone =
+    SubscriptionStatus(active: true, productId: 'rytho_plus_monthly');
+
+Future<void> _darEkranda(
+  WidgetTester tester,
+  Widget home, {
+  PlusTeklifKitlesi kitle = PlusTeklifKitlesi.abone,
+  SubscriptionStatus abonelik = _abone,
+}) async {
   final dio = Dio(BaseOptions(baseUrl: 'https://test.invalid'))
     ..httpClientAdapter = _SahteAdapter();
   // Yükseklik gerçekçi: kısa tutmak ölçmek istemediğimiz DİKEY taşmaları
@@ -88,8 +99,11 @@ Future<void> _darEkranda(WidgetTester tester, Widget home) async {
     overrides: [
       apiProvider.overrideWithValue(dio),
       profileProvider.overrideWith((ref) => Stream.value(_profil)),
-      subscriptionProvider.overrideWith(
-          (ref) async => const SubscriptionStatus(active: true)),
+      subscriptionProvider.overrideWith((ref) async => abonelik),
+      // Sınıflandırıcı `authStateProvider` üzerinden Firebase ister; kitle
+      // burada doğrudan verilir (sky_hiyerarsi_test deseni).
+      plusTeklifKitlesiProvider.overrideWithValue(kitle),
+      uygulamaSurumuProvider.overrideWith((ref) async => '1.20.0 (54)'),
       walletProvider.overrideWith((ref) async => const WalletStatus(
           allowance: 287, purchased: 1000, monthlyAllowance: 300)),
       // Band GÖRÜNÜR hâlde ölçülür: en uzun hâl bu.
@@ -129,13 +143,37 @@ Future<void> _sonunaKadar(WidgetTester tester, {required String neden}) async {
 }
 
 void main() {
-  testWidgets('Profil taşmaz', (tester) async {
-    await _darEkranda(tester, ProfileScreen(kullanici: () => null));
-    tasmaYok(tester, neden: 'profil 320 dp × 1,3 ölçekte taşıyor');
-    expect(find.text('7 Mart 1988'), findsOneWidget);
-    await _sonunaKadar(tester, neden: 'profilin alt grupları taşıyor');
+  // Rytho+ satırının en uzun hâli kitleye göre değişiyor (teklifte alt yazı
+  // + bakiye, abonede "Rytho+ · 1.287 kredi"); her hâl ayrı ölçülür.
+  for (final (kitle, abonelik) in [
+    (PlusTeklifKitlesi.abone, _abone),
+    (
+      PlusTeklifKitlesi.deneme,
+      const SubscriptionStatus(active: true, trialDaysLeft: 2)
+    ),
+    (PlusTeklifKitlesi.eskiAbone, SubscriptionStatus.none),
+    (PlusTeklifKitlesi.ucretsiz, SubscriptionStatus.none),
+    (PlusTeklifKitlesi.bilinmiyor, SubscriptionStatus.bilinmiyor),
+  ]) {
+    testWidgets('Profil taşmaz — ${kitle.name}', (tester) async {
+      await _darEkranda(tester, ProfileScreen(kullanici: () => null),
+          kitle: kitle, abonelik: abonelik);
+      tasmaYok(tester, neden: 'profil 320 dp × 1,3 ölçekte taşıyor');
+      expect(find.text('7 Mart 1988'), findsOneWidget);
+      await _sonunaKadar(tester, neden: 'profilin satırları taşıyor');
+      expect(find.text(_tr.accountSection), findsOneWidget);
+      expect(find.text(_tr.accountRowSubtitle), findsOneWidget);
+    });
+  }
+
+  testWidgets('Hesap ekranı taşmaz; son satır Hesabı sil', (tester) async {
+    await _darEkranda(tester, HesapEkrani(kullanici: () => null));
+    tasmaYok(tester, neden: 'Hesap ekranı 320 dp × 1,3 ölçekte taşıyor');
+    expect(find.text('@zeynepaslanogullari'), findsOneWidget);
+    await _sonunaKadar(tester, neden: 'Hesap ekranının altı taşıyor');
     expect(find.text(_tr.signOut), findsOneWidget);
-    expect(find.text(_tr.about), findsOneWidget);
+    expect(find.text(_tr.deleteAccount), findsOneWidget);
+    expect(find.text('1.20.0 (54)'), findsOneWidget);
   });
 
   testWidgets('Doğum kaydı taşmaz', (tester) async {
@@ -145,6 +183,9 @@ void main() {
     expect(find.text(_tr.save), findsOneWidget);
     expect(find.text(_tr.birthTime), findsOneWidget);
     expect(find.text('04:30'), findsOneWidget);
+    // Yaşadığın şehir profilin üst düzeyinden buraya indi (2026-12-13).
+    expect(find.text(_tr.residenceCityTitle), findsOneWidget);
+    expect(find.text('Hochschwarzwald'), findsOneWidget);
   });
 
   testWidgets('Bildirim ayarları (band açık) taşmaz', (tester) async {

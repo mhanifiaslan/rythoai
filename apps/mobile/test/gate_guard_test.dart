@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rytho/core/app_config.dart' show mustForceUpdateProvider;
 import 'package:rytho/core/device_session.dart';
 import 'package:rytho/core/gate_guard.dart';
+import 'package:rytho/core/plus_teklif.dart' show surecteSatinAlindiProvider;
 import 'package:rytho/core/providers.dart' show authStateProvider;
 
 /// Zorunlu güncelleme kapısının test anahtarı; gerçek sağlayıcı açılış
@@ -174,6 +175,26 @@ void main() {
       expect(find.byKey(_basili), findsNothing,
           reason: 'silinen hesabın Hesap sayfası girişin üstünde kalıyordu');
       expect(find.byKey(_kok), findsOneWidget);
+    });
+
+    testWidgets('açık → kapalı: süreçteki satın alma bayrağı da kalkar (sonra '
+        'giren hesabın teklif yüzeylerini gizlemez)', (tester) async {
+      final h = _Harness();
+      addTearDown(h.oturum.close);
+      await tester.pumpWidget(h.build());
+      addTearDown(h.kap.dispose);
+      h.oturum.add(_SahteKullanici());
+      await tester.pumpAndSettle();
+      h.kap.read(surecteSatinAlindiProvider.notifier).state = true;
+
+      // Oturum açıkken yeniden yayın bayrağa dokunmaz.
+      h.oturum.add(_SahteKullanici());
+      await tester.pumpAndSettle();
+      expect(h.kap.read(surecteSatinAlindiProvider), isTrue);
+
+      h.oturum.add(null);
+      await tester.pumpAndSettle();
+      expect(h.kap.read(surecteSatinAlindiProvider), isFalse);
     });
 
     testWidgets('soğuk açılış (yükleme → çıkışlı) yığına dokunmaz',

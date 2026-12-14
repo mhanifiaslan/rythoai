@@ -1829,7 +1829,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phoneNoCodeHelp =>
-      'If the SMS still hasn\'t arrived it may be a carrier delay. Check your number, resend the code, or skip this step and verify later from Profile → Sign-in methods.';
+      'If the SMS still hasn\'t arrived it may be a carrier delay. Check your number, resend the code, or skip this step and verify later from Profile → Account → Sign-in methods.';
 
   @override
   String get phoneRegionUnsupported =>
@@ -2316,7 +2316,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diaryDeleteTitle => 'Delete this entry?';
 
   @override
-  String get profileSectionAccount => 'Account';
+  String get accountGroupYours => 'Your account';
+
+  @override
+  String get accountRowSubtitle =>
+      'Personal details, privacy, language, feedback';
+
+  @override
+  String get personalInfo => 'Personal details';
+
+  @override
+  String get profilePlusFreeSubtitle => 'Personal readings and reports';
+
+  @override
+  String profilePlusTrialDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days left',
+      one: '1 day left',
+    );
+    return 'Trial · $_temp0';
+  }
 
   @override
   String get profileSectionPrefs => 'Preferences';
@@ -2391,7 +2412,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String blockUserConfirmBody(String name) {
-    return '$name won\'t be able to send you friend requests or reactions; your friendship or pending request is removed. You can unblock them in Profile > Privacy > Blocked users.';
+    return '$name won\'t be able to send you friend requests or reactions; your friendship or pending request is removed. You can unblock them in Profile > Account > Privacy > Blocked users.';
   }
 
   @override
@@ -3065,7 +3086,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trialBannerLastDay =>
-      'All Rytho+ features unlocked — today is the last day.';
+      'All Rytho+ features unlocked — the last 24 hours of your trial.';
+
+  @override
+  String get paywallTrialEnded =>
+      'Your trial has ended. Your daily sign reading and the sky stay open.';
 
   @override
   String chartWheelSemantics(int rings, int aspects) {
@@ -3491,4 +3516,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readingFullToggle => 'The full reading';
+
+  @override
+  String personalReadingLockedBodyWithSignNoTime(String sign) {
+    return 'The general $sign reading lives in the story ring. With Rytho+ this one is written from your own birth chart.';
+  }
+
+  @override
+  String get plusPillLabel => 'Rytho+';
+
+  @override
+  String get plusPillSemantics => 'See Rytho+ plans';
+
+  @override
+  String get plusInviteSeePlans => 'See plans';
+
+  @override
+  String get plusInviteNotNow => 'Not now';
+
+  @override
+  String get plusInviteTrialTitle => 'The last 24 hours of your trial';
+
+  @override
+  String get plusInviteTrialBody =>
+      'Nothing is charged when it ends, and no card is needed. Personal readings close; your daily sign reading and the sky stay open.';
+
+  @override
+  String get plusInviteKeepExploring => 'Keep exploring';
+
+  @override
+  String get plusInviteFreeTitle => 'Let your readings come from your chart';
+
+  @override
+  String get plusInviteFreeBody =>
+      'The sign reading in the story ring is the same for everyone of that sign. Rytho+ reads each day through your own birth chart.';
+
+  @override
+  String plusInviteFreeBodyWithSign(String sign) {
+    return 'The $sign reading in the story ring is the same for everyone of that sign. Rytho+ reads each day through your own birth chart.';
+  }
+
+  @override
+  String plusInviteBasis(String moon, String rising) {
+    return 'Moon: $moon · Rising: $rising';
+  }
+
+  @override
+  String get plusInviteExplore => 'Explore Rytho+';
+
+  @override
+  String get plusInviteLapsedTitle => 'Your Rytho+ membership has ended';
+
+  @override
+  String get plusInviteLapsedBody =>
+      'Your personal readings reopen with Rytho+. Your daily sign reading and the sky are always open.';
 }

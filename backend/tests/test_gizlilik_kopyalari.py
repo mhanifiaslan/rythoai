@@ -935,7 +935,16 @@ def test_politika_bugunku_saglayiciyi_adiyla_anar(kopya):
 
 
 #: "Profil > Gizlilik" menü yolu — webde ok imiyle de yazılıyor.
-_GIZLILIK_MENUSU = re.compile(r"Profile?\s*(?:>|→)\s*(?:Gizlilik|Privacy)")
+#:
+#: Ara düğüm İSTEĞE BAĞLI (en çok iki, her biri kelime ve boşluk): Gizlilik
+#: 2026-12-13'ten beri Hesap ekranında (sahip onayı) ve uygulama kopyası
+#: "Profil > Hesap > Gizlilik" diyor. Desen yalnız "Profil > Gizlilik"i
+#: tanısaydı kırılmazdı ama KÖRLEŞİRDİ: yapay zeka bölümüne "Profil > Hesap
+#: > Gizlilik" yazılsa bekçi yeşil kalırdı. Ara düğüm noktalama taşımaz —
+#: cümle sınırını aşıp alakasız bir "Gizlilik"e uzanmasın diye.
+_GIZLILIK_MENUSU = re.compile(
+    r"Profile?\s*(?:>|→)\s*(?:[\w ]{1,30}?\s*(?:>|→)\s*){0,2}"
+    r"(?:Gizlilik|Privacy)")
 
 #: Yapay zekanın anılışı, dile göre. EN'de "AI" KELİME olarak aranır: alt
 #: dize olarak büyük harfli başka sözcüklere takılırdı (CLAUDE.md §5).
@@ -952,7 +961,8 @@ def test_gizlilik_menusu_yapay_zekayla_yalniz_yuz_okumada(kopya):
     anahtarı) yalnız yapay zeka bölümünde aranıyordu. Aynı cümle bildirim
     ya da saklama bölümüne taşınsa — kullanıcıya olmayan bir anahtarı vaat
     ederek — o bekçi görmezdi. Yüz okuma istisna: rızası gerçekten Profil >
-    Gizlilik'ten geri alınıyor ve yorumu yapay zeka yazıyor.
+    Hesap > Gizlilik'ten geri alınıyor (2026-12-13'e kadar ara düğümsüz)
+    ve yorumu yapay zeka yazıyor.
     """
     yuz = _BASLIKLAR[kopya]["yuz"]
     bolumler = _politika_bolumleri(kopya)
@@ -965,6 +975,43 @@ def test_gizlilik_menusu_yapay_zekayla_yalniz_yuz_okumada(kopya):
         f"birlikte anıyor. Yapay zeka onayının Profil > Gizlilik'te bir "
         f"anahtarı YOK (sahip kararı 2026-10-22); geri alma yolu hesap "
         f"silme.")
+
+
+@pytest.mark.parametrize("metin, eslesir", [
+    ("Profil > Gizlilik", True),
+    ("Profil → Gizlilik", True),
+    ("Profile > Privacy", True),
+    ("Profil > Hesap > Gizlilik", True),
+    ("Profil → Hesap → Gizlilik", True),
+    ("Profile > Account > Privacy", True),
+    ("Profil > Hesap > Gizlilik > Engellenenler", True),
+    ("Profil > Hesap > Hesabı sil", False),
+    ("Profil > Bildirimler", False),
+    ("Profil > Bildirimler. Gizlilik", False),
+])
+def test_gizlilik_menusu_ara_dugumu_gorur(metin, eslesir):
+    """Desen yeni yolu da eski yolu da tanır, Gizlilik'e varmayanı tanımaz.
+
+    Son vaka cümle sınırı: ara düğüm noktalama taşısaydı "Profil >
+    Bildirimler." ile sonraki cümlenin "Gizlilik"i tek yol sayılırdı.
+    """
+    assert bool(_GIZLILIK_MENUSU.search(metin)) is eslesir, metin
+
+
+@pytest.mark.parametrize("kopya", ("uygulama TR", "uygulama EN"))
+def test_gizlilik_menusu_uygulama_yuz_bolumunu_gorur(kopya):
+    """Körlük bekçisi: desen, BUGÜNKÜ yolu yüz okuma bölümünde bulur.
+
+    Yasak bekçisi ("yapay zekayla yalnız yüz okumada") olumsuz bir iddia:
+    desen metindeki yolu hiç tanımaz hâle gelse ihlal listesi boş kalır ve
+    yeşil yanar. Bu test o körlüğü kırmızıya çevirir. Yalnız uygulama
+    kopyaları: web yüz okuma bölümleri menü yolu taşımıyor (2026-12-13'te
+    okundu).
+    """
+    yuz = _govde(kopya, "yuz")
+    assert _GIZLILIK_MENUSU.search(yuz), (
+        f"{kopya}: yüz okuma bölümünde Gizlilik menü yolu bulunamadı — "
+        f"metin değiştiyse desen de güncellenmeli, yoksa yasak bekçisi kör")
 
 
 #: Yapay zeka bölümünde sayılan özellik adları EKRANDAKİ adlarla, ARB'den.

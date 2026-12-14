@@ -844,7 +844,7 @@
       }
     }
   },
-  "phoneNoCodeHelp": "If the SMS still hasn't arrived it may be a carrier delay. Check your number, resend the code, or skip this step and verify later from Profile → Sign-in methods.",
+  "phoneNoCodeHelp": "If the SMS still hasn't arrived it may be a carrier delay. Check your number, resend the code, or skip this step and verify later from Profile → Account → Sign-in methods.",
   "phoneRegionUnsupported": "Right now we can only send codes to numbers starting with +90.",
   "phoneChangeNumber": "Change number",
   "phoneLinkedDone": "Your phone is verified.",
@@ -1004,7 +1004,12 @@
   "diaryDeleted": "Entry deleted.",
   "diaryFootnote": "Your entries are visible only to you and feed Rytho's chat memory. Deleting your account deletes them all.",
   "diaryDeleteTitle": "Delete this entry?",
-  "profileSectionAccount": "Account",
+  "accountGroupYours": "Your account",
+  "accountRowSubtitle": "Personal details, privacy, language, feedback",
+  "personalInfo": "Personal details",
+  "profilePlusFreeSubtitle": "Personal readings and reports",
+  "profilePlusTrialDays": "Trial · {days, plural, =1{1 day left} other{{days} days left}}",
+  "@profilePlusTrialDays": { "placeholders": { "days": { "type": "int" } } },
   "profileSectionPrefs": "Preferences",
   "feedbackTitle": "Feedback",
   "feedbackLead": "A bug, an idea or something on your mind — it reaches us directly.",
@@ -1027,7 +1032,7 @@
   "removeFriendConfirmTitle": "Remove friend",
   "removeFriendConfirmBody": "{name} leaves your list and shared readings close. You can add them again later.",
   "blockUserConfirmTitle": "Block",
-  "blockUserConfirmBody": "{name} won't be able to send you friend requests or reactions; your friendship or pending request is removed. You can unblock them in Profile > Privacy > Blocked users.",
+  "blockUserConfirmBody": "{name} won't be able to send you friend requests or reactions; your friendship or pending request is removed. You can unblock them in Profile > Account > Privacy > Blocked users.",
   "requestMoreActions": "Block or report",
   "userBlockedSnack": "{name} is blocked.",
   "blockFailed": "Couldn't save the block. Try again.",
@@ -1247,7 +1252,8 @@
   "trialBannerTitle": "Your trial is active",
   "trialBannerDays": "All Rytho+ features unlocked — {days, plural, =1{1 day left} other{{days} days left}}.",
   "@trialBannerDays": { "placeholders": { "days": { "type": "int" } } },
-  "trialBannerLastDay": "All Rytho+ features unlocked — today is the last day.",
+  "trialBannerLastDay": "All Rytho+ features unlocked — the last 24 hours of your trial.",
+  "paywallTrialEnded": "Your trial has ended. Your daily sign reading and the sky stay open.",
 
   "chartWheelSemantics": "Astrology wheel: {rings, plural, =1{1 ring} other{{rings} rings}}, {aspects, plural, =1{1 aspect} other{{aspects} aspects}}. Details in the position table below.",
   "@chartWheelSemantics": { "placeholders": { "rings": { "type": "int" }, "aspects": { "type": "int" } } },
@@ -1369,5 +1375,29 @@
   "solarReturnRealmPlanets": "Here: {gezegenler}",
   "solarReturnRealmsNoTime": "Without your birth time the year's realms can't be computed; the year's emotional climate is still below.",
   "solarReturnMoonClimate": "The year's emotional climate",
-  "readingFullToggle": "The full reading"
+  "readingFullToggle": "The full reading",
+  "personalReadingLockedBodyWithSignNoTime": "The general {sign} reading lives in the story ring. With Rytho+ this one is written from your own birth chart.",
+  "@personalReadingLockedBodyWithSignNoTime": {
+    "placeholders": { "sign": { "type": "String" } }
+  },
+  "plusPillLabel": "Rytho+",
+  "plusPillSemantics": "See Rytho+ plans",
+  "plusInviteSeePlans": "See plans",
+  "plusInviteNotNow": "Not now",
+  "plusInviteTrialTitle": "The last 24 hours of your trial",
+  "plusInviteTrialBody": "Nothing is charged when it ends, and no card is needed. Personal readings close; your daily sign reading and the sky stay open.",
+  "plusInviteKeepExploring": "Keep exploring",
+  "plusInviteFreeTitle": "Let your readings come from your chart",
+  "plusInviteFreeBody": "The sign reading in the story ring is the same for everyone of that sign. Rytho+ reads each day through your own birth chart.",
+  "plusInviteFreeBodyWithSign": "The {sign} reading in the story ring is the same for everyone of that sign. Rytho+ reads each day through your own birth chart.",
+  "@plusInviteFreeBodyWithSign": {
+    "placeholders": { "sign": { "type": "String" } }
+  },
+  "plusInviteBasis": "Moon: {moon} · Rising: {rising}",
+  "@plusInviteBasis": {
+    "placeholders": { "moon": { "type": "String" }, "rising": { "type": "String" } }
+  },
+  "plusInviteExplore": "Explore Rytho+",
+  "plusInviteLapsedTitle": "Your Rytho+ membership has ended",
+  "plusInviteLapsedBody": "Your personal readings reopen with Rytho+. Your daily sign reading and the sky are always open."
 }

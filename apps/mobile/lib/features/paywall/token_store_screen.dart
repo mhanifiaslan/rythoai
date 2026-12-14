@@ -45,6 +45,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
+import '../../core/plus_teklif.dart' show paraEkraniAcildi;
 import '../../core/purchase_errors.dart';
 import '../../core/subscription.dart';
 import '../../core/wallet.dart';
@@ -133,6 +134,16 @@ class TokenStoreScreen extends ConsumerStatefulWidget {
 
 class _TokenStoreScreenState extends ConsumerState<TokenStoreScreen> {
   String? _busyProductId;
+
+  @override
+  void initState() {
+    super.initState();
+    // Kredi mağazası da bir para ekranı: bu oturumun kesintisi ve Rytho+
+    // davetinin 72 saatlik sessizliği (core/plus_teklif.dart). Kredi biten
+    // kullanıcıya hemen ardından abonelik daveti açmak iki satışı üst üste
+    // bindirirdi.
+    paraEkraniAcildi(ref, takili: () => mounted);
+  }
 
   /// Seçili paketin kimliği; liste gelince en küçük paket önseçilir
   /// (paywall'da aylık önseçili — aynı kural: en düşük taahhüt).

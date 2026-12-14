@@ -919,6 +919,26 @@ sayımı atlıyordu.)*
   Crashlytics'te bu derlemenin dSYM UUID'si var (U26) ve `app-check-token`
   / `app-check-activate` kaydı yok (U30); StoreKit sandbox satın alma ve
   geri yükleme (C2).
+- **Satın alma testinde bilinmesi gerekenler** (ölçüldü 2026-12-13,
+  TestFlight 54, sandbox):
+  - TestFlight satın alması ÜRETİM backend'ine gider ve gerçek hesaba
+    gerçek Plus + gerçek kredi yazar (`revenueEvents`'te `environment
+    SANDBOX`). Test hesabı = gerçek kullanıcı kaydı.
+  - **İade deneme.** U16 (App Store iade/geri alma) canlıda değil; bugünkü
+    backend paket iadesini yok sayar — test kusuru yeniden üretir, yeni
+    bir şey ölçmez.
+  - **Sil → başka hesaba geri yükle** RevenueCat `TRANSFER` doğurur.
+    Canlı backend bunu karşılayamıyor (CLAUDE.md §6 "Silip geri gelen
+    abone"); onarım depoda ama canlıda değil, yalnız `REVENUECAT_API_KEY` +
+    `REVENUECAT_PROJECT_ID` sırları (`docs/konsol-gorevleri.md` §3a) ve
+    backend deploy'u ile çalışır. O zamana kadar bu senaryo Plus açmaz.
+  - TestFlight'ta aylık abonelik GÜNLÜK yenilenir: ilk `RENEWAL`
+    2026-12-14 06:51Z'de canlı backend'e (rev 00112) düştü, dönem sonu
+    tam 24 saat ileri (`expirationAt` 12-15 06:52Z), `private/subscription`
+    `active`, Plus açıldı; cüzdanda 95 hak = 100 − 07:02'deki 5 kredilik
+    doğum haritası raporu (Firestore, salt okuma). Bu, TRANSFER'de Plus alamayan hesabın İLK gerçek yenilemede
+    kendiliğinden düzeldiğini de gösterdi. Apple belgesine göre birkaç
+    yenilemeden sonra kendiliğinden kapanır — kaçıncıda kapandığı ölçülmedi.
 - Dış grup açılacaksa TestFlight → **Test Information** (beta açıklaması,
   geri bildirim e-postası, iletişim, demo hesap, "What to Test", gizlilik
   politikası URL'si — Apple belgesine göre dış test için gerekli,

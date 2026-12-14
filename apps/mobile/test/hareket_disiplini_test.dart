@@ -37,6 +37,7 @@ const _sureTavani = <String, int>{
   'lib/core/app_config.dart': 2, // uzak yapılandırma tazeleme
   'lib/core/device_session.dart': 1, // kilit yenileme
   'lib/core/notifications.dart': 1, // jeton eşitleme
+  'lib/core/plus_teklif.dart': 1, // teklif beklemesi: ilk değer görünsün (D2)
   'lib/core/providers.dart': 1, // profil akışı zaman aşımı
   'lib/core/subscription.dart': 13, // yoklama merdiveni + kaynak mağaza sınırı (U47)
   'lib/features/auth/forgot_password_screen.dart': 1, // geri sayım
@@ -101,8 +102,10 @@ void main() {
       // getirdi (U06 onay ×2, U47 kaynak mağaza) — hareket değil, dosya
       // tavanlarında gerekçeleriyle. 74 → 72 (aynı gün): U06'nın onay
       // sayfası ve durum sağlayıcısı kalktı (sahip kararı: onay yalnız
-      // kurulumda), iki zaman aşımı onlarla gitti.
-      expect(toplam, lessThanOrEqualTo(72));
+      // kurulumda), iki zaman aşımı onlarla gitti. 72 → 73 (2026-12-14,
+      // D2): Rytho+ teklifinin ilk değerden sonraki BEKLEMESİ — hareket
+      // değil, dosya tavanında gerekçesiyle.
+      expect(toplam, lessThanOrEqualTo(73));
     });
   });
 

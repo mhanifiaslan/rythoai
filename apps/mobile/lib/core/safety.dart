@@ -210,8 +210,8 @@ class EngellenenKullanici {
   final DateTime? at;
 }
 
-/// Engellenen kullanıcılar, herkese açık kartlarıyla (Profil > Gizlilik >
-/// Engellenenler).
+/// Engellenen kullanıcılar, herkese açık kartlarıyla (Profil > Hesap >
+/// Gizlilik > Engellenenler).
 ///
 /// Ad `publicProfiles/{uid}`den okunur — kural `get`'i girişli herkese
 /// açıyor, `users/{uid}` ise yalnız sahibine. Satırların kuruluşu

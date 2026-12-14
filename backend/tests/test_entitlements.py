@@ -549,8 +549,16 @@ def test_transfer_app_user_id_istemez(monkeypatch):
 
 
 @uygulama_gerekir
-def test_transfer_kaynaksizsa_erisim_acmaz(monkeypatch):
-    """Devredilecek kayit yoksa uydurma abonelik yazilmamali."""
+def test_transfer_kaynaksiz_ve_rest_kapaliyken_erisim_acmaz_zombi_yazmaz(
+        monkeypatch):
+    """Devredilecek kayit yoksa uydurma abonelik yazilmamali.
+
+    2026-12-13'ten beri kaynaksiz devir RevenueCat REST'e soruyor
+    (tests/test_transfer_rest.py). Burada REST KAPALI (conftest pini
+    anahtari bosaltiyor): uretimde anahtar tanimsizken ayni dal kosar.
+    Silinmis kaynaga devir izi yazilmamali — uretimde
+    `users/A/private/subscription` zombisi tam boyle dogdu (olculdu).
+    """
     store = _SahteFirestore()
     yanit = _transfer_gonder(monkeypatch, store, {
         "type": "TRANSFER",
@@ -560,10 +568,16 @@ def test_transfer_kaynaksizsa_erisim_acmaz(monkeypatch):
 
     assert yanit.status_code == 200
     assert yanit.json()["active"] is False
+    assert yanit.json()["reason"] == "rest-anahtari-yok"
     assert "yeni/subscription" not in store.dokumanlar
-    # Devir artik abonelik yazimindan ONCE kostugu icin bos cuzdan dokumani
-    # da uretilmemeli (bkz. core/wallet.py transfer_wallet).
-    assert "yeni/wallet" not in store.dokumanlar
+    assert "yok/subscription" not in store.dokumanlar
+    # Cuzdan devri bos cuzdan dokumani URETMEZ (bkz. core/wallet.py
+    # transfer_wallet). Hedefin cuzdaninda yalniz TARIHSIZ tutma durur
+    # (2026-12-14, musluk-3): REST X'i veremedi, hedefe dusen ilk tarihli
+    # olay silinmis kaynakta harcanmis donemi yeniden vermesin. Bakiye ve
+    # tarih YOK.
+    assert set(store.dokumanlar["yeni/wallet"]) == {
+        "hakVerilmeyenDonemTarihsiz", "updatedAt"}
 
 
 @uygulama_gerekir

@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 import 'package:purchases_flutter/purchases_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'providers.dart';
@@ -637,6 +636,153 @@ bool? aynadakiAbonelik(Object? govde) {
 bool paywallKarariVerilebilir(AsyncValue<SubscriptionStatus> durum) =>
     !durum.isLoading && (durum.value?.okunabildi ?? false);
 
+/// Rytho+ TEKLİFİNİN muhatabı — beş hâl, tek sınıflandırıcı.
+///
+/// [PlusHali] ile aynı soru DEĞİL ve ikisini karıştırmak satış yüzeylerinin
+/// asıl kusurunu yeniden doğururdu. [PlusHali] "Plus kapısı açık mı" diye
+/// sorar ve sunucu denemesindeki kullanıcıya da `abone` der — doğru, çünkü
+/// kapılar denemede gerçekten açık (`entitlements.is_subscriber`). Teklif ise
+/// tam o kullanıcıya gösterilebilmeli: `active`e bakan her teklif ya
+/// denemedekine HİÇ görünmez (2026-12-13'e kadarki hâl: tanıtım `active`e
+/// bağlıydı ve deneme boyunca Plus'a tek yol Profil → Abonelik'ti; kilit
+/// kartı ve Atlas rozeti bugün de `active`e bağlı — onlar teklif değil
+/// kapı) ya da gerçek aboneye de görünür.
+///
+/// Denemedeki kullanıcı bir tur boyunca üç ekranda üç ayrı ölçütle
+/// adlandırıldı: profil özeti `active`e bakıp ona "Rytho+" diyordu, Abonelik
+/// ekranı `active && ürün kimliği boş` ile, paywall geri sayımı
+/// `trialDaysLeft` ile "deneme" diyordu. Teklif yüzeyleri, profilin Rytho+
+/// satırı ve Abonelik ekranı (eldeki durum için [durumunKitlesi]) bu yüzden
+/// YALNIZ bunu okur; dördüncü bir ölçüt kurulmaz.
+enum PlusTeklifKitlesi {
+  /// Cevap yok, okunamadı, hata ya da oturum yok. Hiçbir teklif çizilmez,
+  /// hiçbir sayaç yanmaz: "bilmiyorum"u "abone değil" saymak ödemiş
+  /// kullanıcıya satış ekranı açar. Bu depoda üç kez yaşanan hata sınıfı:
+  /// [SubscriptionStatus.okunabildi], `WalletStatus.bilinmiyor` ve
+  /// [paywallKarariVerilebilir] aynı dersin ürünü ([PlusHali]'nın gerekçesi).
+  bilinmiyor,
+
+  /// Sunucu `active` dedi ve deneme günü YOK: mağaza abonesi, iptal edip
+  /// süresi süren, `RYTHO_FORCE_PLUS`. Hiçbir teklif görmez.
+  ///
+  /// Ödeme sorunu (`BILLING_ISSUE`) bu hâlde yalnız kaydın `expiresAt`ine
+  /// KADAR kalır: webhook olayın `expiration_at_ms`ini yazıyor ve
+  /// `get_subscription` o an geçince kaydı `active`ine bakmadan "süresi
+  /// geçti" döndürüyor — mağaza ek süre tanısa bile kişi [eskiAbone]'ye
+  /// düşer (backend kodunda okundu 2026-12-14; gerçek bir olayda ÖLÇÜLMEDİ).
+  abone,
+
+  /// Sunucu denemesi (OT6): `active` ve [SubscriptionStatus.trialDaysLeft]
+  /// dolu.
+  deneme,
+
+  /// Abone değil ama kayıtta ürün kimliği var: süresi geçen ya da iade
+  /// edilen mağaza aboneliğinin kaydı ürün kimliğini taşımaya devam ediyor
+  /// (webhook her olayda `productId` yazıyor, `get_subscription` süresi
+  /// geçmiş kayıtta da onu döndürüyor).
+  ///
+  /// ⚠️ Sunucu "süresi geçti"yi NEDENİNDEN ayırmıyor (`/billing/status`
+  /// `lastEvent` döndürmüyor): gerçekten biten abonelik, mağazanın ek
+  /// süresindeki ödeme sorunu ve dönem sonundan sonra gecikmiş yenileme
+  /// webhook'u burada aynı görünür. Kendiliğinden açılan "sona erdi"
+  /// daveti bu yüzden önce mağazaya sorar ([magazaYetkisiniOku]).
+  eskiAbone,
+
+  /// Abone değil, ürün kimliği yok. "Deneme bitti" ile "hiç denemesi
+  /// olmadı" burada AYRILAMAZ: sunucu `trial_days_left`i yalnız deneme
+  /// sürerken dolduruyor ve istemci tarih hesabı yapmıyor. O ayrım gerekirse
+  /// cihazdaki kayıttan gelir; bu sınıflandırıcı uydurmaz.
+  ucretsiz;
+
+  /// Teklif yüzeylerinden (başlık hapı, profil satırı, davet, tanıtım)
+  /// birini görebilir mi? Küme TEK yerde: yüzeyler ayrı ayrı `!= abone`
+  /// yazsaydı `bilinmiyor`u unutan ilk yüzey, yüklenme anında ödemiş
+  /// kullanıcıya teklif çizerdi.
+  bool get teklifGorur => switch (this) {
+        PlusTeklifKitlesi.deneme ||
+        PlusTeklifKitlesi.eskiAbone ||
+        PlusTeklifKitlesi.ucretsiz =>
+          true,
+        PlusTeklifKitlesi.bilinmiyor || PlusTeklifKitlesi.abone => false,
+      };
+}
+
+/// [PlusTeklifKitlesi] kararı — SAF işlev ([plusHaliniOku] ile aynı
+/// gerekçe: sağlayıcıyı koşturmak sahte bir Firebase `User`ı isterdi).
+///
+/// **Oturum da sorulur.** Soğuk açılışta oturum henüz geri yüklenmemişken
+/// [subscriptionProvider] `SubscriptionStatus.none` ile BAŞARIYLA
+/// tamamlanıyor (`okunabildi` true, `active` false); yalnız aboneliğe bakan
+/// bir sınıflandırıcı o pencerede gerçek aboneye `ucretsiz` derdi. Bilinmezlik
+/// pencerelerinin tanımı [plusHaliniOku]'da tek yerde duruyor; burada yeniden
+/// yazılmıyor, onun `bilinmiyor`u aynen devralınıyor — oraya eklenen yeni bir
+/// pencere teklifi de kendiliğinden susturur.
+///
+/// **Deneme ölçütü `trialDaysLeft`, `isTrial` DEĞİL.** Sunucu `is_trial`ı
+/// mağaza kaydının `period_type == TRIAL`ından da doldurur; mağaza
+/// denemesindeki kişi süre bitince ücretlendirilecek bir ABONEDİR, ona teklif
+/// aboneye teklif olurdu. `trial_days_left` ise yalnız mağaza aboneliği
+/// aktif DEĞİLKEN hesaplanıyor (`api/billing.py` `status`), yani tam olarak
+/// sunucu denemesini işaretliyor. Ürün kimliğine de bakılmıyor: denemede
+/// satın alıp iade eden hesabın kaydında ürün kimliği kalıyor ama denemesi
+/// sürüyor — ürün kimliğiyle "abone" saymak ona teklifi hiç göstermezdi.
+PlusTeklifKitlesi plusTeklifKitlesi({
+  required AsyncValue<Object?> oturum,
+  required AsyncValue<SubscriptionStatus> abonelik,
+}) {
+  if (plusHaliniOku(oturum: oturum, abonelik: abonelik) ==
+      PlusHali.bilinmiyor) {
+    return PlusTeklifKitlesi.bilinmiyor;
+  }
+  // [plusHaliniOku] oturumsuz durumu "bilinen olumsuz" sayıyor — kilit için
+  // doğru, teklif için değil: muhatabı olmayan teklif olmaz. `ucretsiz`
+  // dönseydi çıkışla giriş sayfası arasındaki karede hap ve sayaç
+  // oturumsuz bir duruma göre karar verirdi.
+  if (oturum.value == null) return PlusTeklifKitlesi.bilinmiyor;
+  // Riverpod 3'te hata ÖNCEKİ değeri taşıyabiliyor ve [plusHaliniOku] onu
+  // geçerli sayıyor; teklif bayat bir "abone değil" üzerine kurulmaz.
+  if (abonelik.hasError) return PlusTeklifKitlesi.bilinmiyor;
+  return durumunKitlesi(abonelik.requireValue);
+}
+
+/// ELDEKİ bir durumun kitlesi — [plusTeklifKitlesi]'nin oturum ve yüklenme
+/// pencereleri ayıklandıktan SONRAKİ yarısı.
+///
+/// NEDEN ayrı: Abonelik ekranı yüklenme ve okunamama hâllerini kendi
+/// üç dallı `switch`inde zaten ayırıyor ve oturum açılmadan oraya
+/// ulaşılamıyor; elinde OKUNMUŞ bir durum var. Tam sınıflandırıcıyı
+/// izleseydi `authStateProvider` üzerinden Firebase isterdi. Ama ürün
+/// kimliği ve deneme günü kararı ekranda ikinci kez yazılırsa "deneme"
+/// yeniden iki ölçüte bölünür — bugünkü kusurun kaynağı tam buydu
+/// (Abonelik ekranı `active && ürün kimliği boş` diyordu ve FORCE_PLUS
+/// hesabını, denemede satın alıp iade edeni yanlış adlandırıyordu). Karar
+/// bu yüzden burada tek kopya; [plusTeklifKitlesi] de buraya iner.
+PlusTeklifKitlesi durumunKitlesi(SubscriptionStatus durum) {
+  // Sunucuya ulaşılamadı: "abone değil" demek yalan olurdu
+  // ([SubscriptionStatus.okunabildi] gerekçesi).
+  if (!durum.okunabildi) return PlusTeklifKitlesi.bilinmiyor;
+  if (durum.active) {
+    return durum.trialDaysLeft == null
+        ? PlusTeklifKitlesi.abone
+        : PlusTeklifKitlesi.deneme;
+  }
+  final urun = durum.productId;
+  return urun != null && urun.isNotEmpty
+      ? PlusTeklifKitlesi.eskiAbone
+      : PlusTeklifKitlesi.ucretsiz;
+}
+
+/// Uygulamanın teklif kitlesi — teklif yüzeylerinin okuyacağı TEK sağlayıcı.
+///
+/// ⚠️ [subscriptionProvider] üzerinden `apiProvider`'ı izliyor: `api.dart`
+/// interceptor'ından OKUNMAZ, okunursa `CircularDependencyError` (bulgu B10;
+/// interceptor'ın okuyabildiği tek kopya [aboneAynasiProvider]).
+final plusTeklifKitlesiProvider =
+    Provider<PlusTeklifKitlesi>((ref) => plusTeklifKitlesi(
+          oturum: ref.watch(authStateProvider),
+          abonelik: ref.watch(subscriptionProvider),
+        ));
+
 /// Kullanıcıya sunulacak plan tipleri.
 ///
 /// RevenueCat teklifinde başka paketler tanımlı olsa da uygulama yalnızca
@@ -726,6 +872,59 @@ Future<Store?> abonelikKaynakMagazasi(MusteriBilgisiGetirici? getirici) async {
     return null;
   }
 }
+
+/// Mağazanın (RevenueCat) Rytho+ yetkisi hakkında söylediği.
+enum MagazaYetkisi {
+  /// Mağaza yetki VERİYOR (ek süre, gecikmiş yenileme dahil).
+  acik,
+
+  /// Mağaza yetki vermiyor.
+  kapali,
+
+  /// Soruldu ama cevap gelmedi (ağ, zaman aşımı, SDK hatası).
+  bilinmiyor,
+
+  /// Bu derlemede mağaza yapılandırılmamış: sorulacak kimse yok
+  /// ([billingConfigured] false). Satın alma da zaten "kullanılamıyor" der.
+  magazaYok,
+}
+
+/// Mağazaya Rytho+ yetkisini sorar — sunucunun "süresi geçti" dediği bir
+/// kişiye KENDİLİĞİNDEN teklif açmadan önce.
+///
+/// NEDEN: sunucu süresi geçen kaydı nedeninden ayırmadan "abone değil"
+/// sayıyor ([PlusTeklifKitlesi.eskiAbone]); mağazanın ek süresindeki ödeme
+/// sorunu ya da dönem sonundan sonra gelen yenileme webhook'u da o kümeye
+/// düşüyor. O kişiye "üyeliğin sona erdi" demek hem ölçülmemiş bir şeyi
+/// söylemek, hem de mağazanın hâlâ sahip saydığı bir aboneliği yeniden
+/// satmaya çalışmak olurdu. Sunucu nedeni döndürmeye başlarsa bu soru
+/// gereksizleşir; o bir backend dağıtımı ve sahip kararı.
+///
+/// Hata YUTULUR ve [MagazaYetkisi.bilinmiyor] döner — çağıran belirsizlikte
+/// teklifi susturur. Süre sınırı "Aboneliği yönet" ile aynı.
+Future<MagazaYetkisi> magazaYetkisiniOku(
+    MusteriBilgisiGetirici? getirici) async {
+  if (getirici == null && !billingConfigured) return MagazaYetkisi.magazaYok;
+  try {
+    final bilgi = await (getirici ?? Purchases.getCustomerInfo)()
+        .timeout(_kKaynakMagazaSiniri);
+    return bilgi.entitlements.active.containsKey(kPlusEntitlement)
+        ? MagazaYetkisi.acik
+        : MagazaYetkisi.kapali;
+  } catch (e) {
+    debugPrint('Mağaza yetkisi okunamadı: $e');
+    return MagazaYetkisi.bilinmiyor;
+  }
+}
+
+/// [magazaYetkisiniOku]'yu çağıran işlev — teklif akışının dikişi
+/// (`plus_teklif.dart` `Purchases`'a dokunmaz; kaynak bekçisi).
+typedef MagazaYetkisiOkuyucu = Future<MagazaYetkisi> Function();
+
+final magazaYetkisiOkuyucuProvider = Provider<MagazaYetkisiOkuyucu>((ref) {
+  final getirici = ref.watch(musteriBilgisiGetiriciProvider);
+  return () => magazaYetkisiniOku(getirici);
+});
 
 /// Satın alma/geri yükleme ÖNCESİ RevenueCat kimliğini garantiye alır.
 ///
@@ -916,28 +1115,6 @@ Future<bool> _waitForServerEntitlement(WidgetRef ref) async {
 void odemeOnayiBekleniyor(WidgetRef ref, {bool abonelik = true}) {
   if (abonelik) ref.invalidate(subscriptionProvider);
   ref.invalidate(walletProvider);
-}
-
-/// Onboarding sonrası paywall'ın bir kez gösterilip gösterilmediği.
-const String _kIntroPaywallKey = 'introPaywallShown';
-
-/// Tanıtım paywall'ı daha önce gösterildi mi?
-Future<bool> introPaywallShown() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_kIntroPaywallKey) ?? false;
-  } catch (_) {
-    // Okunamazsa göstermemiş gibi davranmak, kullanıcıyı her açılışta
-    // paywall'la karşılaştırma riskini doğurur; güvenli taraf "gösterildi".
-    return true;
-  }
-}
-
-Future<void> markIntroPaywallShown() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kIntroPaywallKey, true);
-  } catch (_) {}
 }
 
 /// Satın alımları geri yükle (mağaza kuralı: bu seçenek sunulmak zorunda).

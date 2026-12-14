@@ -43,7 +43,7 @@ def sahte(monkeypatch):
         monkeypatch.setattr(f"api.billing.wallet.{ad}",
                             lambda *a, **k: True)
     monkeypatch.setattr("api.billing.wallet.reset_allowance",
-                        lambda uid, exp: None)
+                        lambda uid, exp, *, olay, **k: None)
 
     kayit = {"revenue": {}, "attribution": None}
 
@@ -187,7 +187,7 @@ def depo(monkeypatch):
         "api.billing.wallet.reverse_refund",
         lambda *a, **k: {"yeni": True, "eslesti": True, "yuklenen": 0})
     monkeypatch.setattr("api.billing.wallet.reset_allowance",
-                        lambda uid, exp: None)
+                        lambda uid, exp, *, olay, **k: None)
     # `event_id` anahtar sozcugu: devrin tekrar korumasi artik deftere bagli
     # (bkz. core/wallet.transfer_wallet). Sahte onu KABUL ETMELI, yoksa
     # gercek imza degisikligi burada TypeError'a donusur.

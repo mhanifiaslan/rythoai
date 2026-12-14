@@ -83,6 +83,23 @@ void main() {
       expect(etiketler.length, PaywallKaynak.values.length);
     });
 
+    test('teklif yüzeylerinin üç kaynağı: sabit etiket, DOKUNUŞ', () {
+      // Etiket analitik zaman serisinin anahtarı: sonradan değişirse davet,
+      // başlık hapı ve profil satırının dönüşümü iki ada bölünür. Üçü de
+      // dokunuş — davet alt sayfası kendiliğinden gelse de paywall'a geçiş
+      // kullanıcının "Planları gör" basışı; kesinti rotası (alttan gelen ✕)
+      // ona "bir şey araya girdi" derdi.
+      final beklenen = {
+        PaywallKaynak.davet: 'invite_sheet',
+        PaywallKaynak.ustHap: 'header_pill',
+        PaywallKaynak.profil: 'profile_row',
+      };
+      for (final MapEntry(key: kaynak, value: etiket) in beklenen.entries) {
+        expect(kaynak.etiket, etiket, reason: kaynak.name);
+        expect(kaynak.kesinti, isFalse, reason: '${kaynak.name} dokunuştur');
+      }
+    });
+
     test('PaywallScreen etiketi KAYNAKTAN alıyor; iki değerli kural yok', () {
       // D7: `kaynak` zorunlu, `paywallEtiketi` geriye-uyum kapısı silindi.
       // Etiket dizeleri yalnız enum'da yaşar; ekrana literal geri gelirse
@@ -139,11 +156,30 @@ void main() {
         expect(ekran.kaynak, kaynak);
         expect(ekran.ozellik, PlusOzellik.bazi);
         expect(ekran.reason, 'r');
+        expect(ekran.denemeBitti, isFalse,
+            reason: '"deneme bitti" ancak ölçen çağıran isterse çizilir');
 
         // Geçiş başlamadan ağaç sökülür — ekran hiç çizilmez.
         await tester.pumpWidget(const SizedBox.shrink());
       });
     }
+
+    testWidgets('denemeBitti ekrana taşınır', (tester) async {
+      // `PaywallScreen`i yalnız `acPaywall` kurabiliyor (yukarıdaki bekçi);
+      // parametre burada düşerse tanıtımın "deneme süren bitti" satırı
+      // hiçbir çağrı yerinden çizilemez.
+      final gozcu = _RotaGozcusu();
+      await tester.pumpWidget(_sar(const Placeholder(), gozcu));
+      final context = tester.element(find.byType(Placeholder));
+
+      unawaited(acPaywall(context,
+          kaynak: PaywallKaynak.tanitim, denemeBitti: true));
+
+      final ekran = _sayfa(gozcu.itilenler.last, context) as PaywallScreen;
+      expect(ekran.denemeBitti, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   group('PlusLockedCard dokunuşu', () {

@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../../core/analytics.dart';
+import '../../core/plus_teklif.dart' show paraEkraniAcildi, satinAlmaBasarili;
 import '../../core/purchase_errors.dart';
 import '../../core/sound.dart';
 import '../../core/subscription.dart';
@@ -39,6 +40,7 @@ class PaywallScreen extends ConsumerStatefulWidget {
     required this.kaynak,
     this.reason,
     this.ozellik,
+    this.denemeBitti = false,
   });
 
   /// Kilitli uçtan dönen açıklama ("… Rytho+ aboneliğine dahildir").
@@ -53,6 +55,18 @@ class PaywallScreen extends ConsumerStatefulWidget {
   /// başlığın üstünde "{özellik} için Rytho+" etiketi çizilir: 402
   /// köprüsü bunu sunucunun `X-Paywall-Feature` başlığından taşıyor.
   final PlusOzellik? ozellik;
+
+  /// "Deneme süren bitti" bağlam satırı çizilsin mi?
+  ///
+  /// Ekran bunu KENDİSİ hesaplayamaz: sunucu `trial_days_left`i yalnız
+  /// deneme sürerken dolduruyor, yani biten deneme ile hiç olmamış deneme
+  /// `/billing/status`ta aynı görünüyor (`PlusTeklifKitlesi.ucretsiz`). Bu
+  /// yüzden yalnız kullanıcıyı BU CİHAZDA denemede görmüş olan çağıran
+  /// `true` verir; ölçmemiş olan vermez.
+  ///
+  /// Sunucu o an `active` diyorsa satır yine çizilmez: geri sayım bandıyla
+  /// ("deneme süren aktif") aynı ekranda iki çelişik cümle durmasın.
+  final bool denemeBitti;
 
   @override
   ConsumerState<PaywallScreen> createState() => _PaywallScreenState();
@@ -176,6 +190,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
   static const Duration _kCikisSuresi = Duration(seconds: 10);
 
+  /// Ekran bir satın almayla ya da geri yüklemeyle SONUÇLANDI mı?
+  ///
+  /// `paywall_closed` yalnız sonuçsuz kapanışı sayar; başarı anında, pop'tan
+  /// ÖNCE kalkar. Pop'a bağlansaydı kutlama perdesi sürerken sökülen ekran
+  /// (oturum kapanınca `GateRootGuard` yığını köke indirir) satın almış
+  /// kullanıcıyı "almadan kapattı" diye sayardı.
+  bool _basariylaBitti = false;
+
   void _mesguliyet(bool mesgul) {
     _sabirsizlik?.cancel();
     if (mesgul) {
@@ -193,6 +215,11 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   @override
   void dispose() {
     _sabirsizlik?.cancel();
+    // Kapanış `dispose`ta sayılır, tek tek çıkış yollarında değil: ✕/←,
+    // sistem geri jesti, onuncu saniyedeki "ekrandan çık" ve oturum kapanınca
+    // yığının köke inmesi — dördü de buradan geçer. Yollara dağıtılsaydı
+    // eklenen beşinci yol sessizce sayılmazdı.
+    if (!_basariylaBitti) Analytics.paywallClosed(widget.kaynak.etiket);
     super.dispose();
   }
 
@@ -201,6 +228,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     super.initState();
     // Etiket kaynaktan: hangi yüzeyin dönüştürdüğü ancak böyle ölçülür.
     Analytics.paywallShown(widget.kaynak.etiket);
+    // Kim açtırdıysa (402, hap, kilit kartı, tanıtım, davet): bu oturumun
+    // kesintisi ve 72 saatlik davet sessizliğinin damgası (core/plus_teklif).
+    paraEkraniAcildi(ref, takili: () => mounted);
     // Anahtarsız derleme GELİŞTİRİCİ kusurudur, kullanıcı cümlesi değil:
     // ekran "mağazada paket yok" der, kusur Crashlytics'e gider. Eski hâl
     // "Bu derlemede abonelik anahtarları tanımlı değil" cümlesini
@@ -280,12 +310,22 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     });
     _mesguliyet(true);
     // Huninin orta adimi: bu olay olmadan "paywall calismiyor" ile "magaza
-    // akisi dusuyor" ayirt edilemez.
-    Analytics.purchaseStarted();
+    // akisi dusuyor" ayirt edilemez. Kaynak etiketi iki uçta da taşınır:
+    // parametresiz hâlde `paywall_shown` hangi yüzeyden geldiğini söylüyor
+    // ama satışın hangi yüzeyden geldiği ölçülemiyordu.
+    Analytics.purchaseStarted(widget.kaynak.etiket);
     try {
       final satinAl = ref.read(paketSatinAliciProvider) ?? purchasePackage;
       final sonuc = await satinAl(ref, package);
-      if (sonuc != SatinAlmaSonucu.yetkiYok) Analytics.purchaseCompleted();
+      if (sonuc != SatinAlmaSonucu.yetkiYok) {
+        _basariylaBitti = true;
+        // Sunucu yetkiyi geç görse de ödeme cihazda bitti: 7 gün otomatik
+        // teklif yok, bu süreçte "✦ Rytho+" hapı da gizli.
+        satinAlmaBasarili(ref, takili: mounted);
+        Analytics.purchaseCompleted(
+            reason: widget.kaynak.etiket,
+            product: package.storeProduct.identifier);
+      }
       if (sonuc == SatinAlmaSonucu.yetkiYok) {
         // Satın alma cihazda bitti ama beklenen yetki (entitlement)
         // müşteri kaydında görünmüyor — tipik nedeni panelde ürünün
@@ -382,6 +422,13 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     try {
       final ok = await ref.read(geriYukleyiciProvider)(ref);
       Analytics.purchasesRestored(found: ok);
+      // Geri yükleme de sonuçtur: abonelik açıldı ve ekran `true` ile
+      // kapanacak. `paywall_closed` ile `acPaywall`ın dönüş değeri aynı
+      // ayrımı yapsın — biri "sonuçsuz", öbürü "abonelik açıldı" demesin.
+      if (ok) {
+        _basariylaBitti = true;
+        satinAlmaBasarili(ref, takili: mounted);
+      }
       if (!mounted) return;
       if (ok) {
         await _kutla();
@@ -449,10 +496,28 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         // OT6: sunucu taraflı deneme aktifse dürüst geri sayım — kullanıcı
         // "zaten her şey açıkken" neden paywall gördüğünü anlamalı (davet
         // buraya jeton mağazasından ya da geri sayım merakından gelebilir).
+        //
+        // Denemenin İKİ cümlesi (sürüyor / bitti) aynı yuvada: biri
+        // çizilirken öbürü çizilemez. Ayrı yuvalarda dursalardı çağıranın
+        // `denemeBitti` beyanı ile sunucunun "deneme sürüyor" cevabı aynı
+        // ekranda yan yana çelişebilirdi.
         Builder(builder: (context) {
           final durum = ref.watch(subscriptionProvider).value;
           final kalan = durum?.trialDaysLeft;
-          if (kalan == null) return const SizedBox.shrink();
+          if (kalan == null) {
+            // "Deneme bitti" yalnız sunucu OKUNMUŞ ve "abone değil" derken:
+            // durum yüklenirken ya da okunamamışken bu cümle ölçülmemiş bir
+            // şeyi söylerdi.
+            if (!widget.denemeBitti ||
+                durum == null ||
+                !durum.okunabildi ||
+                durum.active) {
+              return const SizedBox.shrink();
+            }
+            return GlassPanel(
+              child: Text(l10n.paywallTrialEnded, style: RythoType.bodyDim),
+            );
+          }
           return GlassPanel(
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

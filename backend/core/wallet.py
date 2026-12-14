@@ -124,6 +124,15 @@ TOKEN_COSTS: dict[str, int] = {
 #: geçiş dönemi boyunca KAYIP üretir. Buradan kapatılamaz: `reset_allowance`
 #: olay tipini görmüyor, yani onarım çağıranı da değiştirmek demek —
 #: P4 paketinin dışında, bu yüzden ölçülüp YAZILDI, susulmadı.
+#: (Düzeltme 2026-12-14: bu blok bayat. Kayıp yolu `reset_allowance`ın ve
+#: iki tembel tazelemenin `max`ıyla kapandı — hak yalnız YUKARI çekilir —,
+#: "şimdi + 35 gün" uydurması kaldırıldı ve `reset_allowance` artık olay
+#: türünü alıyor (`DONEM_BASLATAN_OLAYLAR`). Kalan etki: dönem ortası olay
+#: İLERİ bir bitişle gelirse hakkı 100'e TAMAMLAR, düşürmez.)
+#: (İkinci düzeltme 2026-12-14: yukarıdaki "aynı dönemde ikinci kez
+#: tetiklenemez" de son kullanmasız (K2) hakta doğru değildi — işaret
+#: taşınmadığı için aynı dönemin ilk tarihli gözlemi hakkı yeniden
+#: dolduruyordu. Kapı artık `_tembel_tazeleme_kapali_mi`.)
 MONTHLY_TOKEN_ALLOWANCE = 100
 
 #: RevenueCat consumable ürün kimliği -> token adedi. Webhook yalnızca bu
@@ -175,6 +184,142 @@ def _ts(value: Any) -> float:
         return 0.0
 
 
+#: Hakkı BİLEREK verilmemiş dönemin sonu (bkz.
+#: `donem_isaretini_hak_vermeden_kur`). Yalnız devirde yazılır — REST yedeği
+#: ve kaynağında cüzdan olmayan kopya yolu kurar, cüzdan devri dönemiyle
+#: birlikte hedefe taşır (`_DONEM_KARARI`) —, bir dönemin hakkı verildiği
+#: an (dönem başlatan olay ya da ileri bitiş) None'a çekilir.
+_TUTULAN_DONEM = "hakVerilmeyenDonemSonu"
+
+#: Aynı dönemin iki gösterimi arasında kabul edilen sapma (sn). Dönem sonu
+#: iki ayrı kaynaktan geliyor: REST `current_period_ends_at` ve webhook
+#: `expiration_at_ms`. İkisinin aynı milisaniyeyi taşıdığı ÖLÇÜLMEDİ ve
+#: kapı `>` olduğu için tek milisaniyelik fark bile "işaret ileri gitti"
+#: sayılıp tembel tazelemeyi tetikliyordu (ölçülen: 1 sn sapmalı
+#: CANCELLATION hakkı 0 → 100 yaptı).
+#: Üst sınır en kısa gerçek dönemden: mağazaların test ortamında aylık
+#: dönem dakikalar mertebesine iniyor (App Store sandbox ve Play test
+#: hesabında 5 dk — mağaza belgesi, bu turda yeniden okunmadı). 60 sn
+#: gerçek bir yeni dönemi asla yutmaz, gösterim sapmasını yutar.
+_AYNI_DONEM_TOLERANSI_SN = 60.0
+
+
+def _tutulan_donemde_mi(veri: dict[str, Any], bitis: Any) -> bool:
+    """`bitis`, hakkı bilerek verilmemiş dönemin sonu mu (± tolerans)?
+
+    Bu dönemde hak veren her yol (`get_wallet`/`_spend_txn` tembel
+    tazelemesi, `reset_allowance`) buna bakar. Bakmasaydı REST devrinin
+    "hak verme" kararı aynı döneme ait İLK olayla (iptal, geri açma, ürün
+    değişimi) delinir ve "sil → yeni hesap → geri yükle" döngüsü yine +100
+    olurdu — B kararının bedeli ödenir, koruduğu musluk açık kalırdı."""
+    tutulan = veri.get(_TUTULAN_DONEM)
+    if tutulan is None or bitis is None:
+        return False
+    return abs(_ts(bitis) - _ts(tutulan)) <= _AYNI_DONEM_TOLERANSI_SN
+
+
+#: Hakkı BİLEREK verilmemiş ama BİTİŞİ BİLİNMEYEN dönem (True/yok).
+#: `_TUTULAN_DONEM`in tarihsiz ikizi: devir hedefe dönemi taşıyamadığında
+#: yazılır — REST anahtarsız, müşteri tanınmıyor, çelişkili "yok", kalıcı
+#: ya da geçici hata, REST'siz kurulumda cüzdansız kaynağın bitişsiz kaydı.
+#: Yokken (ölçüldü 2026-12-14, dört REST dalında da) hedefe ne kayıt ne
+#: tutma yazılıyordu; hedefe düşen ilk tarihli olay kaydı X ile yazıyor ve
+#: cüzdansız hedefte tembel tazeleme silinmiş kaynağın HARCANMIŞ dönemini
+#: yeniden veriyordu (dönem toplamı 200). REST sırları deploy betiğinde
+#: isteğe bağlı olduğu için anahtarsız kurulum bu yolu varsayılan olarak
+#: açık tutuyordu. Tarih UYDURULMAZ: bitiş bilinmiyor, bu yüzden "hangi
+#: dönem" sorusu sorulmaz — tutma, bu hesaba gelen bir sonraki dönem
+#: BAŞLATAN olaya (ya da REST'in ölçtüğü X'le tarihli tutmaya) kadar her
+#: dönem ortası hak yolunu kapatır.
+_TUTULAN_TARIHSIZ = "hakVerilmeyenDonemTarihsiz"
+
+#: Son kullanmasız (K2) verilmiş hakkın künyesi: verildiği an, veren olay,
+#: o an duran işaret ve ürünün dönem tavanı. K2 bayrağı tek başına "bu
+#: dönemde verdim" der ama HANGİ dönem olduğunu söylemez; bu yüzden aynı
+#: dönemin ilk tarihli gözlemi "işaret ileri gitti" sayılıp hakkı yeniden
+#: dolduruyordu (musluk-2, ölçüldü: 40 → 100, gecikmiş RENEWAL'la da).
+#: Künye o soruyu tarihsiz cevaplar: bitiş, hakkın verildiği dönemin
+#: mümkün en geç sonundan ileride mi (`_k2_donemi_mi`).
+_K2_KUNYE = "hakBitissizVerilis"
+
+#: Bir dönemin olabilecek en uzun süresi (sn): aylık en çok 31 gün, yıllık
+#: 366. Ölçüt "dönem sonu ≤ dayanak + tavan" ve dayanak dönem BAŞINDAN
+#: önce olamaz; tavanın altında kalan her bitiş o dönemin kendisidir.
+_AYLIK_DONEM_TAVANI_SN = 31 * 86400.0
+_YILLIK_DONEM_TAVANI_SN = 366 * 86400.0
+
+
+def _donem_tavani_sn(urun: Any) -> float:
+    """Ürün kimliğinden dönem tavanı. Yıllık tanımı panelin gelir sayımıyla
+    aynı (`services/stats_service.py`: kimlikte "yearly"/"annual"); ürün
+    bilinmiyorsa aylık — tek satılan Plus ürünü aylık."""
+    kimlik = str(urun or "").lower()
+    if "yearly" in kimlik or "annual" in kimlik:
+        return _YILLIK_DONEM_TAVANI_SN
+    return _AYLIK_DONEM_TAVANI_SN
+
+
+def _k2_donemi_mi(veri: dict[str, Any], bitis: Any, *,
+                  donem_basi: bool) -> bool:
+    """`bitis`, hakkı son kullanmasız (K2) verilmiş dönemin sonu mu?
+
+    True ise o dönemin hakkı zaten verildi: tembel tazeleme ve tarihli
+    olay onu ikinci kez vermez (musluk-2). Dayanak:
+
+    * K2'yi dönem BAŞLATAN olay verdiyse dönem o an başladı → dayanak
+      veriliş anı. Ardından gelen dönem başlatan olay ise HER ZAMAN başka
+      dönemdir: mağaza test ortamında aylık dönem dakikalardır ve "bir ay
+      içinde mi" sorusu oradaki her yenilemeyi yutardı.
+    * K2'yi dönem ORTASI olay verdiyse dönemin başı bilinmez. O an duran
+      işaret bir dönem içindeyse K2 onun hemen ardındaki dönemi verdi
+      (kaçmış yenileme) → dayanak o işaret; tohum 119'da gecikmiş
+      RENEWAL(X1 + ~1 ay) tam bununla durur. İşaret yoksa ya da eskiyse
+      dönem başlatan olaya "aynı dönem" DENMEZ: K2'nin hangi dönemi
+      karşıladığı bilinmiyor ve yanlış "aynı" ödenmiş bir dönemin hakkını
+      yutardı (değişmez: her ödenen dönemin hakkı verilir); bedeli, bu dar
+      hâlde (cüzdansız + bitişsiz olay + gecikmiş yenileme) bir dönemin
+      ikinci kez verilebilmesi. Öteki gözlemlerde dayanak veriliş anı.
+      Bilinen sınır: dakikalık test dönemlerinde işaret dayanaklı karar,
+      K2'den sonraki İLK dönem başlatan olayı (başka dönem olsa da) "aynı"
+      sayar ve o tek olayın hakkını yutar; K2 o olayla tarihli işarete
+      döner, sonrakiler olağan yoldan karar bulur. Üretimde aylık dönemde
+      yanılma payı yok (X1 + 31 gün ile X1 + 2 dönem ayrık).
+
+    Künyesiz eski bayrak (bu turdan önce yazılmış) eski davranışı alır:
+    "aynı dönem" diyemeyiz, yani karar tarihten okunur.
+    """
+    if not veri.get("allowanceGrantedWithoutExpiry") or bitis is None:
+        return False
+    kunye = veri.get(_K2_KUNYE)
+    if not isinstance(kunye, dict) or kunye.get("an") is None:
+        return False
+    tavan = (float(kunye.get("donemSn") or _AYLIK_DONEM_TAVANI_SN)
+             + _AYNI_DONEM_TOLERANSI_SN)
+    if kunye.get("olay") in DONEM_BASLATAN_OLAYLAR:
+        if donem_basi:
+            return False
+        dayanak = kunye["an"]
+    else:
+        onceki = kunye.get("oncekiIsaret")
+        if onceki is not None and _ts(kunye["an"]) - _ts(onceki) <= tavan:
+            dayanak = onceki
+        elif donem_basi:
+            return False
+        else:
+            dayanak = kunye["an"]
+    return _ts(bitis) - _ts(dayanak) <= tavan
+
+
+def _tembel_tazeleme_kapali_mi(veri: dict[str, Any], bitis: Any) -> bool:
+    """Tembel tazelemeyi (`get_wallet`, `_spend_txn`) durduran üç karar:
+    REST'in tuttuğu dönem, bitişi bilinmeden tutulan dönem ve son
+    kullanmasız hakkı zaten verilmiş dönem. İki yol aynı kapıyı paylaşır;
+    biri unutulsaydı görünüm ile harcama ayrışırdı."""
+    return (_tutulan_donemde_mi(veri, bitis)
+            or bool(veri.get(_TUTULAN_TARIHSIZ))
+            or _k2_donemi_mi(veri, bitis, donem_basi=False))
+
+
 # ---------------------------------------------------------------------------
 # Okuma
 # ---------------------------------------------------------------------------
@@ -207,20 +352,27 @@ def get_wallet(uid: str) -> dict[str, Any]:
 
     sub = entitlements.get_subscription(uid)
     sub_expires = sub.get("expiresAt")
-    if sub.get("active") and _ts(sub_expires) > _ts(marker):
+    if (sub.get("active") and _ts(sub_expires) > _ts(marker)
+            and not _tembel_tazeleme_kapali_mi(data, sub_expires)):
         # Yeni dönem başlamış, webhook resetini kaçırmışız: görünümde tam
         # hakkı göster. Kalıcı yazım ilk harcamada yapılır.
         #
         # ⚠️ `max` ŞART, düz atama DEĞİL. "İşaret ileri gitti" ile "yeni dönem
-        # başladı" aynı şey değil: SUBSCRIPTION_EXTENDED ya da son kullanma
-        # taşımayan bir UNCANCELLATION dönemin ORTASINDA işareti ileri atıyor
-        # (billing.py: tarih yoksa "şimdi + 35 gün" konur ve bu aylık bir
-        # dönemin işaretinden HER ZAMAN ileridir). Düz atama o anda elde kalan
-        # hakkı tavana indirirdi: 287 → 100. 300 → 100 geçişinden ÖNCE bu yol
-        # görünmezdi (300'ü yine 300 yapıyordu, hediye); tavan düştüğü an
-        # KAYIP üretir ve bu, K3 kararının önlemek için var olduğu tek
-        # şikâyetin ta kendisidir. Tazeleme hakkı yalnız YUKARI çeker.
+        # başladı" aynı şey değil: SUBSCRIPTION_EXTENDED, UNCANCELLATION ve
+        # PRODUCT_CHANGE dönemin ORTASINDA kaydın bitişini ileri taşıyabiliyor.
+        # Düz atama o anda elde kalan hakkı tavana indirirdi: 287 → 100.
+        # 300 → 100 geçişinden ÖNCE bu yol görünmezdi (300'ü yine 300
+        # yapıyordu, hediye); tavan düştüğü an KAYIP üretir ve bu, K3
+        # kararının önlemek için var olduğu tek şikâyetin ta kendisidir.
+        # Tazeleme hakkı yalnız YUKARI çeker.
+        # (Düzeltme 2026-12-14: burada billing'in tarihsiz olaya "şimdi + 35
+        # gün" koyduğu yazıyordu; o uydurma kaldırılmıştı, gerekçe bayattı.)
         allowance = max(allowance, MONTHLY_TOKEN_ALLOWANCE)
+        marker = sub_expires
+    elif (sub.get("active") and _ts(sub_expires) > _ts(marker)
+          and _k2_donemi_mi(data, sub_expires, donem_basi=False)):
+        # Son kullanmasız verilen hakkın dönemi X'te bitiyor: hak verildi,
+        # yenilenme anı ölçülmüş X (görünüm; yazım `_spend_txn`te).
         marker = sub_expires
 
     return {
@@ -273,16 +425,32 @@ def _spend_txn(transaction, ref, uid: str, feature: str, cost: int) -> bool:
 
     # Tembel dönem tazeleme: webhook RENEWAL'i kaçırdıysa bile kullanıcı
     # yeni dönemde hakkını alır. `get_subscription` transaction dışı bir
-    # okuma ama tek yönlü: yalnızca İLERİ tarihli döneme tazeler, aynı
-    # dönemde ikinci kez tetiklenemez (işaret eşitlenince koşul düşer).
+    # okuma ama tek yönlü: yalnızca İLERİ tarihli döneme tazeler.
+    # (Düzeltme 2026-12-14: burada "aynı dönemde ikinci kez tetiklenemez,
+    # işaret eşitlenince koşul düşer" yazıyordu. İşaret, hakkı veren yol
+    # onu taşıdıysa eşitlenir; son kullanmasız (K2) hak işareti TAŞIMAZ ve
+    # aynı dönemin ilk tarihli gözlemi buradan hakkı yeniden dolduruyordu —
+    # ölçüldü 40 → 100. Kapı artık `_tembel_tazeleme_kapali_mi`.)
     sub = entitlements.get_subscription(uid)
+    yeni_donem = False
+    k2_donemi_tarihlendi = False
     if sub.get("active"):
-        if _ts(sub.get("expiresAt")) > _ts(marker):
+        ileri = _ts(sub.get("expiresAt")) > _ts(marker)
+        if ileri and not _tembel_tazeleme_kapali_mi(data,
+                                                    sub.get("expiresAt")):
             # `max`: işaretin ileri gitmesi dönemin bittiğini kanıtlamaz —
             # gerekçe get_wallet'taki ikiziyle aynı. Burası YAZAN yol olduğu
             # için düz atama kaybı kalıcı hâle getirirdi.
             allowance = max(allowance, MONTHLY_TOKEN_ALLOWANCE)
             marker = sub.get("expiresAt")
+            yeni_donem = True
+        elif ileri and _k2_donemi_mi(data, sub.get("expiresAt"),
+                                     donem_basi=False):
+            # Son kullanmasız hakkın dönemi artık ölçülü (X): K2 tarihli
+            # işarete dönüşür, hak DEĞİŞMEZ. Sonraki bitişsiz dönem ortası
+            # olay canlı işarete takılır, X'ten ileri bitiş yeni dönemdir.
+            marker = sub.get("expiresAt")
+            k2_donemi_tarihlendi = True
     else:
         # Abonelik yoksa dönem de yok: sönmüş dönemden kalan hak HARCANAMAZ.
         # Yalnızca satın alınmış bakiye geçerlidir; o zaten devrediyor.
@@ -297,12 +465,34 @@ def _spend_txn(transaction, ref, uid: str, feature: str, cost: int) -> bool:
     allowance -= dusen
     purchased -= cost - dusen
 
-    transaction.set(ref, {
+    # `{**data, ...}`: öteki yazanlarla (credit_pack, debit_refund…) aynı.
+    # Eski hâli yalnız dört alanı TAM `set` ile yazıyordu ve her harcama
+    # dönem bayraklarını SİLİYORDU: K2'nin "bu dönemde son kullanmasız
+    # verdim" bayrağı ilk harcamada gidiyor, ikinci son kullanmasız olay
+    # hakkı yeniden 100'e dolduruyordu — bayrağın önlemek için var olduğu
+    # musluk, tam önlemesi gereken senaryoda (hak harcanmışken) açıktı
+    # (ölçüldü; bekçi `test_harcama_k2_bayragini_silmez`).
+    govde: dict[str, Any] = {
+        **data,
         "allowance": allowance,
         "allowanceExpiresAt": marker,
         "purchased": purchased,
         "updatedAt": _now(),
-    })
+    }
+    if yeni_donem or k2_donemi_tarihlendi:
+        # Gerçek bitişli yeni dönem: önceki dönemin bayrakları anlamsız
+        # (`reset_allowance`ın gerçek-bitiş dalının ikizi). Kalsalardı yeni
+        # dönemin son kullanmasız olayı ya da sapmalı bitişi yutulurdu.
+        # K2 dönemi tarihlendiğinde de bayrak ve künye görevini işarete
+        # devreder. Yalnız VAR olan bayrak indirilir: hiç taşımamış cüzdana
+        # alan eklenmez.
+        if data.get("allowanceGrantedWithoutExpiry"):
+            govde["allowanceGrantedWithoutExpiry"] = False
+        if data.get(_K2_KUNYE) is not None:
+            govde[_K2_KUNYE] = None
+        if yeni_donem and data.get(_TUTULAN_DONEM) is not None:
+            govde[_TUTULAN_DONEM] = None
+    transaction.set(ref, govde)
     ledger_ref = ref.collection("ledger").document()
     transaction.set(ledger_ref, {
         "type": "debit",
@@ -920,7 +1110,63 @@ def reverse_refund(uid: str, product_id: str, event_id: str, *,
     return sonuc
 
 
-def reset_allowance(uid: str, expires_at: dt.datetime | None) -> None:
+#: Yeni bir ödeme ya da deneme DÖNEMİ başlatan olaylar. Bu olay hesaba
+#: geldiyse o dönemi bu hesap başlattı/ödedi; dönemin hakkı ona aittir.
+#: "Bu dönemde verdim" ve "bu dönemi bilerek tuttum" işaretleri (K2
+#: bayrağı, `hakVerilmeyenDonemSonu`) bu olayları DURDURMAZ — durdursalardı
+#: (ölçüldü 2026-12-14) önceki yaşam döngüsünden kalan bayrak, aylar sonra
+#: bitişsiz gelen yeniden alımı yutuyor, ödeyen abonenin harcaması parayla
+#: aldığı paketten düşüyordu; REST'in önceden okuduğu yenilemenin kendi
+#: RENEWAL'ı da hak vermiyordu. Bitişsiz gelenlerin idempotency'si olay
+#: kimliğiyle kurulur (`ledger/hak-{event_id}`).
+DONEM_BASLATAN_OLAYLAR = frozenset({
+    "INITIAL_PURCHASE", "RENEWAL", "TRIAL_STARTED", "TRIAL_CONVERTED"})
+
+#: Süren dönemin ORTASINDA düşen etkinleştirici olaylar. Dönemin hakkını o
+#: dönemi başlatan olay zaten verdi; bunlar hak verirse yalnız şu iki
+#: yoldan verir ve dönemin dört kararına (K2 bayrağı/künyesi, tarihli ve
+#: tarihsiz tutma) takılır:
+#:   * tarihli: işaretten İLERİ bir bitiş (dönem uzadı ya da kaçmış bir
+#:     yenilemenin dönemi) — K2 hakkının kendi dönemi değilse;
+#:   * bitişsiz (K2 yedeği): yalnız işaret CANLI DEĞİLSE. Canlı işaret o
+#:     dönemin hakkının tarihli yoldan verildiğini (ya da tutulduğunu)
+#:     söyler; eskiden bitişsiz geri açma K2 dalına düşüp harcanmış hakkı
+#:     dolduruyordu (musluk-1, ölçüldü 40 → 100).
+#: (Düzeltme 2026-12-14: burada "yalnız İLERİ bir bitişle tazeler" yazıyordu;
+#: bitişsiz dal hiç anılmıyordu ve tam oradan doluyordu.)
+#:
+#: Silinmiş hesaba hiçbir şey yazmaz — doğan cüzdan hem silinmiş hesabın
+#: verisi olurdu hem devirle o dönemin harcanmış hakkını yeni hesaba
+#: yeniden taşırdı (ölçüldü: "sil → iptal/geri aç → başka hesapta geri
+#: yükle" her turda +100). Silinmenin işareti `users/{uid}`in YOKLUĞU
+#: (`account_service.delete_account` onu siler), cüzdanın yokluğu DEĞİL.
+#: (Düzeltme 2026-12-14: önceki tur "cüzdan yoksa hesap silinmiştir" diyordu.
+#: Yanlış çıktı (gerileme-1, ölçüldü 100 → 0): ilk alımın cüzdan yazımı
+#: düşmüş canlı abone ve cüzdan öncesinden kalma abone de cüzdansız; bitişsiz
+#: olay kaydın bitişini silince tembel tazeleme de susuyor, harcamalar 402
+#: alıyordu.)
+DONEM_ORTASI_OLAYLAR = frozenset({
+    "UNCANCELLATION", "PRODUCT_CHANGE", "SUBSCRIPTION_EXTENDED"})
+
+
+def _hesap_var_mi(uid: str) -> bool:
+    """`users/{uid}` duruyor mu? Hesap silme onu siler; okunamazsa False
+    (yazmamak güvenli taraf: dönemi başlatan bir sonraki olay hakkı verir,
+    silinmiş hesaba doğan cüzdan ise geri alınamaz bir devir musluğudur)."""
+    client = firestore_client.get_client()
+    if client is None:
+        return False
+    try:
+        return bool(getattr(client.collection("users").document(uid).get(),
+                            "exists", False))
+    except Exception as exc:
+        logger.warning("Hesap varlığı okunamadı (%s): %s", uid, exc)
+        return False
+
+
+def reset_allowance(uid: str, expires_at: dt.datetime | None, *,
+                    olay: str, event_id: str | None = None,
+                    urun: str | None = None) -> None:
     """Yeni abonelik dönemi: aylık hakkı tazeler (webhook birincil yol,
     ``spend`` içindeki tembel tazeleme yedek).
 
@@ -930,13 +1176,50 @@ def reset_allowance(uid: str, expires_at: dt.datetime | None) -> None:
     ``expires_at`` None gelebilir: her aktive eden olay son kullanma taşımıyor
     (ölçüldü: UNCANCELLATION ve bazı INITIAL_PURCHASE olayları). O hâlde hak
     YİNE VERİLİR ama dönem İŞARETİ TAŞINMAZ — gerekçesi aşağıda.
+
+    ``olay`` ZORUNLU: RevenueCat olay türü, karar sınıfına göre verilir
+    (`DONEM_BASLATAN_OLAYLAR` / `DONEM_ORTASI_OLAYLAR`). Eskiden isteğe
+    bağlıydı ve olaysız çağrı bu ayrımdan önceki davranışı alıyordu —
+    cüzdanı olmayan hesaba cüzdan doğuruyor, bitişsiz dönem başlatan olayı
+    önceki yaşam döngüsünün bayrağına takıyordu (ölçüldü 2026-12-14: olaysız
+    bitişsiz çağrı cüzdansız hesaba 100 haklı cüzdan yazdı). Üretimdeki tek
+    çağıran (`api/billing.py`) olayı zaten geçiyordu; kapı, ileride olaysız
+    ya da sınıfsız bir çağrının o yolu sessizce geri açmasını keser.
+    Sınıfsız tür `ValueError` — `try`ın DIŞINDA, yutulmaz: iki kümenin
+    birleşimi `_ACTIVATING_EVENTS`e eşit tutuluyor
+    (`test_her_etkinlestiren_olay_bir_donem_sinifinda`), yani bu ancak bir
+    programlama hatasıdır ve sessiz yanlış karardan gürültülü hata iyidir.
+
+    ``event_id``: bitişsiz dönem başlatan olayın idempotency anahtarı; yoksa
+    o olay da bayrağa takılır (tekrar teslimi ayırt edecek başka bir şey
+    yok).
+
+    ``urun``: olayın ürün kimliği; yalnız K2 künyesinin dönem tavanı için
+    (`_donem_tavani_sn`). Yoksa aylık sayılır.
     """
+    if olay not in DONEM_BASLATAN_OLAYLAR | DONEM_ORTASI_OLAYLAR:
+        raise ValueError(f"reset_allowance: sınıfsız olay türü {olay!r}")
     ref = _wallet_ref(uid)
     if ref is None:
         return
+    donem_basi = olay in DONEM_BASLATAN_OLAYLAR
     try:
         snapshot = ref.get()
         data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        if (not donem_basi and not snapshot.exists
+                and not _hesap_var_mi(uid)):
+            # Silinmiş hesap: gerekçe `DONEM_ORTASI_OLAYLAR`ta. Cüzdanın
+            # yokluğu tek başına silinme DEĞİL — canlı hesap aşağıdaki olağan
+            # yoldan cüzdanını kurar.
+            logger.info("Dönem ortası olay (%s) silinmiş hesaba yazılmadı "
+                        "(uid=%s).", olay, uid)
+            return
+        # Yalnız VAR olan karar indirilir: hiç taşımamış cüzdana alan
+        # eklenmez (`_spend_txn`in aynı kuralı).
+        tarihsizi_kaldir = ({_TUTULAN_TARIHSIZ: None}
+                            if data.get(_TUTULAN_TARIHSIZ) else {})
+        kunyeyi_kaldir = ({_K2_KUNYE: None}
+                          if data.get(_K2_KUNYE) is not None else {})
         if expires_at is None:
             # K2 yedeği: son kullanma yoksa bakiye 0 görünmesin diye hak
             # yazılır (iç test bulgusu). AMA İŞARET UYDURULMAZ.
@@ -956,18 +1239,135 @@ def reset_allowance(uid: str, expires_at: dt.datetime | None) -> None:
             # geldiğinde hakkı 100'e geri doldururdu — bedava hak musluğu.
             # İşaret de taşımadığımız için "bu dönemde verdim mi" sorusunu
             # tarihten okuyamıyoruz; o yüzden soruyu doğrudan yazıyoruz.
-            # Bayrak, gerçek son kullanma geldiğinde aşağıdaki dalda silinir.
-            if data.get("allowanceGrantedWithoutExpiry"):
-                return
+            # Bayrak, gerçek son kullanma geldiğinde aşağıdaki dalda silinir;
+            # dönem BAŞLATAN olay ise ona hiç bakmaz (bkz.
+            # `DONEM_BASLATAN_OLAYLAR`).
+            hak_defteri = (ref.collection("ledger").document(f"hak-{event_id}")
+                           if donem_basi and event_id else None)
+            if hak_defteri is not None:
+                # Dönem başlatan bitişsiz olay: "bu dönemde verdim mi"
+                # sorusu tarihten de bayraktan da okunamaz (bayrak ÖNCEKİ
+                # yaşam döngüsünden kalmış olabilir); olayın KENDİSİ dönemi
+                # adlandırıyor. Yalnız aynı olayın tekrar teslimi durur.
+                if getattr(hak_defteri.get(), "exists", False):
+                    return
+            else:
+                if data.get("allowanceGrantedWithoutExpiry"):
+                    return
+                if _ts(data.get("allowanceExpiresAt")) > _ts(_now()):
+                    # İşaret CANLI: bu dönemin hakkı tarihli yoldan verildi
+                    # (ya da tutuldu). K2 bayrağı yalnız bitişsiz verilmiş
+                    # dönemde var; bu dönemde yok diye "henüz verilmedi"
+                    # demek harcanmış hakkı doldururdu (musluk-1). ÖLÜ
+                    # işarette yedek sürer: süren dönemin hakkı hiçbir
+                    # tarihli yoldan gelmemiş (gelseydi işaret onun sonu
+                    # olurdu) ve bitişsiz olay kaydın bitişini sildiği için
+                    # tembel tazeleme de gelmez.
+                    logger.info("Son kullanmasız olay hak vermedi: dönemin "
+                                "işareti canlı (uid=%s).", uid)
+                    return
+                if data.get(_TUTULAN_TARIHSIZ):
+                    logger.info("Son kullanmasız olay hak vermedi: dönem "
+                                "devirde tarihsiz tutulmuştu (uid=%s).", uid)
+                    return
+                if _ts(data.get(_TUTULAN_DONEM)) > _ts(_now()):
+                    # Hakkı BİLEREK verilmemiş dönem hâlâ sürüyor (REST
+                    # devri). Tarihsiz dönem ortası olay o dönemin içinde
+                    # değil diye kanıtlanamaz; verilseydi "sil → yeni hesap
+                    # → geri yükle → iptal/geri aç" her döngüde +100 olurdu
+                    # (ölçüldü). Hak bir sonraki dönem başlatan olayla gelir.
+                    logger.info("Son kullanmasız olay hak vermedi: dönemin "
+                                "hakkı REST devrinde tutulmuştu (uid=%s).",
+                                uid)
+                    return
+            eski_hak = int(data.get("allowance", 0) or 0)
+            simdi = _now()
+            govde: dict[str, Any] = {
+                **data,
+                "allowance": max(eski_hak, MONTHLY_TOKEN_ALLOWANCE),
+                "allowanceGrantedWithoutExpiry": True,
+                # Hangi dönemin hakkı verildi? Bkz. `_K2_KUNYE`.
+                _K2_KUNYE: {"an": simdi, "olay": olay,
+                            "oncekiIsaret": data.get("allowanceExpiresAt"),
+                            "donemSn": _donem_tavani_sn(urun)},
+                "updatedAt": simdi}
+            if hak_defteri is not None:
+                # Bu hesap yeni bir dönem başlattı: tutulan dönemin kararı
+                # (tarihli ya da tarihsiz) bitti (bkz. aşağıdaki bitişli
+                # ikizi).
+                if data.get(_TUTULAN_DONEM) is not None:
+                    govde[_TUTULAN_DONEM] = None
+                govde.update(tarihsizi_kaldir)
+            ref.set(govde)
+            if hak_defteri is not None:
+                # Cüzdandan SONRA: arada düşerse en kötüsü tekrar teslimde
+                # `max` — harcanmamış hakkı değiştirmez. Önce yazılsaydı
+                # düşen cüzdan yazımı hakkı kalıcı olarak kaybettirirdi.
+                hak_defteri.set({
+                    "type": "allowance", "olay": olay,
+                    "amount": govde["allowance"] - eski_hak, "at": _now()})
+            logger.info("Aylık hak son kullanma OLMADAN verildi: uid=%s", uid)
+            return
+        if donem_basi and _tutulan_donemde_mi(data, expires_at):
+            # REST devri X'i tuttu ve X'in dönem başlatan olayı BU hesaba
+            # geldi: X'i bu hesap ödedi. REST yeni dönemi kendi webhook'undan
+            # ÖNCE gösterebilir (çıkarım: devir 503'le gecikirken ya da
+            # RENEWAL ile TRANSFER aynı anda gelirken); o sırayla gelen
+            # RENEWAL(B, X) eskiden aşağıdaki işaret eşitliği kapısında
+            # dönüyor, hak bir dönem sonra geliyordu (sahte REST'le ölçüldü,
+            # 2026-12-14). A'ya ait bir yenilemenin yeniden teslimi
+            # `app_user_id=A` taşır, buraya düşmez (çıkarım: RevenueCat
+            # yükünün yeniden denemede değişmediği ölçülmedi). Tekrar teslim
+            # idempotent: tutma kalktıktan sonra işaret eşitliği kapısı
+            # durdurur.
+            isaret = data.get("allowanceExpiresAt")
             ref.set({**data,
                      "allowance": max(int(data.get("allowance", 0) or 0),
                                       MONTHLY_TOKEN_ALLOWANCE),
-                     "allowanceGrantedWithoutExpiry": True,
+                     # İşaret yalnız İLERİ: sapma geriye düşerse X kalır.
+                     "allowanceExpiresAt": (expires_at
+                                            if _ts(expires_at) > _ts(isaret)
+                                            else isaret),
+                     "allowanceGrantedWithoutExpiry": False,
+                     **kunyeyi_kaldir,
+                     _TUTULAN_DONEM: None,
+                     **tarihsizi_kaldir,
                      "updatedAt": _now()})
-            logger.info("Aylık hak son kullanma OLMADAN verildi: uid=%s", uid)
+            logger.info("Tutulan dönemin başlatan olayı geldi, hak verildi: "
+                        "uid=%s olay=%s", uid, olay)
             return
         if _ts(expires_at) <= _ts(data.get("allowanceExpiresAt")):
             return
+        if _tutulan_donemde_mi(data, expires_at):
+            # Aynı dönemin sapmalı gösterimi (bkz. `_AYNI_DONEM_TOLERANSI_SN`):
+            # yeni dönem değil, hakkı tutulan dönem.
+            logger.info("Olayın bitişi hakkı tutulan dönemle aynı; hak "
+                        "verilmedi (uid=%s).", uid)
+            return
+        if not donem_basi and data.get(_TUTULAN_TARIHSIZ):
+            # Devir dönemi taşıyamadı (bkz. `_TUTULAN_TARIHSIZ`): bu X
+            # silinmiş kaynakta harcanmış dönemin sonu olabilir ve
+            # olmadığı kanıtlanamaz. Hak o dönemi başlatan olayla gelir.
+            logger.info("Dönem ortası olay hak vermedi: dönem devirde "
+                        "tarihsiz tutulmuştu (uid=%s olay=%s).", uid, olay)
+            return
+        if _k2_donemi_mi(data, expires_at, donem_basi=donem_basi):
+            # X, hakkı son kullanmasız verilmiş dönemin sonu (musluk-2;
+            # dönem başlatan olayda: tohum 119'un gecikmiş RENEWAL'ı). Hak
+            # DEĞİŞMEZ; K2 tarihli işarete dönüşür, böylece aynı dönemin
+            # sonraki olayı işaret eşitliğinde, X'ten ileri bitiş ise olağan
+            # yoldan karar bulur.
+            ref.set({**data, "allowanceExpiresAt": expires_at,
+                     "allowanceGrantedWithoutExpiry": False,
+                     _K2_KUNYE: None, "updatedAt": _now()})
+            logger.info("Olayın bitişi son kullanmasız hakkı verilmiş "
+                        "dönemin sonu; hak yeniden verilmedi (uid=%s "
+                        "olay=%s).", uid, olay)
+            return
+        tutulani_kaldir = ({_TUTULAN_DONEM: None}
+                           if data.get(_TUTULAN_DONEM) is not None else {})
+        if donem_basi:
+            tutulani_kaldir.update(tarihsizi_kaldir)
         # `max`: webhook'un BİRİNCİL yolu burası ve `_ACTIVATING_EVENTS`
         # yalnız dönem başlarında gelmiyor — SUBSCRIPTION_EXTENDED,
         # UNCANCELLATION ve PRODUCT_CHANGE dönem ORTASINDA düşebiliyor.
@@ -982,16 +1382,171 @@ def reset_allowance(uid: str, expires_at: dt.datetime | None) -> None:
                  # artık anlamsız ve DURMASI zararlı olurdu — kalsaydı bir
                  # sonraki son kullanmasız olay sessizce yutulurdu.
                  "allowanceGrantedWithoutExpiry": False,
+                 **kunyeyi_kaldir,
+                 # Gerçek yeni dönemin hakkı verildi: tutulan dönem kapandı.
+                 **tutulani_kaldir,
                  "updatedAt": _now()})
         logger.info("Aylık token hakkı tazelendi: uid=%s", uid)
     except Exception as exc:
         logger.warning("Hak tazelenemedi (%s): %s", uid, exc)
 
 
+def donem_isaretini_hak_vermeden_kur(client, uid: str,
+                                     bitis: dt.datetime) -> bool:
+    """REST'ten kurulan abonelikte dönem işaretini GERÇEK bitişe çeker,
+    aylık hakkı VERMEZ. Yazım olduysa True.
+
+    ## Neden var (ölçüldü, 2026-12-13)
+
+    TRANSFER yedeği hedefe `{active: True, expiresAt: X}` yazdığı an tembel
+    tazeleme (`get_wallet` görünümü ve `_spend_txn`in yazan yolu) "işaret
+    X'in gerisinde" görüp hakkı KENDİLİĞİNDEN 100'e çekiyordu — kodda hiçbir
+    "ver" satırı olmadan. Üç hâl ölçüldü (cüzdan yok / yalnız 30 deneme
+    jetonu / ölü dönemden 60 hak): üçünde de görünen 100. Yedek yalnız
+    kaynak kaydı YOKKEN koşar ve en olası sebebi hesap silme (aynı karar
+    kopya yolunda kaynakta CÜZDAN yokken de uygulanır — silinmiş hesaba
+    mağaza olayının yazdığı kayıt; bkz. `api/billing._handle_transfer`): silme
+    `private/*`ı, yani harcanmış hakkın izini ve işareti de götürüyor. O
+    hâlde "sil → yeni hesap → geri yükle" döngüsü aynı dönemde her seferinde
+    +100 verirdi — bedava hak musluğu. Sahip kararı (2026-12-13): yedek
+    ERİŞİMİ açar, aylık hakkı bu hesaba gelen bir sonraki
+    dönem başlatan olay verir (`reset_allowance`: X'ten ileri bir bitiş ya
+    da X'in kendi başlatan olayı — `DONEM_BASLATAN_OLAYLAR`).
+
+    ## Neden bu kadar dar
+
+    * İşaret yalnız İLERİ çekilir: hedefin işareti zaten X ya da ilerisiyse
+      (ör. canlı kaynaktan cüzdan devriyle X gelmişse) hiçbir şey yazılmaz.
+    * Tarih UYDURULMAZ: X, RevenueCat'in ölçtüğü dönem sonu.
+    * Hak yalnız ÖLÜ dönemden kalmışsa sıfırlanır (işaret geçmişte ve "son
+      kullanmasız verildi" bayrağı yok). İşaret X'e taşınınca o eski hak
+      yeniden harcanabilir hâle gelirdi; bugün abonelik yokken `_spend_txn`
+      onu zaten 0 sayıyor, yani sıfırlamak canlı bir hakkı azaltmak DEĞİL.
+      Canlı olabilecek hak (işaret gelecekte, işaret yok, bayrak var)
+      olduğu gibi kalır: tazeleme kuralı "yalnız yukarı" ve bu işlev hiçbir
+      hakkı yukarı da çekmez.
+    * Yazım `merge` ve yalnız değişen alanlarla: `purchased` (kullanıcının
+      parası) ve eşzamanlı bir harcamanın düşürdüğü hak EZİLMEZ.
+
+    ## Kararın dönem boyunca tutması: `hakVerilmeyenDonemSonu`
+
+    İşareti X'e çekmek tek başına yetmiyordu (ölçüldü): aynı döneme ait
+    sonraki ilk olay kararı deliyordu — son kullanmasız UNCANCELLATION
+    `reset_allowance`ın K2 dalında hakkı 100'e çıkardı (cüzdanda K2 bayrağı
+    yok), X'ten 1 sn ileri bitişli bir CANCELLATION da tembel tazelemeyi
+    tetikledi. X bu yüzden ayrıca YAZILIR ve hak veren her yol ona bakar
+    (`_tutulan_donemde_mi`); gerçek bir yeni dönemin hakkı verildiğinde
+    alan None'a çekilir.
+
+    Hata YUTULMAZ: çağıran bunu abonelik kaydından ÖNCE çağırır ve
+    fırlatırsa webhook 500 görüp yeniden dener. Sıra tersine olsaydı ikisi
+    arasındaki bir harcama hakkı tazeleyip X'i yazardı ve bu işlev "işaret
+    zaten X" deyip musluğu açık bırakırdı.
+    """
+    ref = (client.collection("users").document(uid)
+           .collection("private").document("wallet"))
+    anlik = ref.get()
+    veri = (anlik.to_dict() or {}) if anlik.exists else {}
+    isaret = veri.get("allowanceExpiresAt")
+    if _ts(isaret) >= _ts(bitis):
+        if veri.get(_TUTULAN_TARIHSIZ):
+            # Dönem artık ölçülü ve işaret onu kapsıyor: tarihsiz tutmanın
+            # sorduğu soru cevaplandı. Kalsaydı X'ten ileri bir dönemin
+            # tembel tazelemesini de dönem başlatan olaya kadar kapatırdı.
+            ref.set({_TUTULAN_TARIHSIZ: None, "updatedAt": _now()},
+                    merge=True)
+            return True
+        return False
+    govde: dict[str, Any] = {"allowanceExpiresAt": bitis,
+                             _TUTULAN_DONEM: bitis, "updatedAt": _now()}
+    if veri.get(_TUTULAN_TARIHSIZ):
+        # Tarihsiz tutma yerini ölçülmüş X'e bırakır (bkz. üstteki ikizi).
+        govde[_TUTULAN_TARIHSIZ] = None
+    if _olu_donem_hakki_var_mi(veri):
+        govde["allowance"] = 0
+    ref.set(govde, merge=True)
+    logger.info("Dönem işareti hak verilmeden kuruldu (REST devri): uid=%s "
+                "ölü dönem hakkı sıfırlandı=%s", uid, "allowance" in govde)
+    return True
+
+
+def _olu_donem_hakki_var_mi(veri: dict[str, Any]) -> bool:
+    """Cüzdandaki hak SÖNMÜŞ bir dönemden mi kalmış (işaret geçmişte, K2
+    bayrağı yok) ve sıfırdan farklı mı? Devir tutması aboneliği yeniden
+    açtığında bu hak harcanabilir hâle gelirdi; bugün abonelik yokken
+    `_spend_txn` onu zaten 0 sayıyor, yani sıfırlamak canlı bir hakkı
+    azaltmak DEĞİL. İşaretsiz ya da K2'li hak canlı olabilir: dokunulmaz."""
+    isaret = veri.get("allowanceExpiresAt")
+    return (isaret is not None and _ts(isaret) <= _ts(_now())
+            and not veri.get("allowanceGrantedWithoutExpiry")
+            and int(veri.get("allowance", 0) or 0) != 0)
+
+
+def donemi_bilinmeden_hakki_tut(client, uid: str) -> bool:
+    """Devir hedefe dönemi (X) taşıyamadığında dönem ortası hak yollarını
+    kapatır; aylık hakkı VERMEZ, tarih UYDURMAZ. Yazım olduysa True.
+
+    Gerekçe `_TUTULAN_TARIHSIZ`ta (musluk-3). Karar
+    `donem_isaretini_hak_vermeden_kur`unkiyle aynı (sahip kararı
+    2026-12-13: devir erişimi açar, hak bu hesaba gelen bir sonraki dönem
+    başlatan olayla gelir); yalnız X bilinmiyor.
+
+    * Hedefin işareti CANLIYSA yazılmaz: hedefin süren dönemi biliniyor
+      ve hakkı verildi ya da tutuldu; tarihsiz tutma ona bir şey eklemez,
+      yalnız hedefin kendi tembel yolunu kapatırdı.
+    * Ölü dönemden kalan hak sıfırlanır (`_olu_donem_hakki_var_mi`): devir
+      aboneliği yeniden açınca o eski hak harcanabilir hâle gelirdi.
+    * Yazım `merge`: `purchased` (kullanıcının parası) EZİLMEZ.
+    * Hata YUTULMAZ: çağıran fırlatırsa webhook 5xx döner ve RevenueCat
+      yeniden dener; yutulsaydı musluk sessizce açık kalırdı.
+    """
+    ref = (client.collection("users").document(uid)
+           .collection("private").document("wallet"))
+    anlik = ref.get()
+    veri = (anlik.to_dict() or {}) if getattr(anlik, "exists", False) else {}
+    if _ts(veri.get("allowanceExpiresAt")) > _ts(_now()):
+        return False
+    if veri.get(_TUTULAN_TARIHSIZ):
+        return False
+    govde: dict[str, Any] = {_TUTULAN_TARIHSIZ: True, "updatedAt": _now()}
+    if _olu_donem_hakki_var_mi(veri):
+        govde["allowance"] = 0
+    ref.set(govde, merge=True)
+    logger.info("Dönem bilinmeden hak tutuldu (devir): uid=%s ölü dönem "
+                "hakkı sıfırlandı=%s", uid, "allowance" in govde)
+    return True
+
+
 #: Devirde taşınan alanlar. Tüm dokümanı körlemesine kopyalamak yasak:
 #: kaynakta cüzdan dışı bir şey varsa (bozuk yazım, ileride eklenen alan)
 #: hedefte ne olduğu belirsiz bir doküman doğar.
 _WALLET_FIELDS = ("allowance", "allowanceExpiresAt", "purchased")
+
+#: Dönemin HAK KARARINI taşıyan işaretler. Hakla birlikte ve YALNIZ onun
+#: dönemi kazandığında taşınırlar (bkz. `_devir_govdesi`). Taşınmasalardı
+#: (ölçüldü 2026-12-14): REST devriyle hakkı tutulmuş B'den C'ye kopya
+#: devri işareti ve hakkı (0) taşıyor, tutmayı BIRAKIYORDU; C'de bitişsiz
+#: UNCANCELLATION `reset_allowance`ta, 1 sn sapmalı CANCELLATION tembel
+#: tazelemede aynı dönemin hakkını (100) yeniden veriyordu — "sil → geri
+#: yükle → başka hesaba devret" her halkada +100. K2 bayrağı aynı sınıftan:
+#: B'de "bu dönemde son kullanmasız verdim" diyen bayrak C'ye geçmezse C'nin
+#: ilk bitişsiz dönem ortası olayı harcanmış hakkı geri doldurur. K2
+#: künyesi bayrakla birlikte gider: künyesiz bayrak "hangi dönem" sorusunu
+#: cevaplayamaz (`_k2_donemi_mi`).
+_DONEM_KARARI: tuple[str, ...] = (_TUTULAN_DONEM,
+                                  "allowanceGrantedWithoutExpiry",
+                                  _K2_KUNYE)
+
+#: Kaynak cüzdanın "bu devir olayı beni zaten boşalttı" defteri (son
+#: `_DEVIR_CIKIS_SAKLANAN` olay kimliği). Tekrar koruması yalnız HEDEF
+#: defterindeydi (`ledger/transfer-{id}`): REST'in 503'ünden sonra aynı
+#: olay yeniden geldiğinde hedef atlanıyor ama okunan kaynak YİNE
+#: sıfırlanıyordu — iki deneme arasında kaynağa düşen paket (gecikmiş
+#: NON_RENEWING_PURCHASE) hiçbir hedefe gitmeden siliniyordu (musluk-6,
+#: ölçüldü 150 → 50). Alan, sıfırlamayla AYNI yazımda konur: biri olup
+#: öteki olmayamaz.
+_DEVIR_CIKISLARI = "devirCikisOlaylari"
+_DEVIR_CIKIS_SAKLANAN = 10
 
 
 def _devir_govdesi(anlik, kaynak: dict[str, Any]) -> dict[str, Any]:
@@ -1004,13 +1559,35 @@ def _devir_govdesi(anlik, kaynak: dict[str, Any]) -> dict[str, Any]:
     ``allowance`` PARA DEĞİL, aylık haktır ve devretmez; iki dönemden İLERİ
     tarihli olanı geçerli sayılır (dönem sonunda yanacak olanı toplamak
     uydurma bakiye üretirdi). Bu kural devri aynı zamanda tekrara dayanıklı
-    kılar: TRANSFER olayının olay kimliğiyle idempotency koruması YOKTUR, ama
+    kılar: olay kimliği GEÇİLMEYEN çağrıda defter koruması yoktur, ama
     kaynak ilk geçişte sıfırlandığı için toplama 0 ekler ve dönem işareti
-    eşitlendiği için hak ikinci kez yazılmaz.
+    eşitlendiği için hak ikinci kez yazılmaz. (Kimlikli çağrının iki uçlu
+    defteri `transfer_wallet`ta; burada "olay kimliğiyle koruma YOKTUR"
+    yazıyordu, hedef defteri eklendiğinden beri bayattı.)
+
+    Kaynağın dönemi kazandığında o dönemin hak kararı (`_DONEM_KARARI`)
+    da gelir. Hedefin KENDİ işaretleri ise kaynakta karşılığı olmasa da
+    İNDİRİLMEZ: indirmek bir hak yolu açar, tutmak açmaz. Ölçüldü
+    (2026-12-14): hedefin bitişsiz verilmiş canlı hakkı (K2, 40) işareti
+    geçmişte kalmış bir kaynak cüzdanına yeniliyor (40 → 0 — ayrı, önceden
+    var olan kusur, bkz. aşağıdaki "bilinen kusur"); bayrak da indirilseydi ilk
+    bitişsiz geri açma aynı dönemde 0 → 100 yapıyordu. İki işaret yalnız
+    dönem ORTASI bitişsiz olayı ve kendi dönemiyle (± tolerans) eşleşen
+    bitişi durdurur; dönemin hakkını getiren yollar — olay kimlikli dönem
+    başlatan olay, işaretten ileri bitiş — onlara takılmaz
+    (`reset_allowance`), yani kalan bir işaret ödenmiş dönemi yutmaz.
 
     Bilinen daraltma: kaynakta ``allowance`` var ama ``allowanceExpiresAt``
     YOKSA hak artık taşınmaz (``_ts(None)`` iki tarafta da 0). Eski
     körlemesine merge taşıyordu; dar bir eski-veri hâli, bilinçli kabul.
+
+    Bilinen kusur (ölçüldü 2026-12-14, bu turda ONARILMADI): "ileri işaret
+    kazanır" kuralı işaretin CANLI olup olmadığına bakmıyor. Hedefin hakkı
+    bitişsiz verilmişse (K2, işaret yok ya da eski) işareti geçmişte kalmış
+    bir kaynak bile "ileri" sayılır ve hedefin canlı hakkını kaynağın ölü
+    hakkıyla ezer (40 → 0). Kural "hak yalnız YUKARI çekilir"le çelişiyor;
+    hangi dönemin canlı olduğu K2 hâlinde işaretten okunamadığı için onarım
+    ayrı bir karar.
     """
     mevcut = (anlik.to_dict() or {}) if getattr(anlik, "exists", False) else {}
     govde: dict[str, Any] = {
@@ -1022,20 +1599,41 @@ def _devir_govdesi(anlik, kaynak: dict[str, Any]) -> dict[str, Any]:
             mevcut.get("allowanceExpiresAt")):
         govde["allowance"] = int(kaynak.get("allowance", 0) or 0)
         govde["allowanceExpiresAt"] = kaynak.get("allowanceExpiresAt")
+        for alan in _DONEM_KARARI:
+            if kaynak.get(alan):
+                govde[alan] = kaynak[alan]
+    if kaynak.get(_TUTULAN_TARIHSIZ):
+        # Tarihsiz tutma bir işarete bağlı DEĞİL, yani "dönemi kazanan
+        # kaynak" kuralıyla taşınamaz; herhangi bir kaynakta varsa hedefe
+        # geçer. Geçmeseydi "sil → REST'siz geri yükle → paketli hesaptan
+        # başka hesaba devret" halkasında C'nin ilk iptali harcanmış dönemi
+        # yeniden veriyordu (kopya yolu kaynakta cüzdan gördüğü için tutmayı
+        # kendisi kurmaz). Tutma eklemek bir hak yolu açmaz, kapatır.
+        govde[_TUTULAN_TARIHSIZ] = True
     return govde
 
 
 def transfer_wallet(client, sources: list[str], targets: list[str],
-                    *, event_id: str | None = None) -> None:
+                    *, event_id: str | None = None) -> bool:
     """TRANSFER olayında cüzdanı da taşır — satın alınmış bakiye kullanıcının
     parasıdır, kimlik değişiminde kaybolamaz.
 
-    Yalnızca [_WALLET_FIELDS] taşınır ve kaynakların HİÇBİRİNDE bu
-    alanlardan biri yoksa hedefe HİÇ yazılmaz: cüzdanı olmayan bir kimlikten
-    devir, hedefin mevcut cüzdanını sıfırlamamalı.
+    Döner: kaynaklardan en az birinde cüzdan bulunduysa True. Çağıran
+    (`api/billing._handle_transfer`) bunu kopya yolunda kullanır: hiçbir
+    kaynakta cüzdan yoksa dönem bilgisi devirle GELMEZ ve kopyalanan aktif
+    kayıt hedefin işaretsiz cüzdanında tembel tazelemeyi tetikler — silinmiş
+    hesaba yazılmış kayıttan kopyada bu, aynı dönemin hakkını yeniden
+    vermek demekti (ölçüldü 2026-12-14).
+
+    Yalnızca [_WALLET_FIELDS], dönemi kazanan kaynağın hak kararı
+    ([_DONEM_KARARI]) ve herhangi bir kaynaktaki tarihsiz tutma
+    ([_TUTULAN_TARIHSIZ]) taşınır; kaynakların HİÇBİRİNDE [_WALLET_FIELDS]
+    alanlarından biri yoksa hedefe HİÇ yazılmaz: cüzdanı olmayan bir
+    kimlikten devir, hedefin mevcut cüzdanını sıfırlamamalı.
 
     Hedefe yazım OKU-TOPLA-YAZ'dır ([_devir_govdesi]): ``purchased``
-    toplanır, ``allowance``ta ileri tarihli dönem kazanır.
+    toplanır, ``allowance``ta ileri tarihli dönem kazanır ve o dönemin
+    hak kararı da hedefe geçer.
 
     Transaction KULLANILMIYOR ve gerekçe "tek yazan webhook işleyicisi"
     DEĞİL — o ifade yanlıştı: bu dokümana sıradan API istekleri de yazıyor
@@ -1075,6 +1673,14 @@ def transfer_wallet(client, sources: list[str], targets: list[str],
     alıyor. ``event_id`` YOKSA (eski çağıran) koruma da yok — o hâlde tekrar
     çift kredi verebilir, bu yüzden çağıran olay kimliğini GEÇMELİ.
 
+    Koruma İKİ uçlu: hedef defteri hedefi, kaynağın ``devirCikisOlaylari``
+    alanı kaynağı korur. Yalnız hedef korunduğunda (ölçüldü 2026-12-14)
+    503 sonrası yeniden denemede kaynak YİNE sıfırlanıyor, iki deneme
+    arasında kaynağa yüklenen kredi hiçbir hedefe gitmeden siliniyordu.
+    Kaynak işareti sıfırlamayla aynı yazımda konduğu için "sıfırlandı ama
+    işaretlenmedi" hâli yok; sıfırlama düşerse işaret de yoktur ve tekrar
+    kaynağı yeniden okur (hedef defterden atlanır, kaynak bu kez boşalır).
+
     Bilinen sınır (AP-turu): ledger alt koleksiyonu TAŞINMAZ — kredi
     geçmişi eski uid'de kalır, hedefte idempotency işaretleri sıfırlanır.
     Devir nadir bir olaydır; defter birleştirme ayrı bir iş.
@@ -1092,21 +1698,43 @@ def transfer_wallet(client, sources: list[str], targets: list[str],
     toplam = 0
     hak: dict[str, Any] = {}
     cuzdan_bulundu = False
+    # Sıfırlanacaklar = OKUNUP toplama giren kaynaklar. Eskiden 2. adım
+    # `sources`un TAMAMINI sıfırlıyordu ve iki ayrı kusur doğuyordu
+    # (ölçüldü): (1) var olmayan kaynağa `set(merge=True)` yazmak onu
+    # YARATIYORDU — `[anonim (cüzdanlı), silinmis]` devrinde silinmiş
+    # hesaba `users/silinmis/private/wallet` zombisi; (2) okunamayan
+    # kaynağın parası toplamaya girmediği hâlde sıfırlanıyor, yani
+    # devredilmeden SİLİNİYORDU.
+    okunanlar: list[str] = []
+    onceki_cikislar: dict[str, list[Any]] = {}
+    tarihsiz_tut = False
     for kaynak in sources:
         try:
             snapshot = _ref(kaynak).get()
             if not snapshot.exists:
-                # Sıfırlama YALNIZ var olan cüzdana: olmayanı sıfırlamak boş
-                # bir doküman YARATMAKTAN başka iş yapmaz.
                 continue
             ham = snapshot.to_dict() or {}
+            cikislar = list(ham.get(_DEVIR_CIKISLARI) or [])
+            if event_id and event_id in cikislar:
+                # Bu olay bu kaynağı zaten boşalttı (bkz. `_DEVIR_CIKISLARI`):
+                # şimdiki bakiye bu devrin parçası değil, dokunulmaz. Cüzdan
+                # ilk geçişte VARDI — çağıranın kopya kararı
+                # (`kaynakta_cuzdan_var`) iki geçişte aynı kalsın.
+                cuzdan_bulundu = True
+                continue
             if any(k in ham for k in _WALLET_FIELDS):
                 cuzdan_bulundu = True
+            tarihsiz_tut = tarihsiz_tut or bool(ham.get(_TUTULAN_TARIHSIZ))
+            onceki_cikislar[kaynak] = cikislar
             toplam += int(ham.get("purchased", 0) or 0)
             if _ts(ham.get("allowanceExpiresAt")) > _ts(
                     hak.get("allowanceExpiresAt")):
+                # Dönemi kazanan kaynağın hak KARARI da onunla gelir (bkz.
+                # `_DONEM_KARARI`); başka kaynağın işaretiyle karışmaz.
                 hak = {"allowance": int(ham.get("allowance", 0) or 0),
-                       "allowanceExpiresAt": ham.get("allowanceExpiresAt")}
+                       "allowanceExpiresAt": ham.get("allowanceExpiresAt"),
+                       **{alan: ham.get(alan) for alan in _DONEM_KARARI}}
+            okunanlar.append(kaynak)
         except Exception as exc:
             # Okunamayan kaynak ATLANIR: bir kaynağın erişilemez olması
             # diğerlerinin parasını rehin almamalı.
@@ -1114,8 +1742,9 @@ def transfer_wallet(client, sources: list[str], targets: list[str],
                            kaynak, exc)
 
     if not cuzdan_bulundu:
-        return
-    kayit = {**hak, "purchased": toplam}
+        return False
+    kayit = {**hak, "purchased": toplam,
+             **({_TUTULAN_TARIHSIZ: True} if tarihsiz_tut else {})}
 
     # 1) HEDEFLER. Buradaki hata YUTULMAZ — fırlatırsa webhook 500 görür ve
     #    RevenueCat yeniden dener. Kaynaklar henüz sıfırlanmadığı için o
@@ -1136,13 +1765,20 @@ def transfer_wallet(client, sources: list[str], targets: list[str],
                         "amount": int(kayit.get("purchased", 0) or 0),
                         "at": _now()})
 
-    # 2) KAYNAKLAR en sonda. Buraya gelindiyse para hedefte.
-    for kaynak in sources:
+    # 2) KAYNAKLAR en sonda. Buraya gelindiyse para hedefte. Yalnız
+    #    okunanlar: bkz. `okunanlar`ın gerekçesi.
+    for kaynak in okunanlar:
+        govde: dict[str, Any] = {"allowance": 0, "purchased": 0,
+                                 "updatedAt": _now()}
+        if event_id:
+            govde[_DEVIR_CIKISLARI] = (
+                onceki_cikislar.get(kaynak, []) + [event_id]
+            )[-_DEVIR_CIKIS_SAKLANAN:]
         try:
-            _ref(kaynak).set({"allowance": 0, "purchased": 0,
-                              "updatedAt": _now()}, merge=True)
+            _ref(kaynak).set(govde, merge=True)
         except Exception as exc:
             # Sıfırlama düşerse para hedefte DURUYOR; en kötüsü kaynakta da
             # görünmeye devam etmesi. Defter işareti tekrarı zaten kesiyor.
             logger.warning("Cüzdan devri (kaynak %s) sıfırlanamadı: %s",
                            kaynak, exc)
+    return True

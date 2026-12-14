@@ -24,9 +24,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // `Override` flutter_riverpod 3'te misc.dart'tan geliyor.
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rytho/core/plus_teklif.dart' show teklifUidProvider;
 import 'package:rytho/core/providers.dart';
 import 'package:rytho/core/subscription.dart'
-    show SubscriptionStatus, subscriptionProvider;
+    show
+        PlusTeklifKitlesi,
+        SubscriptionStatus,
+        plusTeklifKitlesiProvider,
+        subscriptionProvider;
+import 'package:rytho/features/paywall/plus_davet.dart' show PlusUstHap;
 import 'package:rytho/core/wallet.dart' show WalletStatus, walletProvider;
 import 'package:rytho/features/paywall/plus_locked_card.dart';
 import 'package:rytho/features/sky/sky_screen.dart';
@@ -72,18 +78,30 @@ Map<String, dynamic> ornekSinyal({int sira = 0}) => {
 /// Ana ekranın sağlayıcı seti.
 ///
 /// Hiçbir Firebase/RevenueCat çağrısı YOK: abonelik ve cüzdan sonsuz
-/// yükleniyor (tanıtım paywall'ı kapısı "bilmiyorum" der ve açılmaz;
-/// bakiye hapı iskelet çizer), profil tek yayınlık akış, günlük okuma
-/// kilitli (`null`), takvim boş. [sinyaller] her tazelemede yeniden
+/// yükleniyor (bakiye hapı iskelet çizer), profil tek yayınlık akış, günlük
+/// okuma kilitli (`null`), takvim boş. [sinyaller] her tazelemede yeniden
 /// koşar — "Tekrar dene" bekçisi ilk çağrıda fırlatıp ikincide veri verir.
+///
+/// Teklif kitlesi varsayılan `bilinmiyor` ve teklif kaydının sahibi yok:
+/// başlık bugünkü hâlinde çizilir, tanıtım/davet açılmaz. [kitle] başlık
+/// hapının bekçileri için (D2); kitle sınıflandırıcısı Firebase oturumu
+/// izlediği için doğrudan değerle verilir.
 List<Override> skyOverrides({
   required FutureOr<Map<String, dynamic>> Function() sinyaller,
   FutureOr<Map<String, dynamic>?> Function()? gunluk,
   FutureOr<Map<String, dynamic>?> Function()? takvim,
   PlusHali kapi = PlusHali.aboneDegil,
+  PlusTeklifKitlesi kitle = PlusTeklifKitlesi.bilinmiyor,
+  Map<String, dynamic>? profil,
+  String? uid,
 }) =>
     [
-      profileProvider.overrideWith((ref) => Stream.value(ornekProfil())),
+      plusTeklifKitlesiProvider.overrideWithValue(kitle),
+      // Varsayılan null: teklif kaydının sahibi yok, tanıtım ve davet
+      // açılmaz. Teklifin Gökyüzü'ne BAĞLANTISINI ölçen testler uid verir.
+      teklifUidProvider.overrideWithValue(uid),
+      profileProvider
+          .overrideWith((ref) => Stream.value(profil ?? ornekProfil())),
       raporKapisiProvider.overrideWithValue(kapi),
       dailyReadingProvider
           .overrideWith((ref) async => gunluk == null ? null : await gunluk()),
@@ -108,12 +126,14 @@ Future<void> skyPump(
   double genislik = 400,
   double yukseklik = 1800,
   double olcek = 1,
+  Map<String, Object> ekTercihler = const {},
 }) async {
   SharedPreferences.setMockInitialValues({
-    // Tanıtım paywall'ı ve bildirim izni bu ekranın kapsamı dışı; ikisi
-    // de "zaten yapıldı" ki ağaç üstüne modal binmesin.
-    'introPaywallShown': true,
+    // Bildirim izni bu ekranın kapsamı dışı: "zaten soruldu" ki ağaç
+    // üstüne sistem diyaloğu binmesin. Tanıtım ve davet teklif kaydına
+    // bağlı ve kaydın sahibi yok (`teklifUidProvider` null) — açılmazlar.
     'notificationPermissionAsked': true,
+    ...ekTercihler,
   });
   tester.view.physicalSize = Size(genislik * 2, yukseklik * 2);
   tester.view.devicePixelRatio = 2;
@@ -193,6 +213,75 @@ void main() {
       expect(tester.getTopLeft(gunluk).dx,
           greaterThan(tester.getTopLeft(find.byType(TokenChip)).dx),
           reason: 'günlük düğmesi başlığın en sağında olmalı');
+    });
+
+    for (final kitle in [
+      PlusTeklifKitlesi.deneme,
+      PlusTeklifKitlesi.ucretsiz,
+      PlusTeklifKitlesi.eskiAbone,
+    ]) {
+      testWidgets('${kitle.name}: "✦ Rytho+" hapı kredi hapının SOLUNDA, '
+          'kredi hapı kısa, günlük yine en sağda', (tester) async {
+        await skyPump(tester,
+            overrides: skyOverrides(
+                sinyaller: () => {'signals': []}, kitle: kitle));
+        final hap = find.byType(PlusUstHap);
+        expect(hap, findsOneWidget);
+        final xHap = tester.getTopLeft(hap).dx;
+        final xKredi = tester.getTopLeft(find.byType(TokenChip)).dx;
+        final xGunluk = tester.getTopLeft(find.byTooltip(tr.diaryTitle)).dx;
+        expect(xHap, lessThan(xKredi));
+        expect(xKredi, lessThan(xGunluk));
+        expect(tester.widget<TokenChip>(find.byType(TokenChip)).compact,
+            isTrue,
+            reason: 'iki tam hap 360 dp\'de adı sıfıra ezer');
+      });
+    }
+
+    for (final kitle in [
+      PlusTeklifKitlesi.abone,
+      PlusTeklifKitlesi.bilinmiyor,
+    ]) {
+      testWidgets('${kitle.name}: başlık BUGÜNKÜ hâli — hap yok, kredi hapı '
+          'tam', (tester) async {
+        await skyPump(tester,
+            overrides: skyOverrides(
+                sinyaller: () => {'signals': []}, kitle: kitle));
+        expect(find.byType(PlusUstHap), findsNothing,
+            reason: 'aboneye satış hapı / bilinmezken teklif');
+        expect(find.bySemanticsLabel(tr.plusPillSemantics), findsNothing);
+        expect(tester.widget<TokenChip>(find.byType(TokenChip)).compact,
+            isFalse);
+      });
+    }
+
+    testWidgets('Y1: saatsiz doğumda kilit kartı Ay ve Yükselen VAAT ETMEZ',
+        (tester) async {
+      // Firestore burç adını Türkçe tutuyor; `ornekProfil`in 'leo'su
+      // tanınmıyor ve burçsuz cümleye düşüyor — burada burç TANINMALI.
+      final profil = {...ornekProfil(), 'sunSign': 'Aslan'};
+      await skyPump(tester,
+          overrides: skyOverrides(
+              sinyaller: () => {'signals': []}, profil: profil));
+      expect(find.text(tr.personalReadingLockedBodyWithSignNoTime(tr.signLeo)),
+          findsOneWidget,
+          reason: 'saatsiz doğumda Yükselen ölçülmedi');
+      expect(find.text(tr.personalReadingLockedBodyWithSign(tr.signLeo)),
+          findsNothing);
+    });
+
+    testWidgets('Y1: doğum saati biliniyorsa Ay ve Yükselen cümlesi kalır',
+        (tester) async {
+      final profil = {
+        ...ornekProfil(),
+        'sunSign': 'Aslan',
+        'birthTime': '09:30',
+      };
+      await skyPump(tester,
+          overrides: skyOverrides(
+              sinyaller: () => {'signals': []}, profil: profil));
+      expect(find.text(tr.personalReadingLockedBodyWithSign(tr.signLeo)),
+          findsOneWidget);
     });
 
     testWidgets('sinyal hatası → ErrorCard + Tekrar dene; tekrar dene '
@@ -307,9 +396,16 @@ void main() {
           isEmpty);
     });
 
-    test('paywall tek kapıdan: PaywallScreen( yok, acPaywall tanıtım', () {
+    test('paywall tek kapıdan: PaywallScreen( yok; tanıtım teklif akışında',
+        () {
+      // D2: tanıtım hesap başına kayda ve oturum bütçesine bağlandı; ekran
+      // yalnız akışı ZAMANLAR, kararı ve açılışı `core/plus_teklif.dart`
+      // verir. Ekranda ikinci bir tanıtım kapısı geri gelmesin.
       expect(k, isNot(contains('PaywallScreen(')));
-      expect(k, contains('acPaywall(context, kaynak: PaywallKaynak.tanitim)'));
+      expect(k, isNot(contains('PaywallKaynak.tanitim')));
+      expect(k, contains('oturumIsteminiYurut('));
+      expect(yorumsuz('lib/core/plus_teklif.dart'),
+          contains('kaynak: PaywallKaynak.tanitim, denemeBitti:'));
     });
   });
 }

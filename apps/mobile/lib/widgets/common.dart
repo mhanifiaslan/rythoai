@@ -300,9 +300,16 @@ class SettingsRow extends StatelessWidget {
     this.icon,
     this.onTap,
     this.trailing,
+    this.titleSemanticsLabel,
   });
 
   final String title;
+
+  /// Ekran okuyucunun başlık için okuyacağı metin; `null` ise [title].
+  /// Başlık süs glifi taşıdığında (Profil'in "✦ Rytho+'a geç"i) glifin
+  /// Unicode adı okunmasın diye — başlık hapı ve davet aynı glifi
+  /// `ExcludeSemantics` ile susturuyor.
+  final String? titleSemanticsLabel;
   final String? subtitle;
 
   /// Sağda gösterilen mevcut değer — ör. doğum tarihi.
@@ -331,7 +338,9 @@ class SettingsRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: RythoType.body),
+                  Text(title,
+                      style: RythoType.body,
+                      semanticsLabel: titleSemanticsLabel),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(subtitle!, style: RythoType.caption),

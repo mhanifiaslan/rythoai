@@ -3,7 +3,7 @@
 /// Rıza **bir kez** alınır ve sunucuda saklanır; her çekimde sorulmaz.
 /// İlk sürümde her seferinde soruluyordu ve bu fazla temkinliydi: rızanın
 /// **geri alınabilir** olması gerekiyor, her seferinde yeniden sorulması
-/// değil. Geri alma Profil > Gizlilik'te.
+/// değil. Geri alma Profil > Hesap > Gizlilik'te.
 ///
 /// Öbür uçtaki hata da geçerli değil — rızayı üyelik sözleşmesine ya da
 /// gizlilik metnine gömmek işe yaramaz. Biyometrik veri özel nitelikli
@@ -173,7 +173,7 @@ class _ConsentFormState extends ConsumerState<_ConsentForm> {
     });
     try {
       await grantFaceConsent(ref.read(apiProvider));
-      // Profil > Gizlilik ekranı bu sağlayıcıyı izliyor; oradaki durum güncel
+      // Profil > Hesap > Gizlilik ekranı bu sağlayıcıyı izliyor; oradaki durum güncel
       // kalsın. Bu kapı artık İZLEMEDİĞİ için yeniden kurulma olmuyor.
       ref.invalidate(faceConsentProvider);
       if (!mounted) return;

@@ -28,6 +28,7 @@ import 'core/gun_donumu.dart';
 import 'core/language_sync.dart';
 import 'core/locale.dart';
 import 'core/notifications.dart';
+import 'core/oturum.dart' show OturumGozcusu;
 import 'core/providers.dart';
 import 'core/subscription.dart';
 import 'features/auth/device_conflict_screen.dart';
@@ -255,7 +256,10 @@ class RythoApp extends ConsumerWidget {
     unawaited(FirebaseAuth.instance.setLanguageCode(
         ref.watch(effectiveLocaleProvider.select((l) => l.languageCode))));
 
-    return SystemLocaleObserver(
+    // ≥30 dk arka plandan dönüş yeni OTURUM: kesinti bütçesi (Büyük Üçlü,
+    // bildirim izni, Rytho+ daveti… açılış başına en çok biri) sıfırlanır
+    // (bkz. core/oturum.dart). Soğuk açılış defterin ilk oturumu.
+    return OturumGozcusu(child: SystemLocaleObserver(
       // Ön plana dönüşte yerel GÜNÜN değişip değişmediğine bakılır: günlük
       // sağlayıcılar (günlük okuma, BaZi, Doğum Heksagramı) düz
       // `FutureProvider` olduğu için sonuçları oturum boyunca önbellekte
@@ -306,7 +310,7 @@ class RythoApp extends ConsumerWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

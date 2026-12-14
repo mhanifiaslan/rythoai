@@ -1331,7 +1331,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileTitle.
   ///
   /// In tr, this message translates to:
-  /// **'Sicil'**
+  /// **'Profil'**
   String get profileTitle;
 
   /// No description provided for @settings.
@@ -3221,7 +3221,7 @@ abstract class AppLocalizations {
   /// No description provided for @phoneNoCodeHelp.
   ///
   /// In tr, this message translates to:
-  /// **'SMS hâlâ gelmediyse operatör gecikmesi olabilir. Numaranı kontrol et, kodu tekrar gönder ya da bu adımı atlayıp sonra Profil → Giriş yöntemleri\'nden doğrula.'**
+  /// **'SMS hâlâ gelmediyse operatör gecikmesi olabilir. Numaranı kontrol et, kodu tekrar gönder ya da bu adımı atlayıp sonra Profil → Hesap → Giriş yöntemleri\'nden doğrula.'**
   String get phoneNoCodeHelp;
 
   /// No description provided for @phoneRegionUnsupported.
@@ -3950,11 +3950,35 @@ abstract class AppLocalizations {
   /// **'Bu girişi silmek istiyor musun?'**
   String get diaryDeleteTitle;
 
-  /// No description provided for @profileSectionAccount.
+  /// No description provided for @accountGroupYours.
   ///
   /// In tr, this message translates to:
-  /// **'Hesap'**
-  String get profileSectionAccount;
+  /// **'Hesabın'**
+  String get accountGroupYours;
+
+  /// No description provided for @accountRowSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kişisel bilgiler, gizlilik, dil, geri bildirim'**
+  String get accountRowSubtitle;
+
+  /// No description provided for @personalInfo.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kişisel bilgiler'**
+  String get personalInfo;
+
+  /// No description provided for @profilePlusFreeSubtitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kişiye özel okumalar ve raporlar'**
+  String get profilePlusFreeSubtitle;
+
+  /// No description provided for @profilePlusTrialDays.
+  ///
+  /// In tr, this message translates to:
+  /// **'Deneme · {days} gün kaldı'**
+  String profilePlusTrialDays(int days);
 
   /// No description provided for @profileSectionPrefs.
   ///
@@ -4091,7 +4115,7 @@ abstract class AppLocalizations {
   /// No description provided for @blockUserConfirmBody.
   ///
   /// In tr, this message translates to:
-  /// **'{name} sana arkadaşlık isteği ya da tepki gönderemez; aranızdaki arkadaşlık ya da bekleyen istek silinir. Engeli Profil > Gizlilik > Engellenenler\'den kaldırabilirsin.'**
+  /// **'{name} sana arkadaşlık isteği ya da tepki gönderemez; aranızdaki arkadaşlık ya da bekleyen istek silinir. Engeli Profil > Hesap > Gizlilik > Engellenenler\'den kaldırabilirsin.'**
   String blockUserConfirmBody(String name);
 
   /// No description provided for @requestMoreActions.
@@ -5207,8 +5231,14 @@ abstract class AppLocalizations {
   /// No description provided for @trialBannerLastDay.
   ///
   /// In tr, this message translates to:
-  /// **'Tüm Rytho+ özellikleri açık — bugün son gün.'**
+  /// **'Tüm Rytho+ özellikleri açık — denemenin son 24 saati.'**
   String get trialBannerLastDay;
+
+  /// No description provided for @paywallTrialEnded.
+  ///
+  /// In tr, this message translates to:
+  /// **'Deneme süren bitti. Günlük burç yorumun ve gökyüzü açık kalıyor.'**
+  String get paywallTrialEnded;
 
   /// No description provided for @chartWheelSemantics.
   ///
@@ -5881,6 +5911,96 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Okumanın tamamı'**
   String get readingFullToggle;
+
+  /// No description provided for @personalReadingLockedBodyWithSignNoTime.
+  ///
+  /// In tr, this message translates to:
+  /// **'Genel {sign} yorumu hikâye halkasında. Rytho+ ile bu okuma senin doğum haritanla yazılır.'**
+  String personalReadingLockedBodyWithSignNoTime(String sign);
+
+  /// No description provided for @plusPillLabel.
+  ///
+  /// In tr, this message translates to:
+  /// **'Rytho+'**
+  String get plusPillLabel;
+
+  /// No description provided for @plusPillSemantics.
+  ///
+  /// In tr, this message translates to:
+  /// **'Rytho+ planlarını gör'**
+  String get plusPillSemantics;
+
+  /// No description provided for @plusInviteSeePlans.
+  ///
+  /// In tr, this message translates to:
+  /// **'Planları gör'**
+  String get plusInviteSeePlans;
+
+  /// No description provided for @plusInviteNotNow.
+  ///
+  /// In tr, this message translates to:
+  /// **'Şimdi değil'**
+  String get plusInviteNotNow;
+
+  /// No description provided for @plusInviteTrialTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Denemenin son 24 saati'**
+  String get plusInviteTrialTitle;
+
+  /// No description provided for @plusInviteTrialBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Deneme bitince ücret alınmaz, kart da istenmez. Kişiye özel okumalar kapanır; günlük burç yorumun ve gökyüzü açık kalır.'**
+  String get plusInviteTrialBody;
+
+  /// No description provided for @plusInviteKeepExploring.
+  ///
+  /// In tr, this message translates to:
+  /// **'Keşfetmeye devam'**
+  String get plusInviteKeepExploring;
+
+  /// No description provided for @plusInviteFreeTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Okumaların senin haritanla yazılsın'**
+  String get plusInviteFreeTitle;
+
+  /// No description provided for @plusInviteFreeBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hikâye halkasındaki burç yorumu o burçtaki herkes için aynı. Rytho+ her günü senin doğum haritanla okur.'**
+  String get plusInviteFreeBody;
+
+  /// No description provided for @plusInviteFreeBodyWithSign.
+  ///
+  /// In tr, this message translates to:
+  /// **'Hikâye halkasındaki {sign} yorumu o burçtaki herkes için aynı. Rytho+ her günü senin doğum haritanla okur.'**
+  String plusInviteFreeBodyWithSign(String sign);
+
+  /// No description provided for @plusInviteBasis.
+  ///
+  /// In tr, this message translates to:
+  /// **'Ay: {moon} · Yükselen: {rising}'**
+  String plusInviteBasis(String moon, String rising);
+
+  /// No description provided for @plusInviteExplore.
+  ///
+  /// In tr, this message translates to:
+  /// **'Rytho+\'ı keşfet'**
+  String get plusInviteExplore;
+
+  /// No description provided for @plusInviteLapsedTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Rytho+ üyeliğin sona erdi'**
+  String get plusInviteLapsedTitle;
+
+  /// No description provided for @plusInviteLapsedBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kişiye özel okumaların Rytho+ ile yeniden açılır. Günlük burç yorumun ve gökyüzü her zaman açık.'**
+  String get plusInviteLapsedBody;
 }
 
 class _AppLocalizationsDelegate

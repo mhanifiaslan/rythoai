@@ -15,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///    yorumların Türkçe gelmesi, çok dilliliğin hiç olmamasından kötüdür.
 ///
 /// Varsayılan `null`: cihazın sistem dili kullanılır. Kullanıcı Profil >
-/// Dil'den açıkça seçerse tercihi kalıcı olur.
+/// Hesap > Dil ve sesler'den açıkça seçerse tercihi kalıcı olur.
 
 const List<Locale> kSupportedLocales = [Locale('tr'), Locale('en')];
 

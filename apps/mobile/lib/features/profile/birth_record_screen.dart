@@ -25,8 +25,11 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/rytho_tokens.dart';
 import '../../widgets/atlas_widgets.dart';
 import '../../widgets/city_search_field.dart';
+import '../../widgets/common.dart' show SettingsRow;
 import '../../widgets/cosmic_scaffold.dart';
 import '../../widgets/dogum_formu.dart';
+import '../../widgets/glass.dart' show GlassPanel;
+import 'residence_dialog.dart';
 
 class BirthRecordScreen extends ConsumerStatefulWidget {
   const BirthRecordScreen({super.key});
@@ -227,6 +230,26 @@ class _BirthRecordScreenState extends ConsumerState<BirthRecordScreen> {
               // Değişiklik yoksa kaydetmek anlamsız bir ağ çağrısı ve
               // gereksiz bir "kaydedildi" mesajı olurdu.
               onPressed: _kaydedilebilir ? _kaydet : null,
+            ),
+            // Yaşadığın şehir (2026-12-13): profilin üst düzeyinden buraya
+            // indi — profil dört satır. Hesap verisi değil HARİTA verisi:
+            // yıl haritasının kurulacağı yer, doğum şehrinden ayrı durur.
+            // Formun Kaydet'inin ALTINDA ve kendi kartında, çünkü kendi
+            // diyaloğu ve kendi Kaydet'i var; formun bir alanı gibi
+            // görünseydi kullanıcı yukarıdaki Kaydet'in onu da yazdığını
+            // sanırdı. Hukuk metninin "Profil'de yaşadığın şehri girersen"
+            // cümlesi doğru kalır: sayfa Profil'in altında.
+            const SizedBox(height: RythoSpace.xxl),
+            GlassPanel(
+              margin: EdgeInsets.zero,
+              padding: const EdgeInsets.symmetric(vertical: RythoSpace.xs),
+              child: SettingsRow(
+                icon: Icons.location_city_outlined,
+                title: l10n.residenceCityTitle,
+                subtitle: l10n.residenceCityRowSubtitle,
+                value: profilAsync.value?['residenceCity'] as String?,
+                onTap: () => showResidenceDialog(context, ref),
+              ),
             ),
           ],
         ),

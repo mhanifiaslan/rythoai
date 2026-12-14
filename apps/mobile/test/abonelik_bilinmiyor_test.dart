@@ -125,16 +125,27 @@ void main() {
   });
 
   group('Kaynak bekçisi', () {
-    // Tanıtım paywall'ının kapısı ekranın içinde; kararı sahte Firebase
-    // oturumu olmadan pump ederek gözlemek mümkün değil, o yüzden kapının
-    // KULLANILDIĞI kaynaktan sabitlenir (device_session_test ile aynı desen).
+    // D2: tanıtım paywall'ının kararı ekrandan `core/plus_teklif.dart`a
+    // taşındı ve artık tek sınıflandırıcıdan (`PlusTeklifKitlesi`) geçiyor:
+    // `bilinmiyor` (yükleniyor, okunamadı, oturum yok) hiçbir teklif
+    // almaz. Davranışın kendisi `plus_teklif_karar_test` kartezyen
+    // tablosunda; burada kapının KULLANILDIĞI kaynak sabitlenir.
     final sky = File('lib/features/sky/sky_screen.dart').readAsStringSync();
+    final teklif = File('lib/core/plus_teklif.dart').readAsStringSync();
 
     test('tanıtım paywall\'ı kararı KAPIDAN geçiyor', () {
-      expect(sky, contains('if (!paywallKarariVerilebilir(durum))'));
-      expect(sky, isNot(contains('if (durum.isLoading) {')),
-          reason: 'eski kapı yalnız yüklemeyi biliyordu; okunamadı vakası '
-              'paywall\'ı açıp tek gösterimi harcıyordu');
+      expect(teklif, contains('final teklifSerbest = kitle.teklifGorur &&'),
+          reason: 'tanıtım ve davet `teklifGorur` kapısından geçmeli; '
+              'bilinmiyor orada düşer');
+      expect(teklif, contains('kitle == PlusTeklifKitlesi.ucretsiz &&'),
+          reason: 'tanıtım yalnız ücretsiz kitleye');
+      for (final kaynak in [sky, teklif]) {
+        expect(kaynak, isNot(contains('if (durum.isLoading) {')),
+            reason: 'eski kapı yalnız yüklemeyi biliyordu; okunamadı vakası '
+                'paywall\'ı açıp tek gösterimi harcıyordu');
+        expect(kaynak, isNot(contains('introPaywallShown()')),
+            reason: 'cihaz geneli bayrak geri geldi; kayıt hesap başına');
+      }
     });
   });
 }

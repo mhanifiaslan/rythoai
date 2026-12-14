@@ -99,14 +99,18 @@ TAMAMI zorunlu, ve üretim davranışının birebir provası. Sıra:
 7. Yayın sonrası ilk gün: Panel → Sistem'de webhook/bildirim sağlığı;
    `revenueEvents`'e ilk gerçek kayıt düştüğünde test-raporu B2 kapanır.
 
-Sürüm notu şablonu (kanal başına kopyala/uyarla):
+Sürüm notu şablonu (kanal başına kopyala/uyarla). Geri bildirim yolu
+profilin dört satıra indiği turdan (2026-12-13) sonraki derlemeler için;
+daha eski bir paketin (ör. App Store Connect'teki iOS 1.20.0 (54),
+`6a4c47c`) notunda "Profil → Geri bildirim" yazılır — satır orada
+profilin üst düzeyinde:
 
 ```
 Rytho kapalı test {SÜRÜM}
 • Yeni: {1-3 madde, kullanıcı diliyle}
 • Düzeltme: {varsa}
 Bilinen sınırlar: deneme 3 gün, kart istemez.
-Sorun görürsen uygulama içinden yaz: Profil → Geri bildirim.
+Sorun görürsen uygulama içinden yaz: Profil → Hesap → Geri bildirim gönder.
 Panelden okuyup yanıtlıyoruz; yanıt telefonuna bildirim olarak gelir.
 ```
 

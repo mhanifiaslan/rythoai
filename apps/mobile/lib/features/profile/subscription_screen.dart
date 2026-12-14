@@ -16,6 +16,17 @@
 /// düğmesi, hepsi. Şimdi yükleniyor → iskelet, okunamadı → `ErrorCard`
 /// (tazeleme elle; sağlayıcı auto-dispose değil, ekranı kapatıp açmak
 /// bayat sonucu kurtarmaz), okundu → kart.
+///
+/// "Satın alımları geri yükle" ÜÇ HÂLDE de görünür (2026-12-13). Eski hâlde
+/// yalnız kartın içindeydi; durum okunamayınca ekran yalnız hata kartı
+/// çiziyordu. Oysa geri yüklemeye en çok ihtiyaç duyan, aboneliği okunamayan
+/// kullanıcı: cihaz değiştiren abone tam o anda buraya gelir.
+///
+/// ## Kim kim (2026-12-13)
+/// Abone/deneme/ücretsiz ayrımı TEK sınıflandırıcıdan ([durumunKitlesi]).
+/// Eski hâl `active && ürün kimliği boş` ile "deneme" diyordu: FORCE_PLUS
+/// hesabı (ürünsüz, denemesiz) "Deneme sürümü" görüyordu, denemede satın
+/// alıp iade eden (ürün kimliği kalmış, deneme sürüyor) "Aylık" görüyordu.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -25,6 +36,7 @@ import 'package:intl/intl.dart';
 import 'package:purchases_flutter/purchases_flutter.dart' show Store;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/plus_teklif.dart' show satinAlmaBasarili;
 import '../../core/purchase_errors.dart' show purchaseErrorText;
 import '../../core/subscription.dart';
 import '../../core/wallet.dart';
@@ -138,6 +150,12 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     setState(() => _restoreBusy = true);
     try {
       final ok = await ref.read(geriYukleyiciProvider)(ref);
+      // Teklif kilidi 3 burada da: bu ekrana okunamamış (bilinmiyor) durumla
+      // da gelinir ve geri yüklemeden sonra sunucu yetkiyi geç yazarsa kitle
+      // bir süre "abone değil" okunur — damga ve süreç bayrağı olmasa
+      // ödemiş kullanıcının başlığında hap, profilinde "Rytho+'a geç",
+      // sonraki oturumda davet çıkardı. Damga ekran söküldüyse de basılır.
+      if (ok) satinAlmaBasarili(ref, takili: mounted);
       if (!mounted) return;
       mesajci.showSnackBar(SnackBar(
           content: Text(
@@ -199,19 +217,24 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       body: SafeArea(
         child: switch (durum) {
           // ÜÇ HÂL: iskelet / tazeleme yolu / kart. `isLoading` ÖNCE: tazeleme
-          // turunda eski değer taşınırken de "biliniyor" sayılmaz.
-          AsyncValue(isLoading: true) => const SkeletonList(),
-          AsyncValue(:final value?) when !value.okunabildi => Center(
-              child: ErrorCard(
-                message: l10n.errorGeneric,
-                onRetry: () => ref.invalidate(subscriptionProvider),
-              ),
-            ),
-          AsyncValue(:final value?) => _govde(context, l10n, value),
+          // turunda eski değer taşınırken de "biliniyor" sayılmaz. Geri
+          // yükleme üçünde de var (dosya başlığı).
+          AsyncValue(isLoading: true) => Column(children: [
+              const Expanded(child: SkeletonList()),
+              _geriYukle(l10n),
+              const SizedBox(height: RythoSpace.md),
+            ]),
+          AsyncValue(:final value?) when value.okunabildi =>
+            _govde(context, l10n, value),
           _ => Center(
-              child: ErrorCard(
-                message: l10n.errorGeneric,
-                onRetry: () => ref.invalidate(subscriptionProvider),
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  ErrorCard(
+                    message: l10n.errorGeneric,
+                    onRetry: () => ref.invalidate(subscriptionProvider),
+                  ),
+                  _geriYukle(l10n),
+                ]),
               ),
             ),
         },
@@ -219,18 +242,33 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     );
   }
 
+  /// "Satın alımları geri yükle" — üç hâlin hepsinde TEK kopya.
+  ///
+  /// Mağaza kuralı (App Store 3.1.1): geri yükleme yolu her zaman var
+  /// olmalı. Cihaz değiştiren abone ilk açılışta "ücretsiz" ya da
+  /// "okunamadı" görünümüne düşebilir; düğme o hâllerde saklanırsa
+  /// aboneliğini geri almanın yolu kalmaz.
+  Widget _geriYukle(AppLocalizations l10n) => Center(
+        child: TextButton(
+          onPressed: _restoreBusy ? null : _restore,
+          child: Text(l10n.restorePurchases,
+              style: RythoText.body(12.5, color: RythoColors.parchmentDim)),
+        ),
+      );
+
   Widget _govde(
       BuildContext context, AppLocalizations l10n, SubscriptionStatus abonelik) {
     // `.value ?? unknown` (D7): yüklenirken "0" DEĞİL "—". Eski `?? none`
     // bakiye kartında sıfır gösteriyordu — sıfır "bitti" demek.
     final cuzdan = ref.watch(walletProvider).value ?? WalletStatus.unknown;
-    // KT3: sunucu denemesi "aktif" döner ama mağaza ürünü YOKTUR.
-    // Denemedeki kullanıcı satın alma akışına ulaşabilmeli (aksi halde
+    // KT3: denemedeki kullanıcı satın alma akışına ulaşabilmeli (aksi halde
     // ilk 3 gün paywall hiçbir yerden açılamıyordu) ve "Aboneliği yönet"
-    // gibi Play'de karşılığı olmayan düğmeler görmemeli.
-    final magazaAbonesi = abonelik.active &&
-        (abonelik.productId != null && abonelik.productId!.isNotEmpty);
-    final denemede = abonelik.active && !magazaAbonesi;
+    // gibi mağazada karşılığı olmayan düğmeler görmemeli. Kim deneme,
+    // kim abone: TEK sınıflandırıcı (dosya başlığı, "Kim kim").
+    final kitle = durumunKitlesi(abonelik);
+    final abone = kitle == PlusTeklifKitlesi.abone;
+    final denemede = kitle == PlusTeklifKitlesi.deneme;
+    final plusAcik = abone || denemede;
     final dil = Localizations.localeOf(context).toLanguageTag();
     String tarih(DateTime t) => DateFormat('d MMMM yyyy', dil).format(t);
 
@@ -240,21 +278,26 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       children: [
         // ---------- PLAN KARTI ----------
         GlassPanel(
-          glow: abonelik.active,
+          glow: plusAcik,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(l10n.subPlanLabel, style: RythoType.label),
               const SizedBox(height: RythoSpace.xs),
               Row(children: [
-                Text(abonelik.active ? '✦' : '✧',
+                Text(plusAcik ? '✦' : '✧',
                     style: RythoText.glyph(22, color: RythoColors.goldBright)),
                 const SizedBox(width: RythoSpace.sm),
                 Expanded(
+                  // Denemede ürün adı DEĞİL marka: denemede satın alıp iade
+                  // edenin kaydında ürün kimliği kalıyor ve "Aylık" yazmak
+                  // ödenmemiş bir planı ödenmiş gibi adlandırırdı.
                   child: Text(
-                      abonelik.active
+                      abone
                           ? planDisplayName(l10n, abonelik.productId)
-                          : l10n.subPlanFree,
+                          : denemede
+                              ? kPlusAdi
+                              : l10n.subPlanFree,
                       style: RythoText.display(22)),
                 ),
               ]),
@@ -266,6 +309,8 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                     label: l10n.subStatusLabel,
                     value: l10n.subStatusTrial),
                 const SizedBox(height: RythoSpace.xs),
+                // Kalan 1 = "son 24 saat", "son gün" DEĞİL: sunucu kalan
+                // süreyi yukarı yuvarlıyor ve deneme ertesi sabah bitebilir.
                 Text(
                     (abonelik.trialDaysLeft ?? 0) <= 1
                         ? l10n.trialBannerLastDay
@@ -274,7 +319,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                     style: RythoType.bodyDim),
                 const SizedBox(height: RythoSpace.md),
                 GoldButton(text: l10n.subGoPlus, onPressed: _plusaGec),
-              ] else if (abonelik.active) ...[
+              ] else if (abone) ...[
                 if (abonelik.isTrial == true)
                   LabelValueRow(
                       label: l10n.subStatusLabel,
@@ -302,17 +347,9 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                 const SizedBox(height: RythoSpace.md),
                 GoldButton(text: l10n.subGoPlus, onPressed: _plusaGec),
               ],
-              // Geri yükleme her iki durumda da görünür (mağaza kuralı;
-              // cihaz değiştiren abone "ücretsiz" görünümüne düşebilir).
+              // Geri yükleme her hâlde görünür ([_geriYukle] gerekçesi).
               const SizedBox(height: RythoSpace.xs),
-              Center(
-                child: TextButton(
-                  onPressed: _restoreBusy ? null : _restore,
-                  child: Text(l10n.restorePurchases,
-                      style: RythoText.body(12.5,
-                          color: RythoColors.parchmentDim)),
-                ),
-              ),
+              _geriYukle(l10n),
             ],
           ),
         ),
@@ -348,15 +385,15 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                 ),
               ]),
               const SizedBox(height: RythoSpace.sm),
-              // KT3: "0 / tavan" satırı yalnız GERÇEK mağaza abonesinde
-              // anlamlı; denemede/ücretsizde yanıltıcı bir eksiklik gibi
-              // görünüyordu (aylık hak abonelikle gelir).
+              // KT3: "0 / tavan" satırı yalnız abonede anlamlı; denemede/
+              // ücretsizde yanıltıcı bir eksiklik gibi görünüyordu (aylık
+              // hak abonelikle gelir).
               //
               // Tavan SAYISI buraya yazılmaz: `cuzdan.monthlyAllowance`
               // sunucudan gelir ve 300'den 100'e indi. Yoruma gömülen
               // sayı bir sonraki değişiklikte sessizce yanlış olur —
               // bu yorum tam o yüzden bir tur boyunca "0/300" diyordu.
-              if (magazaAbonesi) ...[
+              if (abone) ...[
                 LabelValueRow(
                     label: l10n.subMonthlyAllowanceRow,
                     value: '${cuzdan.bakiyeYazisi(cuzdan.allowance)} / '
@@ -376,11 +413,11 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
               // olmayana düğme göstermek onu "paketler aboneye özel"
               // panelinden geri döndürmek olurdu. Denemede İKİNCİL
               // ağırlık: o kartın dolu düğmesi "Rytho+'a geç".
-              if (abonelik.active) ...[
+              if (plusAcik) ...[
                 const SizedBox(height: RythoSpace.md),
                 GoldButton(
                   text: l10n.subBuyTokens,
-                  filled: magazaAbonesi,
+                  filled: abone,
                   onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(
                           builder: (_) => const TokenStoreScreen())),

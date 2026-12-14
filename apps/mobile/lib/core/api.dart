@@ -26,6 +26,7 @@ import 'device_session.dart'
         kDevicePlatformHeader,
         noteDeviceConflict;
 import 'locale.dart';
+import 'oturum.dart' show Kesinti, oturumIstemiProvider;
 import 'subscription.dart'
     show aboneAynasiProvider, abonelikDurumuYaniti, aynadakiAbonelik;
 import 'wallet.dart' show cuzdanDegismisOlabilir, cuzdanTazelemeProvider;
@@ -291,8 +292,16 @@ final apiProvider = Provider<Dio>((ref) {
           final govde = yanit!.data;
           final detay = govde is Map ? govde['detail'] : null;
           final sebep = yanit.headers.value('x-paywall-reason');
-          _showPaywall(detay is String ? detay : null,
-              paywallHedefi(sebep, abone: ref.read(aboneAynasiProvider)),
+          final hedef =
+              paywallHedefi(sebep, abone: ref.read(aboneAynasiProvider));
+          // 402'nin açtığı para ekranı bu oturumun kesintisidir: aynı
+          // açılışta üstüne bir de Rytho+ daveti binmesin. Defter hiçbir
+          // şeyi izlemiyor, yani buradan okunabilir (B10 halkası doğmaz).
+          // Mesaj hedefi bir şey satmıyor, bütçeye yazılmaz.
+          if (hedef != PaywallHedefi.mesaj) {
+            ref.read(oturumIstemiProvider.notifier).kesinti(Kesinti.paraEkrani);
+          }
+          _showPaywall(detay is String ? detay : null, hedef,
               ozellik:
                   PlusOzellik.bul(yanit.headers.value('x-paywall-feature')));
         }

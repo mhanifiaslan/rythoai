@@ -335,8 +335,8 @@ class _ContactsEntry extends ConsumerWidget {
 ///
 /// @ad + seri rozeti solda; sağda üç küçük ikon: kullanıcı adını düzenle,
 /// davet bağlantısını kopyala, Günlüğüm. Seri görünürlük anahtarı buradan
-/// KALKTI — zaten Profil → Gizlilik'te duruyor (aynı Firestore alanı);
-/// bir gizlilik ayarının sosyal ekranda yer kaplaması gerekmiyor.
+/// KALKTI — zaten Profil → Hesap → Gizlilik'te duruyor (aynı Firestore
+/// alanı); bir gizlilik ayarının sosyal ekranda yer kaplaması gerekmiyor.
 class _MyCardPanel extends StatelessWidget {
   const _MyCardPanel({
     required this.username,

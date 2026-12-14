@@ -397,6 +397,34 @@ alma çalışmaz:
    `REVENUECAT_ANDROID_KEY` ve `REVENUECAT_IOS_KEY` değerlerini değiştir.
    (Dosya gitignore'da; anahtarlar repoya girmez.)
 
+## 3a. RevenueCat SUNUCU anahtarı (v2) — silip geri gelen abone için (2026-12-13)
+
+Neden: hesabını silip başka bir hesaba geri yükleyen abonede RevenueCat
+`TRANSFER` olayı gönderir. Eski hesabın kaydı silmeyle gittiği için sunucu
+aboneliği yeni hesaba ancak RevenueCat'e SORARAK taşıyabilir
+(`backend/core/revenuecat.py`). Anahtar yoksa davranış eskisidir: Plus
+yeni hesapta açılmaz, sunucu günlüğüne WARNING düşer.
+
+1. app.revenuecat.com → proje → **Project settings → API keys →
+   + New secret API key**.
+2. Sürüm **V2**. İzinlerde YALNIZ **Customer information →
+   Subscriptions → Read** (`customer_information:subscriptions:read`).
+   Başka hiçbir izin verme: sunucu yalnız okur.
+3. Anahtarı **sohbete, belgeye, depoya YAZMA**. Doğrudan Secret
+   Manager'a koy (komut anahtarı ekrandan sorar, kabuk geçmişine girmez):
+   `read -rs K && printf '%s' "$K" | gcloud secrets create REVENUECAT_API_KEY --data-file=- --project rhytoai; unset K`
+4. Proje kimliği gizli değil (Project settings → General → Project ID,
+   `proj` ile başlar):
+   `printf '%s' '<proje kimligi>' | gcloud secrets create REVENUECAT_PROJECT_ID --data-file=- --project rhytoai`
+5. İki sırra Cloud Run hizmet hesabının okuma yetkisi:
+   `gcloud secrets add-iam-policy-binding REVENUECAT_API_KEY --project rhytoai --member serviceAccount:770582338651-compute@developer.gserviceaccount.com --role roles/secretmanager.secretAccessor`
+   (aynısı `REVENUECAT_PROJECT_ID` için).
+6. `infra/deploy-backend.ps1` iki sırrı İSTEĞE BAĞLI sayar: varsa
+   `--set-secrets`'e ekler, yoksa uyarır ve durmaz. Betiğin bu dalı Mac'te
+   koşturulamadı (pwsh yok) — ilk koşuda çıktıyı gözle oku.
+
+⚠️ v1 `GET /subscribers` kullanılmadı: o uç müşteri YOKSA YARATIR.
+
 ## 3b. Test kilidi: RYTHO_FORCE_PLUS — **KALDIRILDI (2026-08-07, M3)**
 
 R10'da verilen `RYTHO_FORCE_PLUS=1` üretimden kaldırıldı (rev 00046):

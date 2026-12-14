@@ -6,15 +6,13 @@ import '../../theme/rytho_tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/dogum_formu.dart' show dogumTarihiYazisi;
 import '../../widgets/glass.dart' show GlassPanel, SkeletonPanel;
-import '../../widgets/onay.dart' show onayliCikis;
-import 'account_screen.dart';
+import '../paywall/paywall_acilis.dart' show PaywallKaynak, acPaywall;
 import 'birth_record_screen.dart';
-import 'feedback_screen.dart';
 import 'avatar_editor.dart';
-import 'profile_sections.dart';
-import 'residence_dialog.dart';
-import 'sign_in_methods_screen.dart';
+import 'hesap_ekrani.dart';
+import 'profile_sections.dart' show NotificationSettingsScreen;
 import 'subscription_screen.dart';
+import '../../core/plus_teklif.dart' show surecteSatinAlindiProvider;
 import '../../core/providers.dart';
 import '../../core/subscription.dart';
 import '../../core/wallet.dart';
@@ -22,46 +20,144 @@ import '../../theme/rytho_theme.dart';
 import '../../widgets/nebula_widgets.dart';
 import '../../l10n/app_localizations.dart';
 
-/// Abonelik satırının değeri: "Rytho+ · 320 kredi" / "Ücretsiz · 12 kredi".
+/// Bakiye yazısı: "12 kredi" — okunmamışsa "—".
 ///
-/// NEDEN iki sağlayıcı da `AsyncValue` olarak alınıyor: eski hâl
-/// `.value ?? SubscriptionStatus.none` yazıyordu, yani abonelik YÜKLENİRKEN
-/// aboneye "Ücretsiz" diyordu (ölçüldü 2026-10-10). Cüzdan tarafı aynı
-/// kusuru B10'da "—" ile kapatmıştı, abonelik tarafı kapatmamıştı. Kural
-/// ikisinde de aynı: henüz değer yok, hata ya da sunucudan okunamadı → "—".
-/// Okunmamış bir plana ad vermek, okunmamış bir bakiyeye sayı vermekle
-/// aynı yalan. Tazeleme turunda eski değer korunur (`.value` önceki veriyi
-/// taşır) — yoksa her harcamadan sonra satır "—"ye düşüp geri gelirdi.
+/// Cüzdan `AsyncValue` olarak alınıyor (B10): yüklenirken, hatada ya da
+/// sunucu okunamadığında sayı UYDURULMAZ; sıfır "bitti" demek.
+String _bakiyeMetni(AsyncValue<WalletStatus> cuzdan, AppLocalizations l10n) {
+  final c = cuzdan.hasError ? null : cuzdan.value;
+  return c == null || c.bilinmiyor ? '—' : l10n.tokenBalanceChip(c.total);
+}
+
+/// Abonelik satırının değeri: "Rytho+ · 320 kredi" / "— · 320 kredi" /
+/// "— · —".
+///
+/// Plan adı TEK sınıflandırıcıdan ([PlusTeklifKitlesi]) gelir. Eski hâl
+/// `active`e bakıp denemedeki kullanıcıya "Rytho+" diyordu — ölçülen şey
+/// (sunucu denemesi, `trial_days_left` dolu) yanlış adla sunuluyordu ve
+/// "deneme" uygulamada üç ekranda üç ayrı ölçütle hesaplanıyordu.
+///
+/// Bilinmiyorsa "—": eski hâl `.value ?? none` ile abonelik YÜKLENİRKEN
+/// aboneye "Ücretsiz" diyordu (ölçüldü 2026-10-10). Okunmamış bir plana ad
+/// vermek, okunmamış bir bakiyeye sayı vermekle aynı yalan. İki yarı
+/// BAĞIMSIZ: bakiye ayrı uçtan (`/billing/wallet`) okunuyor; abonelik
+/// okunamazken okunmuş bakiyeyi de "—" yapmak, ölçüleni saklamak olurdu
+/// (teklif önerisindeki "— · —" yalnız ikisi de okunamadığında).
 String abonelikOzetiMetni(
-  AsyncValue<SubscriptionStatus> abonelik,
+  PlusTeklifKitlesi kitle,
   AsyncValue<WalletStatus> cuzdan,
   AppLocalizations l10n,
 ) {
-  final a = abonelik.hasError ? null : abonelik.value;
-  final plan = a == null || !a.okunabildi
-      ? '—'
-      : (a.active ? kPlusAdi : l10n.subPlanFree);
-  final c = cuzdan.hasError ? null : cuzdan.value;
-  final bakiye =
-      c == null || c.bilinmiyor ? '—' : l10n.tokenBalanceChip(c.total);
-  return '$plan · $bakiye';
+  final plan = switch (kitle) {
+    PlusTeklifKitlesi.bilinmiyor => '—',
+    PlusTeklifKitlesi.abone => kPlusAdi,
+    PlusTeklifKitlesi.deneme => l10n.subStatusTrial,
+    PlusTeklifKitlesi.eskiAbone || PlusTeklifKitlesi.ucretsiz =>
+      l10n.subPlanFree,
+  };
+  return '$plan · ${_bakiyeMetni(cuzdan, l10n)}';
+}
+
+/// Profilin ilk satırı — ne yazar, nereye gider.
+///
+/// [teklif] true ise satır paywall'ı açar (`PaywallKaynak.profil`), değilse
+/// Abonelik ekranını.
+typedef PlusSatiri = ({
+  String baslik,
+  String? altYazi,
+  String deger,
+  bool teklif,
+
+  /// Başlığın ekran okuyucu metni — glifsiz ([SettingsRow.titleSemanticsLabel]).
+  String baslikSemantik,
+});
+
+/// Teklif satırının başındaki işaret — başlık hapıyla aynı glif.
+const _kPlusGlif = '✦';
+
+/// Profilin Rytho+ satırının DÖRT hâli — saf işlev, bekçisi ekransız.
+///
+/// - Bilinmiyor ve abone: "Abonelik ve krediler" → Abonelik ekranı. Teklif
+///   dili ve ✦ YOK: okunmamış bir durumda ödemiş kullanıcıya satış satırı
+///   çizilmez, abonede kalan şey satış değil yönetim (yenilenme, iptal,
+///   geri yükleme, K2 kredi paketi).
+/// - Ücretsiz, deneme, eski abone: "✦ Rytho+'a geç" → doğrudan paywall
+///   (sahip onayı 2026-12-13). Eski hâlde ücretsiz kullanıcı satın almaya
+///   profilden İKİ dokunuşla ulaşıyordu ve satır 11 satırın 9.'suydu.
+///   Abonelik ekranındaki kayıp yok: geri yükleme paywall'da, bakiye ve
+///   devir notu kredi mağazasında.
+///
+/// [surecteSatinAlindi]: bu süreçte satın alma ya da geri yükleme başarılı
+/// oldu ama sunucu henüz yakalamadı (`SatinAlmaSonucu.sunucuGecikti`).
+/// Kitle bir süre "abone değil" okunur; ödemiş kullanıcıya teklif satırı
+/// gösterilmesin diye satır o arada BİLİNMİYOR gibi çizilir — başlık
+/// hapının da süreç boyunca gizlenmesiyle aynı kilit (plus_teklif.dart,
+/// kilit 3).
+///
+/// [denemeGunu] yalnız gösterim içindir (sunucunun `trial_days_left`i);
+/// kim deneme sayılır kararı [kitle]de, yani `core/subscription.dart`ta.
+/// Kalan 1 gün "son gün" DEĞİL "son 24 saat": sunucu kalan süreyi YUKARI
+/// yuvarlıyor, 1 = en çok 24 saat ve deneme ertesi sabah bitebilir.
+PlusSatiri plusSatiri({
+  required PlusTeklifKitlesi kitle,
+  required bool surecteSatinAlindi,
+  required int? denemeGunu,
+  required AsyncValue<WalletStatus> cuzdan,
+  required AppLocalizations l10n,
+}) {
+  final etkin = surecteSatinAlindi && kitle.teklifGorur
+      ? PlusTeklifKitlesi.bilinmiyor
+      : kitle;
+  if (!etkin.teklifGorur) {
+    return (
+      baslik: l10n.profileSubscriptionRow,
+      altYazi: null,
+      deger: abonelikOzetiMetni(etkin, cuzdan, l10n),
+      teklif: false,
+      baslikSemantik: l10n.profileSubscriptionRow,
+    );
+  }
+  final altYazi = switch (etkin) {
+    PlusTeklifKitlesi.deneme => denemeGunu == null
+        ? l10n.subStatusTrial
+        : denemeGunu <= 1
+            ? l10n.plusInviteTrialTitle
+            : l10n.profilePlusTrialDays(denemeGunu),
+    PlusTeklifKitlesi.eskiAbone => l10n.plusInviteLapsedTitle,
+    _ => l10n.profilePlusFreeSubtitle,
+  };
+  return (
+    baslik: '$_kPlusGlif ${l10n.subGoPlus}',
+    altYazi: altYazi,
+    deger: _bakiyeMetni(cuzdan, l10n),
+    teklif: true,
+    baslikSemantik: l10n.subGoPlus,
+  );
 }
 
 User? _gecerliKullanici() => FirebaseAuth.instance.currentUser;
 
-/// SİCİL — kendi profilin: kimlik, günlük seri ve **dört ayar grubu**.
+/// PROFİL — kendi profilin: kimlik, günlük seri ve **dört satır**.
 ///
-/// ## Yeniden kurgulandı
+/// ## Dört satır (sahip onayı 2026-12-13)
 ///
-/// Önceki hâl ~1400 px'di: yedi kart ve satır içine serpiştirilmiş on dört
-/// kontrol. Kullanıcının tarifi "aşağı doğru uzayan bir liste" idi ve önerisi
-/// de doğruydu — "aynı kategoriler bir başlıkta toplanılarak tıklanınca alt
-/// seçenekler çıkabilir".
+/// Rytho+ · Doğum kaydı · Bildirimler · Hesap. Geri kalan her şey Hesap
+/// ekranında (`hesap_ekrani.dart`), oradaki gerekçeyle. Eski hâl tek
+/// kaydırma sütununda 3 kart, 3 grup başlığı ve 11 satırdı; sahibin
+/// tarifi "10 değil 3-4 tane göreyim". Cihaz turu 1 (`34e754c`) kartları
+/// birleştirmişti ama satır sayısı önce de sonra da 11'di — sayıyı
+/// tutan bir bekçi yoktu, şimdi var (`profil_bilgi_mimarisi_test`).
 ///
-/// Gruplama aslında **vardı**; sorun tek seviyeli olmasıydı. Yedi başlık
-/// hepsi açık hâlde alt alta duruyordu, yani gruplama hiçbir şey gizlemiyor,
-/// yalnızca araya başlık koyuyordu. Şimdi her grup kendi sayfasında
-/// (bkz. profile_sections.dart).
+/// NEDEN bu dört: Rytho+ satırı aboneliği yönetmenin tek girişi ve satın
+/// almanın başlık hapından sonraki kalıcı yolu (eskiden 11 satırın 9.'su,
+/// üçüncü kartın içindeydi). Doğum kaydı tüm
+/// okumaların temeli ve Atlas'ın "doğum kaydı yok" kartı kullanıcıyı
+/// bu sekmeye gönderip satırı burada bulacağını varsayıyor. Bildirimler
+/// üst düzeyde kalıyor çünkü gizlilik politikasının dört kopyası "Profil >
+/// Bildirimler" diyor; yol ancak satır burada durursa doğru.
+///
+/// Başlık "Sicil" değil "Profil" (sahip onayı): alt sekme ve hukuk
+/// metinleri "Profil" diyordu, kullanıcı tek kavram için iki ad görüyordu.
 ///
 /// Bu ekran yalnızca kullanıcının kendisine gösterilir; `users/{uid}` dokümanı
 /// doğum verisi içerdiği için Firestore'da da yalnızca sahibine okunabilir.
@@ -227,29 +323,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         // Takipçi/takip sayaçları kaldırıldı: tek yönlü takip yerine karşılıklı
         // arkadaşlık modeli kullanılıyor (bkz. features/friends).
-        // ---------- İKİ SEVİYELİ AYARLAR ----------
         //
-        // Önceki hâl: yedi kart ve satır içine serpiştirilmiş on dört
-        // kontrol, ~1400 px. Gruplama vardı ama TEK SEVİYELİYDİ — her grup
-        // açıktı, hepsi aynı anda görünüyordu. Gruplamanın işe yaraması için
-        // kapanabilmesi gerekiyor.
+        // ---------- DÖRT SATIR (sahip onayı 2026-12-13) ----------
         //
-        // Doğum kaydı ve hesap ayrıca DÜZELTİLEBİLİR oldu; daha önce ikisi
-        // de bir kez yazılıp kilitleniyordu.
-        // R3-5: tek uzun liste → BAŞLIKLI GRUPLAR (cihaz bulgusu: "profil
-        // çok kalabalık, benzer işlevler aynı başlık altında toplansın").
-        // Günlüğüm satırı buradan KALKTI — Arkadaşlar'daki SEN kartında.
-        // Hesap silme de Hesap ekranının içine taşındı (mağaza "gömülü
-        // olmamalı" kuralı bozulmaz: Hesap tek dokunuş uzakta ve satır
-        // orada açıkça görünür).
-        // ÜÇ grup (cihaz bulgusu 2026-10-14, "profil çok yoğun"): "Doğum ve
-        // kimlik" ayrı bir kart olmayı hak etmiyordu — iki satır; Hesap'ın
-        // içine girdi. Kalan: Hesap (sen) · Tercihler (uygulama) · Rytho
-        // (ilişki). Beş karttan üçe.
-        _grupBaslik(l10n.profileSectionAccount),
+        // TEK kart, grup başlığı YOK: dört satırı başlıklarla bölmek eski
+        // "kart + başlık + kart" yoğunluğunu küçük ölçekte geri getirirdi.
+        // Ayrıntılar Hesap ekranında ve orada gruplu.
+        const SizedBox(height: RythoSpace.md),
         GlassPanel(
           padding: const EdgeInsets.symmetric(vertical: RythoSpace.xs),
           child: Column(children: [
+            _plusSatiri(l10n),
+            const Divider(height: 1, indent: RythoSpace.lg),
             SettingsRow(
               icon: Icons.cake_outlined,
               title: l10n.birthRecord,
@@ -258,104 +343,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               onTap: () => _ac(const BirthRecordScreen()),
             ),
             const Divider(height: 1, indent: RythoSpace.lg),
-            // Yaşanan şehir (D3): doğum şehrinden AYRI durur — natal
-            // haritanın verisi o, bu ise yıl haritasının kurulacağı yer.
-            SettingsRow(
-              icon: Icons.location_city_outlined,
-              title: l10n.residenceCityTitle,
-              subtitle: l10n.residenceCityRowSubtitle,
-              value: profile['residenceCity'] as String?,
-              onTap: () => showResidenceDialog(context, ref),
-            ),
-            const Divider(height: 1, indent: RythoSpace.lg),
-            SettingsRow(
-              icon: Icons.person_outline_rounded,
-              title: l10n.accountSection,
-              value: profile['username'] != null
-                  ? '@${profile['username']}'
-                  : profile['displayName'] as String?,
-              onTap: () => _ac(const AccountScreen()),
-            ),
-            const Divider(height: 1, indent: RythoSpace.lg),
-            // Giriş yöntemleri (F4): şifre atama + Google bağlama.
-            SettingsRow(
-              icon: Icons.key_outlined,
-              title: l10n.signInMethodsRow,
-              value: signInMethodsSummary(user, l10n),
-              onTap: () => _ac(const SignInMethodsScreen()),
-            ),
-            const Divider(height: 1, indent: RythoSpace.lg),
-            // Oturumu kapat (D5): eskiden ekranın dibinde, dock'un hemen
-            // üstünde, ONAYSIZ ve ekranın TEK dolu CTA'sı olan bir
-            // `GoldButton` idi — sekme değiştirmek isteyen başparmak bir
-            // dokunuşla oturumu kapatıyordu (ölçüldü 2026-10-10). Çıkış bir
-            // "hesap" eylemi; hesap satırlarının yanında, onayla ve
-            // tek yoldan (`onayliCikis` → `signOutEverywhere`: KT4 — satır
-            // içi çıkış cihaz devralma bayrağını sıfırlamıyordu).
-            SettingsRow(
-              icon: Icons.logout_rounded,
-              title: l10n.signOut,
-              onTap: () => onayliCikis(context),
-            ),
-          ]),
-        ),
-        _grupBaslik(l10n.profileSectionPrefs),
-        GlassPanel(
-          padding: const EdgeInsets.symmetric(vertical: RythoSpace.xs),
-          child: Column(children: [
             SettingsRow(
               icon: Icons.notifications_none_rounded,
               title: l10n.notifications,
               onTap: () => _ac(const NotificationSettingsScreen()),
             ),
             const Divider(height: 1, indent: RythoSpace.lg),
+            // Alt yazı Hesap'ın içini sayıyor: "Gizlilik", "Dil" ve "Geri
+            // bildirim" üst düzeyden kalktı ve satırın adı tek başına
+            // onların nereye gittiğini söylemiyor.
             SettingsRow(
-              icon: Icons.lock_outline_rounded,
-              title: l10n.privacy,
-              onTap: () => _ac(const PrivacySettingsScreen()),
-            ),
-            const Divider(height: 1, indent: RythoSpace.lg),
-            SettingsRow(
-              icon: Icons.tune_rounded,
-              title: l10n.languageAndSounds,
-              onTap: () => _ac(const AppearanceSettingsScreen()),
-            ),
-          ]),
-        ),
-        // Dördüncü grup markanın kendisi (D5): abonelik, geri bildirim ve
-        // hakkında kullanıcının tercihi değil, Rytho ile ilişkisi. Eskiden
-        // "Hakkında" Rytho+ plakasının içindeydi — ücretsiz kullanıcı
-        // uygulamanın künyesini abonelik başlığı altında arıyordu.
-        _grupBaslik(kMarka),
-        GlassPanel(
-          padding: const EdgeInsets.symmetric(vertical: RythoSpace.xs),
-          child: Column(children: [
-            // Abonelik + kredi bilgisi (A1): plan, yenilenme, bakiye —
-            // hepsi tek ekranda.
-            SettingsRow(
-              icon: Icons.workspace_premium_outlined,
-              title: l10n.profileSubscriptionRow,
-              value: abonelikOzetiMetni(
-                ref.watch(subscriptionProvider),
-                ref.watch(walletProvider),
-                l10n,
-              ),
-              onTap: () => _ac(const SubscriptionScreen()),
-            ),
-            const Divider(height: 1, indent: RythoSpace.lg),
-            // GB-turu: uygulama içi geri bildirim kanalı. Mağaza yorumu
-            // ve e-posta dışında, kullanıcının bize tek dokunuşla
-            // ulaşabildiği yer burası; yanıt bildirim olarak döner.
-            SettingsRow(
-              icon: Icons.forum_outlined,
-              title: l10n.profileFeedback,
-              onTap: () => _ac(const FeedbackScreen()),
-            ),
-            const Divider(height: 1, indent: RythoSpace.lg),
-            SettingsRow(
-              icon: Icons.info_outline_rounded,
-              title: l10n.about,
-              onTap: () => _ac(const AboutScreen()),
+              icon: Icons.person_outline_rounded,
+              title: l10n.accountSection,
+              subtitle: l10n.accountRowSubtitle,
+              onTap: () => _ac(HesapEkrani(kullanici: widget.kullanici)),
             ),
           ]),
         ),
@@ -367,20 +368,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  /// Rytho+ satırı — hâli [plusSatiri]'nda, burada yalnız çizim ve yön.
+  ///
+  /// Kitle TEK sınıflandırıcıdan okunur ([plusTeklifKitlesiProvider]);
+  /// ekran kendi `active`/ürün kimliği kararını kurmaz.
+  Widget _plusSatiri(AppLocalizations l10n) {
+    final satir = plusSatiri(
+      kitle: ref.watch(plusTeklifKitlesiProvider),
+      surecteSatinAlindi: ref.watch(surecteSatinAlindiProvider),
+      denemeGunu: ref.watch(subscriptionProvider).value?.trialDaysLeft,
+      cuzdan: ref.watch(walletProvider),
+      l10n: l10n,
+    );
+    return SettingsRow(
+      icon: Icons.workspace_premium_outlined,
+      title: satir.baslik,
+      titleSemanticsLabel: satir.baslikSemantik,
+      subtitle: satir.altYazi,
+      value: satir.deger,
+      onTap: satir.teklif
+          ? () => acPaywall(context, kaynak: PaywallKaynak.profil)
+          : () => _ac(const SubscriptionScreen()),
+    );
+  }
+
   void _ac(Widget sayfa) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => sayfa));
-
-  /// Grup başlığı (R3-5): plakaların üstünde küçük etiket.
-  ///
-  /// Büyük harf dönüşümü KALKTI (D2 Türkçe harf): `toUpperCase()` Türkçe
-  /// bilmez ("Tercihler" → "TERCIHLER", noktasız I) ve rol tipografisi
-  /// (`RythoType.label`: w600 + harf aralığı) zaten etiket ağırlığını
-  /// taşıyor; bağırmaya gerek yok.
-  Widget _grupBaslik(String metin) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-            RythoSpace.xl, RythoSpace.sm, RythoSpace.xl, RythoSpace.xxs),
-        child: Text(metin, style: RythoType.label),
-      );
 
   Future<void> _fotoDegistir() async {
     final l10n = AppLocalizations.of(context);

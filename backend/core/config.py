@@ -90,6 +90,18 @@ GEONAMES_USERNAME: str | None = os.getenv("GEONAMES_USERNAME")
 # dogrulamasiz calismasina izin verilmez.
 REVENUECAT_WEBHOOK_SECRET: str | None = os.getenv("REVENUECAT_WEBHOOK_SECRET")
 
+# RevenueCat REST v2 GIZLI anahtari (`sk_...`, yalniz
+# `customer_information:subscriptions:read` izinli) ve projenin v2 kimligi.
+# Ikisi birlikte TRANSFER yedegini acar: kaynak abonelik kaydi yoksa
+# (orn. kaynak hesap silindi) hedefin guncel yetkisi RevenueCat'e sorulur
+# (bkz. core/revenuecat.py). Tanimsizken webhook REDDETMEZ — diger olaylar
+# islenmeye devam eder; yalniz yedek kapali kalir ve her kaynaksiz
+# TRANSFER uyari + panel izi birakir. Proje kimligi gizli degil; Secret
+# Manager'da durmasinin tek sebebi degerin depoda olmamasi ve deploy
+# betiginin onu kod degisikligi olmadan baglayabilmesi.
+REVENUECAT_API_KEY: str | None = os.getenv("REVENUECAT_API_KEY")
+REVENUECAT_PROJECT_ID: str | None = os.getenv("REVENUECAT_PROJECT_ID")
+
 # Cloud Scheduler'in toplu bildirim ucunu tetiklerken tasidigi paylasilan
 # gizli anahtar. Tanimsizken uc 503 doner: acik birakmak, herkesin tum
 # kullanicilara bildirim gonderebilmesi demek olurdu.
