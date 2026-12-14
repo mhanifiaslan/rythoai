@@ -1219,6 +1219,17 @@ derlenmezse numara kararı yeniden sahibin (B8). ⚠️ App Store Connect
 uyarısı: iOS 26.5 SDK; **Nisan 2027**'den sonra yükleme Xcode 27 ister ve
 depo 2026-09-26'da Xcode 27'de derlenmiyordu (yeniden ölçülmedi).
 
+→ **İkinci iOS paketi (2026-12-14 18:28 +03, sahip onayıyla):** 1.20.0
+(55), `95174f3`, dağıtım imzalı kopya 11/11, "Upload succeeded"; işlenme
+ve kurulum görülmedi. Sonraki iOS paketi **≥56**. ⚠️ Xcode 26'nın
+PENCERESİ macOS 27.2.1'de açılmıyor (sahip) ama komut satırı araçları
+çalışıyor: derleme 26.6 ile yapıldı, hesap Xcode 27 → Settings → Accounts'tan
+eklendi ve 26'nın `xcodebuild`'i onu gördü (ölçüldü; projeyi 27'de açmak
+gerekmez). ⚠️ Hesap yokken `exportArchive` *"No Accounts"* + *"No signing
+certificate iOS Distribution"* der — ikincisi sertifika eksikliği DEĞİL:
+dağıtım imzası bulutta, yerel dağıtım sertifikası hiç gerekmedi
+(`docs/mac-devir.md` §4 B10).
+
 **Hazırlık hükmü (2026-10-23, Mac, `ba6108b`; cihaz yarısı 2026-10-27/28):**
 gerçek cihazda geliştirme testi BAŞLADI (iPad, Profile; iPhone ve cihazda
 Debug ölçülmedi); iç TestFlight ve App Store incelemesi **hazır değil**.
