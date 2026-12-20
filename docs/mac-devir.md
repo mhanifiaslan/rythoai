@@ -288,8 +288,8 @@ bağlı değil — aşağıda.)*
 | Aşama | Hazır mı | Kalan engel |
 |---|---|---|
 | **A** — cihazda Debug | **Kısmen** — cihaz ölçümlerinin bir kısmı iPad'de **Profile** kipte yapıldı (2026-10-27/28, A8) | Kalkan engeller: cihaz (iPad) takımda kayıtlı, geliştirme profili var (A3); App ID yetkileri profilde, Apple sağlayıcısı çalışıyor (A2, A4). Kalan, ölçülmedi: iPhone, Debug kipte cihaz (A6 sabit jetonu cihazda ölçülmedi), cihazda push (A5 yalnız sahip beyanı), kamera reddi, telefon doğrulaması ve A8 listesinin geri kalanı. Universal Link canlı AASA bayat olduğu için ölçülemez |
-| **B** — iç TestFlight | **Yüklendi, kurulum ölçülmedi** (2026-12-07) — 1.20.0 (54), `6a4c47c`, dağıtım imzalı, kapılar 11/11; App Store Connect yüklemeyi kabul etti, işlenme sonucu ve TestFlight kurulumu bu Mac'ten görülmedi (B10). İkinci paket 2026-12-14: 1.20.0 (55), `95174f3`, kapılar 11/11, "Upload succeeded" (B10). Üçüncü paket 2026-12-20: 1.20.0 (56), `768d719`, kapılar 11/11, "Upload succeeded" (B10) | Kalan: iç gruba testçi ekleme (sahip), TestFlight kurulumunda B10 doğrulama listesi. *(Aşağıdaki eski metin 2026-10-28 hâlidir; `appl_`, App Store Connect kaydı ve dağıtım imzası 2026-11-09 ile 2026-12-07 arasında kapandı.)* Gerçek `appl_` anahtarı yok (bugünkü `test_`: U05 kod ağıyla Release açılışta çökmez ama satın alma kapalı çıkar, `infra/build-ipa.sh` paketi durdurur); U05'in kalanı (ilk imzalı IPA, derleme numarası kararı); App Store Connect kaydı ölçülemedi (yerelde `APPSTORE_APP_ID` yok); dağıtım sertifikası bu Mac'te hâlâ 0 (2026-10-28). App Attest: geliştirme imzalı Profile paketinde iPad'de kabul edildi (B2) — dağıtım imzalı (TestFlight) paketle **ölçülmedi**. Takımda kayıtlı cihaz: iPad (A3; geliştirme profili 1 cihaz taşıyor, portal ekranı görülmedi) — B9'un cihaz önkoşulu karşılandı. **Engel değil, önerilir:** kurallar + backend deploy'u ("Deploy bağımlılıkları" 1) — yapılmazsa onay kaydı satırı "bekliyor" kalır |
-| **C** — App Store incelemesi | **Hayır** | IAP + sözleşmeler, inceleme notları, gizlilik etiketi, yaş derecesi, 6,9" ekran görüntüleri, EULA kararı; canlı gizlilik metni eski (hosting kilidi); kurallar + backend deploy'u (engellemenin sunucu kapıları canlıda değil — çıkarım; canlı kurallar ölçülemedi); iOS 27 gezintisi kayıtlı değil (simülatörde kuruldu ve açıldı); iPad uyumluluk kipi gerçek iPad'de (iPadOS 17.5.1) kısmen gezildi, klavye ve paylaşım sayfası ölçülmedi (C11) |
+| **B** — iç TestFlight | **Çalışıyor** — üç paket yüklendi: 1.20.0 (54) `6a4c47c` 2026-12-07, (55) `95174f3` 2026-12-14, (56) `768d719` 2026-12-20; hepsi dağıtım imzalı, kapılar 11/11 (B10). 54 iPhone'a kuruldu ve kullanıldı: telefon doğrulaması production APNs ile 12-07, sandbox satın alma ve yenileme 12-13/14 (B10 altı). 56'nın işlenmesi bu Mac'ten görülmedi. | Paketler 2026-12-20'de hâlâ ESKİ backend'e konuşuyor (rev `00112-dtj`, 10-18): onay kanıtı ucu 404, U16/U17/U29/TRANSFER sunucuda yok — CLAUDE.md §6 devir notu. *(Düzeltme 2026-12-20: burada "kurulum ölçülmedi" yazıyordu.)* |
+| **C** — App Store incelemesi | **Hayır** | Ölçüldü 2026-12-20. **Windows:** dizin + kurallar + backend deploy'u (U06 onay ucu canlıda 404, U16 iade, U17 engelleme, U29, TRANSFER); hosting (gizlilik metni + AASA eski) Android paketinin yayın günü. **Mac/kod:** U18 inceleme notları bayat (transkript, UGC, demo hesap yer tutucu); U17/U37 şikâyet panelde görünmüyor (`reportsOpen` üretiliyor, panel göstermiyor); U35 silme sayfası yalnız Play'i anlatıyor; U32 cihaz kilidi. **Sahip kararı:** C5 EULA; U28 uygulama içi gizlilik metni Apple ile Girişi anmıyor (web kopyasında var); U37 Koşullar'a sıfır tolerans maddesi; gizlilik metnindeki "1.20.0+54" cümlesi. **Sahip konsolu:** App Privacy formu (`store-privacy-labels.md` bayat), yaş 13+, IAP inceleme görüntüleri (paywall/kredi mağazası karesi yok) + ilk sürüme iliştirme, demo hesap (kurulumdan geçirilmiş, Rytho+ taşıyan), Test Information. **Hazır:** Paid Apps + banka Active (11-09), 7 kare × 2 boy ve TR metaveri (2026-12-20, C8). *(Düzeltme 2026-12-20: "IAP + sözleşmeler" ve "6,9 inç ekran görüntüleri" kalan sayılıyordu.)* |
 
 ### Aşama A — gerçek iPhone'da debug testi (`flutter run`, Debug kip)
 
@@ -940,9 +940,13 @@ sayımı atlıyordu.)*
   İşlenme sonucu ve TestFlight kurulumu bu Mac'ten görülmedi.
 - ⚠️ iOS'ta 54 artık KULLANILDI: bir sonraki iOS yüklemesi en az 55.
   → 55 de kullanıldı (2026-12-14): sonraki iOS paketi **≥56**.
+  (55 yüklendiğinde pubspec `1.20.0+55`'te bırakılmıştı.)
   → 56 da kullanıldı (2026-12-20): sonraki iOS paketi **≥57**. pubspec
-  `1.20.0+55`'te bırakıldı (Android 54 ve 55'i hiç kullanmadı; numara
-  kararı B8'e göre sahibin).
+  `1.20.0+56` (`768d719`); Android 54/55/56'yı hiç kullanmadı. Öneri
+  (2026-12-20): Android **56** — `768d719..HEAD` arasında `apps/mobile`
+  değişmedi, yani iOS 56 ile aynı içerik; 54 ve 55 iOS'ta BAŞKA içerikle
+  yandığı için Android'de kullanılmaz. Karar sahibin (CLAUDE.md §6 devir
+  notu).
   Android 54 aynı commit'ten (`6a4c47c`) derlenirse B8'in koşulu tutar ve
   54 `RYTHO_YANMIS_KODLAR`'a eklenmez; Android 54'e bundan sonra kod
   değişikliği girecekse içerik ayrışır — o zaman numara kararı yeniden

@@ -234,13 +234,105 @@ döndü (sahip, iki kez).
 
 ## 6. Bugünkü durum (2026-10-10)
 
-Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+53** (pubspec, 2026-10-18; 52 yandı — üç kanalda).
+### ⚠️ WINDOWS'A DEVİR — 2026-12-20 (Mac'ten, ölçülerek) — önce bunu oku
+
+Windows'un uzağa son ittiği commit `b4a2686` (2026-10-22, yalnız bu
+dosya). Son KOD/DAĞITIM işi daha eski: backend rev `00112-dtj`
+(2026-10-18, Cloud Build paketi `439af06` ile birebir), Scheduler
+(2026-10-17), hosting (2026-10-19, `e8cc253` ile 74/74 dosya aynı).
+Ondan beri her şey Mac'te yapıldı ve bu dalda. Ölçüm: reflog +
+`ls-remote` + Cloud Build paketi + canlı GET/describe, hepsi salt okuma.
+
+**Canlıda bugün** (2026-12-20):
+
+| Kaynak | Canlı | Depoda bekleyen |
+|---|---|---|
+| Cloud Run | `00112-dtj` = `439af06` | 23 backend dosyası: U06 `POST /api/v1/account/ai-consent` (canlıda **404**), U16 iade/geri alma + ortak hakedişi (`partner_service.hakedisi_dusurur_mu`: paket iadesi artık ortak ödülünü düşürmez), U17 engelleme, U29 platform başına eşik, TRANSFER yedeği |
+| Firestore kuralları | 2026-10-03 (`2d0bfeb`) | U17 `blocked` kontrolleri + U29 `platform` sunucu alanı (84 satır) |
+| Firestore dizinleri | 28 READY | eksik tek dizin `users(platform, appBuild)`. Canlıda depoda OLMAYAN 4 dizin var (`posts`×3, `chats`): CLI silmeyi sorarsa **hayır**, `--force` yok — silme ayrı karar |
+| Hosting | `e8cc253` (10-19) | yeni gizlilik TR/EN, AASA Team ID + `/r/*`, panel U16/U29 — **kilitli** (A + C): Android paketinin yayın günü |
+| Scheduler | 10 iş, betikle birebir | yok (aşağıdaki "create-scheduler KOŞMALI" notu bayattı, 10-17'de koşmuş) |
+| Secret Manager | `GEMINI_API_KEY`, `NOTIFY_SCHEDULER_SECRET`, `REVENUECAT_WEBHOOK_SECRET` | `REVENUECAT_API_KEY` + `REVENUECAT_PROJECT_ID` YOK → TRANSFER yedeği deploy'da KAPALI çıkar |
+
+⚠️ **Acil olan: üretimde yapay zekâ onay kanıtı SIFIR** (32 kullanıcının
+hiçbirinde `users/{uid}/private/aiConsent` yok). iOS TestFlight 54/55/56
+zaten bu eski backend'e konuşuyor; kurulumdaki onay POST'u 404 alıyor
+(son 30 günde 10 istek), kanıt yalnız cihazdaki bayrakta bekliyor
+(`ai_consent.dart`, her açılışta yeniden dener) — uygulama silinirse
+kalıcı gider. Yani "önce backend, sonra paket" sırası iOS'ta çoktan
+aşıldı: dizin → kural → backend deploy'u Android paketini BEKLEMEDEN
+yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
+
+**Windows'ta sıra** (her deploy sahip onayıyla; `pwsh` YOK, §2):
+0. Önce yerel iş: `git status` ve `git log
+   origin/yuz-okuma-cihaz-usti-olcum..HEAD` (Mac bunu göremez). Sonra
+   `git pull`; pubspec `1.20.0+56` gelmeli (gelmezse pull eksik — `+55`
+   ile derlenen Android, iOS 55'ten BAŞKA içerikle aynı numarayı taşır).
+1. Deploy'dan HEMEN önce iki SALT OKUMA sayım (§7 adım 3): U17 çiftleri
+   ve U16 `CANCELLATION` + `CUSTOMER_SUPPORT`. 2026-12-20'de Mac'ten
+   ikisi de **0** ölçüldü; deploy günü yeniden say.
+2. `firebase deploy --only firestore:indexes --project rhytoai` →
+   `gcloud firestore indexes composite list --project rhytoai` ile READY
+   bekle. Dizin yokken iOS VE Android eşik sayımı "—" olur.
+3. `firebase deploy --only firestore:rules --project rhytoai`.
+4. (sahip, TRANSFER için) RevenueCat V2 gizli anahtar → iki sır;
+   tarif `docs/konsol-gorevleri.md` §3a ve betiğin uyarı çıktısında. PS
+   5.1'de `>` UTF-16 yazar: değer `[System.IO.File]::WriteAllText` ile.
+   Sır sonradan açılırsa backend ikinci kez deploy edilir.
+5. `.\infra\deploy-backend.ps1` — TRANSFER bölümü PS 5.1'de İLK kez
+   koşuyor, çıktıyı gözle izle. Doğrulama: `GET
+   /api/v1/account/ai-consent` artık **405** (404 değil); bir iOS
+   açılışından sonra `private/aiConsent` oluşuyor mu.
+6. `.\infra\build-aab.ps1` (düz `flutter build appbundle` ASLA).
+   Önerilen numara **56**: `768d719..HEAD` arasında `apps/mobile`
+   değişmedi, yani iOS 56 ile aynı içerik (B8: aynı numara = aynı
+   içerik). **54 ve 55 kullanılmaz** — iOS'ta başka içerikle yandılar.
+   Karar sahibin. Kapı çıktısında "Birlesmis manifest bulunamadi"
+   ÇIKMAMALI (çıkarsa izin VE kamera kapısı birlikte atlanır).
+   `app_settings` 7.0.0 + AGP 9.0.1 ilk kez burada derleniyor. r8.json
+   10-10 ölçümüne (%37,53) yakın beklenir; 53'ünki kayıtlı değil.
+7. Play: dahili teste yükle → cihazda bak (aşağıda) → yukarı yükselt
+   (§6 "Play Console tuzakları").
+8. Android paketi yayına çıktığı GÜN: `firebase deploy --only hosting
+   --project rhytoai` (yalnız `--only`: `firebase.json`'da `auth`
+   bölümü de var). Panelde Sistem > Zorunlu güncelleme'de Android ve iOS
+   formları ayrı görünmeli. Bu deploy iOS dış testinin kilidini de açar.
+9. ⚠️ **Android zorunlu güncelleme eşiğine 54 ya da 55 YAZMA.** U29
+   platformsuz profili Android sayar (`app_gate.py`) ve üretimde
+   platformsuz 54/55 profilleri var (iOS geliştirme derlemeleri, cihaz
+   kaydı olmamış). Doğrulama geçer ve 53'teki bütün Android kullanıcıları
+   Play'de olmayan bir pakete kilitlenir. Eşik en az 56 ve yalnız Play
+   yayılımından SONRA.
+10. Konsol: Play Veri güvenliği ↔ yeni gizlilik metni (§7 adım 7).
+
+**Android cihazda bakılacak** (hepsi yalnız iOS'ta görüldü): kurulumda
+iki kutu (biri işaretliyken Devam kapalı) ve `private/aiConsent`; 53'ten
+güncelleyene soru yok; yeni tasarım (kart rayları, karşılama kartı,
+Rytho ikonları, kalkık yüzey) 360 dp ve edge-to-edge'de; TalkBack;
+Engellenenler + engel kaldır + davet (iki hesap); Plus daveti, 4 satırlık
+profil, hikâye dokunuşu; geri tuşuyla çıkış/silme sonrası köke iniş
+(`GateRootGuard`); Google sayfasını kapatmak sessiz; "Ayarları aç"
+(`app_settings` 7.0.0: izin kapısı, yüz okuma); R8 açıkken bildirim,
+Google girişi, satın alma/geri yükleme, yüz okuma, sohbet. Bilinen açık:
+kamera izni reddi Crashlytics'e sahte kayıt yazar (B11).
+
+**Sahip kararı bekleyenler:** (1) Android numarası 56 mı. (2) Gizlilik
+metninin dört kopyası (web TR/EN, `legal_texts.dart` TR/EN) "Bu ayrı kutu
+**1.20.0+54** sürümüyle eklendi" diyor; Android'de 54 hiç yayınlanmadı,
+kutulu ilk Android paketi 56 olacak. Hukuk metni: değişirse içerik
+iOS 56'dan ayrışır ve Android ile sonraki iOS **57** aynı commit'ten
+çıkar. (3) Tanıtım paywall'ının kaydın ilk günü artık açılmaması
+(`a4ca44d`'nin yan etkisi, §6 sonu).
+
+---
+
+Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+56** (pubspec, 2026-12-20; iOS 54/55/56 App Store Connect'te kullanıldı — yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
 D0–D8 + S1 + cihaz turu 1 + cihaz turu 2 (paylaşım) kodda ve commit'li.
 52'ye çekildi çünkü 51'in Console'a yüklenip yüklenmediği bilinmiyordu —
 yanmış koda çarpmak yüklemeyi durdurur, atlanan kod zarar vermez.
 **52 YANDI ve üç kanalda** (sahip, 2026-10-17): dahili → kapalı → **açık
 test (yalnız Türkiye)**. Üretim erişimi 2026-10-17'de verildi; üretim
-kanalı henüz "Etkin değil". Sıradaki kod **53**.
+kanalı henüz "Etkin değil". (O günün) sıradaki kodu **53**'tü; 53 canlıda.
 
 **Cihaz turu 2 (2026-10-16):** (1) günlük düğmesi başlığın EN SAĞINA
 (bakiye hapının sağı). (2) **Paylaşımda veri kaybı:** rapor kartı uzun
@@ -278,7 +370,7 @@ Android sürümünde `edgeToEdge` açıyor (ikinci Play uyarısı). Bekçi
 optimizasyonu ilk kez açık — bildirim, Google girişi, satın alma/geri
 yükleme, yüz okuma (ML Kit + TFLite), sohbet; ve çubukların içerikle çakışıp
 çakışmadığı.
-Backend rev **00110-7q7** — 2026-10-14 dağıtıldı (`6a7406f`: D8 dil-duyarlı
+*(2026-12-20: canlıdaki rev artık `00112-dtj`, 2026-10-18 — devir notu.)* Backend rev **00110-7q7** — 2026-10-14 dağıtıldı (`6a7406f`: D8 dil-duyarlı
 varsayılan ad + paket adetleri **50/100/200**), trafiğin %100'ü, iki adreste
 `/health` **200**, ilk 15 dk ERROR/5xx yok. Deploy logundan BAĞIMSIZ
 doğrulandı: `gcloud run services describe` + curl + Cloud Build'in KENDİ
@@ -619,11 +711,10 @@ varsayılanı PRODUCTION iken satın almaların HEPSİ SANDBOX'tı (gelir hep 0)
 Onarım: iş SAATLİK (`zamanlanmis_kosu` + dünün damgaya bağlı kapanışı),
 pencere takvim, bayatlık eşiği 2 sa (zil = sayfa, bekçili). Panel
 (`web/rytho-admin/`) tek Türkçe sözlük (`sozluk.js`), yarışsız yönlendirici,
-tek dönem seçici, sessiz URL kalıcılığı. ⚠️ Canlıya almak için
-`infra/create-scheduler.ps1` KOŞMALI — aynı koşu canlıda HİÇ olmayan
-`rytho-notify-circle` ve `rytho-notify-winback` işlerini de kurar (betikte
-2026-10-03'ten beri tanımlı, Scheduler'da yok: iki bildirim türü hiç
-gitmedi). ⚠️ `rytho.css` panelde de yükleniyor: sitenin çıplak `.uyari`
+tek dönem seçici, sessiz URL kalıcılığı. ✅ `infra/create-scheduler.ps1`
+2026-10-17'de koştu (on işin `userUpdateTime`'ı 14:03–14:04Z; ölçüldü
+2026-12-20): `rytho-notify-circle` ve `rytho-notify-winback` artık var,
+`rytho-stats` saatlik. *(Burada "KOŞMALI" yazıyordu; iki ay bayat kaldı.)* ⚠️ `rytho.css` panelde de yükleniyor: sitenin çıplak `.uyari`
 kuralı panelin `uyari` SEVİYE sınıfını bozuyordu — site kuralları artık
 `.uyarilar` kabına bağlı. Ölçülen ek: abonelik olayı `priceInPurchasedCurrency
 239.99` — B3 (Play %20 KDV ekler) DOĞRULANDI.
@@ -1120,9 +1211,11 @@ ya da hukuk metnini değiştiren her şey — mağaza uyumu gerekçesiyle bile �
 önce sahibe sorulur.**
 
 ⚠️ **Android 54'e giden sıra** (2026-10-23, Mac'ten yazıldı; adımlar Windows'un;
-2026-11-09'da U16 + U29 eklendi):
+2026-11-09'da U16 + U29 eklendi). **2026-12-20: güncel ve ölçülmüş sıra
+§6 başındaki "Windows'a devir" notunda — numara artık 56, aşağıdaki
+liste gerekçeler için duruyor.**
 1. `git pull`.
-2. pubspec ZATEN `1.20.0+54` (`847c76e`, 2026-11-09 — iOS'un ilk paketiyle
+2. *(BAYAT: pubspec artık `1.20.0+56`, devir notu adım 6.)* pubspec ZATEN `1.20.0+54` (`847c76e`, 2026-11-09 — iOS'un ilk paketiyle
    aynı numara, B8); yalnız `infra/build-aab.ps1`. `app_settings` 7.0.0
    ile Android derlemesi henüz ÖLÇÜLMEDİ.
 3. Deploy'dan ÖNCE üretimde SALT OKUMA sayım: `users/X/blocked/Y` kaydı
