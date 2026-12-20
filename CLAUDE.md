@@ -255,7 +255,7 @@ Ondan beri her şey Mac'te yapıldı ve bu dalda. Ölçüm: reflog +
 | Secret Manager | `GEMINI_API_KEY`, `NOTIFY_SCHEDULER_SECRET`, `REVENUECAT_WEBHOOK_SECRET` | `REVENUECAT_API_KEY` + `REVENUECAT_PROJECT_ID` YOK → TRANSFER yedeği deploy'da KAPALI çıkar |
 
 ⚠️ **Acil olan: üretimde yapay zekâ onay kanıtı SIFIR** (32 kullanıcının
-hiçbirinde `users/{uid}/private/aiConsent` yok). iOS TestFlight 54/55/56
+hiçbirinde `users/{uid}/private/aiConsent` yok). iOS TestFlight 54/55/56/57
 zaten bu eski backend'e konuşuyor; kurulumdaki onay POST'u 404 alıyor
 (son 30 günde 10 istek), kanıt yalnız cihazdaki bayrakta bekliyor
 (`ai_consent.dart`, her açılışta yeniden dener) — uygulama silinirse
@@ -266,8 +266,8 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
 **Windows'ta sıra** (her deploy sahip onayıyla; `pwsh` YOK, §2):
 0. Önce yerel iş: `git status` ve `git log
    origin/yuz-okuma-cihaz-usti-olcum..HEAD` (Mac bunu göremez). Sonra
-   `git pull`; pubspec `1.20.0+56` gelmeli (gelmezse pull eksik — `+55`
-   ile derlenen Android, iOS 55'ten BAŞKA içerikle aynı numarayı taşır).
+   `git pull`; pubspec `1.20.0+57` gelmeli (gelmezse pull eksik — `+56`
+   ile derlenen Android, iOS 56'dan BAŞKA içerikle aynı numarayı taşır).
 1. Deploy'dan HEMEN önce iki SALT OKUMA sayım (§7 adım 3): U17 çiftleri
    ve U16 `CANCELLATION` + `CUSTOMER_SUPPORT`. 2026-12-20'de Mac'ten
    ikisi de **0** ölçüldü; deploy günü yeniden say.
@@ -284,9 +284,13 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
    /api/v1/account/ai-consent` artık **405** (404 değil); bir iOS
    açılışından sonra `private/aiConsent` oluşuyor mu.
 6. `.\infra\build-aab.ps1` (düz `flutter build appbundle` ASLA).
-   Önerilen numara **56**: `768d719..HEAD` arasında `apps/mobile`
-   değişmedi, yani iOS 56 ile aynı içerik (B8: aynı numara = aynı
-   içerik). **54 ve 55 kullanılmaz** — iOS'ta başka içerikle yandılar.
+   Önerilen numara **57**: iOS 57 `13ac059`'dan çıktı; derlemeden önce
+   `git diff --stat 13ac059 HEAD -- apps/mobile` BOŞ olmalı, yani içerik
+   iOS 57 ile aynı (B8: aynı numara = aynı içerik). Boş değilse içerik
+   ayrışmıştır, numara kararı yeniden sahibin. **54, 55 ve 56
+   kullanılmaz** — iOS'ta başka içerikle yandılar (56 = `768d719`, kart
+   görselliğinden önce). *(2026-12-20 öğlen burada "56" öneriliyordu;
+   aynı gün `50b2aed` kart görselliği `apps/mobile`'ı değiştirdi.)*
    Karar sahibin. Kapı çıktısında "Birlesmis manifest bulunamadi"
    ÇIKMAMALI (çıkarsa izin VE kamera kapısı birlikte atlanır).
    `app_settings` 7.0.0 + AGP 9.0.1 ilk kez burada derleniyor. r8.json
@@ -297,18 +301,24 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
    --project rhytoai` (yalnız `--only`: `firebase.json`'da `auth`
    bölümü de var). Panelde Sistem > Zorunlu güncelleme'de Android ve iOS
    formları ayrı görünmeli. Bu deploy iOS dış testinin kilidini de açar.
-9. ⚠️ **Android zorunlu güncelleme eşiğine 54 ya da 55 YAZMA.** U29
-   platformsuz profili Android sayar (`app_gate.py`) ve üretimde
-   platformsuz 54/55 profilleri var (iOS geliştirme derlemeleri, cihaz
-   kaydı olmamış). Doğrulama geçer ve 53'teki bütün Android kullanıcıları
-   Play'de olmayan bir pakete kilitlenir. Eşik en az 56 ve yalnız Play
-   yayılımından SONRA.
+9. ⚠️ **Android zorunlu güncelleme eşiğine Play'de yayında olmayan bir
+   numara YAZMA.** U29 platformsuz profili Android sayar (`app_gate.py`)
+   ve üretimde platformsuz 54/55 profilleri var (iOS geliştirme
+   derlemeleri, cihaz kaydı olmamış). Doğrulama geçer ve 53'teki bütün
+   Android kullanıcıları Play'de olmayan bir pakete kilitlenir. iOS
+   56/57 de eski backend'e konuşuyor; orada `platform`u yalnız cihaz
+   sahiplenmesi (`_claim`) yazıyor, yani platformsuz 56/57 profili
+   olup olmadığı ÖLÇÜLMEDİ — doğrulamanın geçmesi hiçbir numara için
+   kanıt değil. Eşik yalnız Play yayılımından SONRA ve en çok Play'deki
+   numara (öneri 57).
 10. Konsol: Play Veri güvenliği ↔ yeni gizlilik metni (§7 adım 7).
 
 **Android cihazda bakılacak** (hepsi yalnız iOS'ta görüldü): kurulumda
 iki kutu (biri işaretliyken Devam kapalı) ve `private/aiConsent`; 53'ten
 güncelleyene soru yok; yeni tasarım (kart rayları, karşılama kartı,
 Rytho ikonları, kalkık yüzey) 360 dp ve edge-to-edge'de; TalkBack;
+kart görselliği (tema amblemleri, iki tonlu köşe ışığı, sağ üstteki ray
+noktaları, otomatik geçiş + dokununca durma, köşe 16; `50b2aed`, iOS 57);
 Engellenenler + engel kaldır + davet (iki hesap); Plus daveti, 4 satırlık
 profil, hikâye dokunuşu; geri tuşuyla çıkış/silme sonrası köke iniş
 (`GateRootGuard`); Google sayfasını kapatmak sessiz; "Ayarları aç"
@@ -316,17 +326,17 @@ profil, hikâye dokunuşu; geri tuşuyla çıkış/silme sonrası köke iniş
 Google girişi, satın alma/geri yükleme, yüz okuma, sohbet. Bilinen açık:
 kamera izni reddi Crashlytics'e sahte kayıt yazar (B11).
 
-**Sahip kararı bekleyenler:** (1) Android numarası 56 mı. (2) Gizlilik
+**Sahip kararı bekleyenler:** (1) Android numarası 57 mi. (2) Gizlilik
 metninin dört kopyası (web TR/EN, `legal_texts.dart` TR/EN) "Bu ayrı kutu
 **1.20.0+54** sürümüyle eklendi" diyor; Android'de 54 hiç yayınlanmadı,
-kutulu ilk Android paketi 56 olacak. Hukuk metni: değişirse içerik
-iOS 56'dan ayrışır ve Android ile sonraki iOS **57** aynı commit'ten
+kutulu ilk Android paketi 57 olacak. Hukuk metni: değişirse içerik
+iOS 57'den ayrışır ve Android ile sonraki iOS **58** aynı commit'ten
 çıkar. (3) Tanıtım paywall'ının kaydın ilk günü artık açılmaması
 (`a4ca44d`'nin yan etkisi, §6 sonu).
 
 ---
 
-Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+56** (pubspec, 2026-12-20; iOS 54/55/56 App Store Connect'te kullanıldı — yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
+Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+57** (pubspec, 2026-12-20; iOS 54/55/56/57 App Store Connect'te kullanıldı — yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
 D0–D8 + S1 + cihaz turu 1 + cihaz turu 2 (paylaşım) kodda ve commit'li.
 52'ye çekildi çünkü 51'in Console'a yüklenip yüklenmediği bilinmiyordu —
 yanmış koda çarpmak yüklemeyi durdurur, atlanan kod zarar vermez.
@@ -1215,7 +1225,7 @@ ya da hukuk metnini değiştiren her şey — mağaza uyumu gerekçesiyle bile �
 §6 başındaki "Windows'a devir" notunda — numara artık 56, aşağıdaki
 liste gerekçeler için duruyor.**
 1. `git pull`.
-2. *(BAYAT: pubspec artık `1.20.0+56`, devir notu adım 6.)* pubspec ZATEN `1.20.0+54` (`847c76e`, 2026-11-09 — iOS'un ilk paketiyle
+2. *(BAYAT: pubspec artık `1.20.0+57`, devir notu adım 6.)* pubspec ZATEN `1.20.0+54` (`847c76e`, 2026-11-09 — iOS'un ilk paketiyle
    aynı numara, B8); yalnız `infra/build-aab.ps1`. `app_settings` 7.0.0
    ile Android derlemesi henüz ÖLÇÜLMEDİ.
 3. Deploy'dan ÖNCE üretimde SALT OKUMA sayım: `users/X/blocked/Y` kaydı
@@ -1330,6 +1340,13 @@ dağıtım imzası bulutta, yerel dağıtım sertifikası hiç gerekmedi
 `destination = upload`, yüklemeyle aynı ayarlarla diske alınan kopya
 11/11. "Upload succeeded", aynı SDK uyarısı (26.5); işlenme ve kurulum
 görülmedi. Sonraki iOS paketi **≥57**.
+
+→ **Dördüncü iOS paketi (2026-12-20 17:07 +03, sahip onayıyla):** 1.20.0
+(57), `13ac059` (kart görselliği `50b2aed`: tema amblemleri, iki tonlu
+köşe ışığı, ray noktaları, köşe 16). Tam kip ön 8/8 + paket 11/11; aynı
+arşivden yükleme ayarlarıyla diske alınan kopya `--yalniz-denetle` 11/11;
+"Upload succeeded", aynı SDK uyarısı (26.5). İşlenme ve kurulum bu
+Mac'ten görülmedi. Sonraki iOS paketi **≥58**.
 
 **Hazırlık hükmü (2026-10-23, Mac, `ba6108b`; cihaz yarısı 2026-10-27/28):**
 gerçek cihazda geliştirme testi BAŞLADI (iPad, Profile; iPhone ve cihazda

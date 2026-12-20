@@ -288,7 +288,7 @@ bağlı değil — aşağıda.)*
 | Aşama | Hazır mı | Kalan engel |
 |---|---|---|
 | **A** — cihazda Debug | **Kısmen** — cihaz ölçümlerinin bir kısmı iPad'de **Profile** kipte yapıldı (2026-10-27/28, A8) | Kalkan engeller: cihaz (iPad) takımda kayıtlı, geliştirme profili var (A3); App ID yetkileri profilde, Apple sağlayıcısı çalışıyor (A2, A4). Kalan, ölçülmedi: iPhone, Debug kipte cihaz (A6 sabit jetonu cihazda ölçülmedi), cihazda push (A5 yalnız sahip beyanı), kamera reddi, telefon doğrulaması ve A8 listesinin geri kalanı. Universal Link canlı AASA bayat olduğu için ölçülemez |
-| **B** — iç TestFlight | **Çalışıyor** — üç paket yüklendi: 1.20.0 (54) `6a4c47c` 2026-12-07, (55) `95174f3` 2026-12-14, (56) `768d719` 2026-12-20; hepsi dağıtım imzalı, kapılar 11/11 (B10). 54 iPhone'a kuruldu ve kullanıldı: telefon doğrulaması production APNs ile 12-07, sandbox satın alma ve yenileme 12-13/14 (B10 altı). 56'nın işlenmesi bu Mac'ten görülmedi. | Paketler 2026-12-20'de hâlâ ESKİ backend'e konuşuyor (rev `00112-dtj`, 10-18): onay kanıtı ucu 404, U16/U17/U29/TRANSFER sunucuda yok — CLAUDE.md §6 devir notu. *(Düzeltme 2026-12-20: burada "kurulum ölçülmedi" yazıyordu.)* |
+| **B** — iç TestFlight | **Çalışıyor** — dört paket yüklendi: 1.20.0 (54) `6a4c47c` 2026-12-07, (55) `95174f3` 2026-12-14, (56) `768d719` 2026-12-20, (57) `13ac059` 2026-12-20; hepsi dağıtım imzalı, kapılar 11/11 (B10). 54 iPhone'a kuruldu ve kullanıldı: telefon doğrulaması production APNs ile 12-07, sandbox satın alma ve yenileme 12-13/14 (B10 altı). 56 ve 57'nin işlenmesi bu Mac'ten görülmedi. | Paketler 2026-12-20'de hâlâ ESKİ backend'e konuşuyor (rev `00112-dtj`, 10-18): onay kanıtı ucu 404, U16/U17/U29/TRANSFER sunucuda yok — CLAUDE.md §6 devir notu. *(Düzeltme 2026-12-20: burada "kurulum ölçülmedi" yazıyordu.)* |
 | **C** — App Store incelemesi | **Hayır** | Ölçüldü 2026-12-20. **Windows:** dizin + kurallar + backend deploy'u (U06 onay ucu canlıda 404, U16 iade, U17 engelleme, U29, TRANSFER); hosting (gizlilik metni + AASA eski) Android paketinin yayın günü. **Mac/kod:** U18 inceleme notları bayat (transkript, UGC, demo hesap yer tutucu); U17/U37 şikâyet panelde görünmüyor (`reportsOpen` üretiliyor, panel göstermiyor); U35 silme sayfası yalnız Play'i anlatıyor; U32 cihaz kilidi. **Sahip kararı:** C5 EULA; U28 uygulama içi gizlilik metni Apple ile Girişi anmıyor (web kopyasında var); U37 Koşullar'a sıfır tolerans maddesi; gizlilik metnindeki "1.20.0+54" cümlesi. **Sahip konsolu:** App Privacy formu (`store-privacy-labels.md` bayat), yaş 13+, IAP inceleme görüntüleri (paywall/kredi mağazası karesi yok) + ilk sürüme iliştirme, demo hesap (kurulumdan geçirilmiş, Rytho+ taşıyan), Test Information. **Hazır:** Paid Apps + banka Active (11-09), 7 kare × 2 boy ve TR metaveri (2026-12-20, C8). *(Düzeltme 2026-12-20: "IAP + sözleşmeler" ve "6,9 inç ekran görüntüleri" kalan sayılıyordu.)* |
 
 ### Aşama A — gerçek iPhone'da debug testi (`flutter run`, Debug kip)
@@ -938,6 +938,12 @@ sayımı atlıyordu.)*
   değişti; aynı ayarlarla (`destination = export`) diske alınan kopya
   `--yalniz-denetle` 11/11. "Upload succeeded", aynı SDK uyarısı (26.5).
   İşlenme sonucu ve TestFlight kurulumu bu Mac'ten görülmedi.
+- → **Dördüncü paket yüklendi (2026-12-20 17:07 +03, sahip onayıyla):**
+  1.20.0 (57), `13ac059` (kart görselliği `50b2aed`: tema amblemleri, iki
+  tonlu köşe ışığı, ray noktaları, köşe 16). Aynı yol: tam kip ön 8/8 +
+  paket 11/11, yükleme ayarlarıyla diske alınan kopya 11/11, aynı
+  arşivden `destination = upload` → "Upload succeeded", aynı SDK uyarısı
+  (26.5). İşlenme sonucu ve TestFlight kurulumu bu Mac'ten görülmedi.
 - ⚠️ iOS'ta 54 artık KULLANILDI: bir sonraki iOS yüklemesi en az 55.
   → 55 de kullanıldı (2026-12-14): sonraki iOS paketi **≥56**.
   (55 yüklendiğinde pubspec `1.20.0+55`'te bırakılmıştı.)
@@ -947,6 +953,12 @@ sayımı atlıyordu.)*
   değişmedi, yani iOS 56 ile aynı içerik; 54 ve 55 iOS'ta BAŞKA içerikle
   yandığı için Android'de kullanılmaz. Karar sahibin (CLAUDE.md §6 devir
   notu).
+  → 57 de kullanıldı (2026-12-20 akşam): sonraki iOS paketi **≥58**.
+  pubspec `1.20.0+57` (`13ac059`). Yukarıdaki "Android 56" önerisi aynı
+  gün BAYATLADI: `50b2aed` (kart görselliği) `apps/mobile`'ı değiştirdi,
+  yani HEAD artık iOS 56'nın içeriği değil. Yeni öneri Android **57** —
+  `git diff --stat 13ac059 HEAD -- apps/mobile` boşken iOS 57 ile aynı
+  içerik; 54, 55 ve 56 Android'de kullanılmaz. Karar sahibin.
   Android 54 aynı commit'ten (`6a4c47c`) derlenirse B8'in koşulu tutar ve
   54 `RYTHO_YANMIS_KODLAR`'a eklenmez; Android 54'e bundan sonra kod
   değişikliği girecekse içerik ayrışır — o zaman numara kararı yeniden
