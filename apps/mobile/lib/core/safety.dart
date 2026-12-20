@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/rytho_theme.dart';
+import '../theme/rytho_tokens.dart' show RythoRadius;
 import '../widgets/onay.dart' show onayla;
 import 'api.dart' show friendlyError;
 import 'friends.dart'
@@ -63,7 +64,8 @@ Future<void> showReportSheet(
     context: context,
     backgroundColor: RythoColors.inkLight,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      borderRadius:
+          BorderRadius.vertical(top: Radius.circular(RythoRadius.card)),
       side: BorderSide(color: RythoColors.glassStroke),
     ),
     builder: (sheetContext) => SafeArea(

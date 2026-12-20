@@ -43,10 +43,10 @@ import 'package:rytho/l10n/app_localizations_tr.dart';
 import 'package:rytho/theme/rytho_theme.dart';
 import 'package:rytho/widgets/common.dart';
 import 'package:rytho/widgets/glass.dart';
-import 'package:rytho/widgets/kart_rayi.dart' show KartMadalyonu, KartRayi;
+import 'package:rytho/widgets/kart_rayi.dart' show KartRayi;
+import 'package:rytho/widgets/kart_temasi.dart';
 import 'package:rytho/widgets/basis_sheet.dart'
     show kThemeColors, temaBaslikRengi;
-import 'package:rytho/widgets/rytho_ikon.dart';
 import 'package:rytho/widgets/token_chip.dart' show TokenChip;
 import 'package:rytho/widgets/liste_satiri.dart';
 import 'package:rytho/widgets/reading_card.dart';
@@ -230,21 +230,27 @@ void main() {
           reason: 'günlük kartın en sağında');
     });
 
-    testWidgets('sinyal kartı TEMA IŞIĞIYLA: köşe ışığı tema renginde, '
-        'madalyon ışıklı ve temanın çizimi', (tester) async {
-      // Sahip kararı 2026-12-20 ("C · Tema ışığı"): kart kendi temasının
-      // rengiyle köşesinden aydınlanır; ikon ışıklı madalyonda.
+    testWidgets('sinyal kartı TEMA IŞIĞIYLA: iki tonlu köşe ışığı ve '
+        'temanın amblemi', (tester) async {
+      // Sahip 2026-12-20: kart kendi temasının rengiyle köşesinden
+      // aydınlanır ("C · Tema ışığı"); ışık iki tonlu ve köşede temanın
+      // görseli ("kartlarda hiç görsel yok").
       await skyPump(tester,
           overrides: skyOverrides(
               sinyaller: () => {'signals': [ornekSinyal()]}));
-      final madalyon = find.byWidgetPredicate(
-          (w) => w is KartMadalyonu && w.ikon == RythoIkon.kariyer);
-      expect(madalyon, findsOneWidget);
-      expect(tester.widget<KartMadalyonu>(madalyon).isikli, isTrue,
-          reason: 'sinyal kartında madalyon ışıklı ("karma" kararı)');
-      final kart = find.ancestor(of: madalyon, matching: find.byType(GlassPanel));
-      expect(tester.widget<GlassPanel>(kart.first).vurgu,
-          kThemeColors['career']);
+      final amblem = find.byWidgetPredicate(
+          (w) => w is KartAmblemi && identical(w.tema, KartTemasi.kariyer));
+      expect(amblem, findsOneWidget);
+      final kart = find.ancestor(of: amblem, matching: find.byType(GlassPanel));
+      final panel = tester.widget<GlassPanel>(kart.first);
+      expect(panel.vurgu, kThemeColors['career']);
+      expect(panel.ikinciVurgu, KartTemasi.kariyer.ikinciRenk);
+      // Amblem ışığın çıktığı köşede: kartın sol üstünde.
+      expect(panel.vurguKosesi, Alignment.topLeft);
+      final kutu = tester.getRect(kart.first);
+      final yer = tester.getRect(amblem);
+      expect(yer.left - kutu.left, lessThan(kutu.width / 3));
+      expect(yer.top - kutu.top, lessThan(kutu.height / 3));
       // Tema adı tema renginin AÇIĞI (ışıklı köşede okunsun diye).
       final ad = tester.widget<Text>(find.descendant(
           of: kart.first, matching: find.text('Kariyer')));
@@ -454,6 +460,25 @@ void main() {
         tester.getTopLeft(sanaOzel(PlusHali.aboneDegil)).dy,
         greaterThan(kart),
       );
+    });
+
+    testWidgets('konum noktaları sinyal etiketinin SAĞINDA ve onunla aynı '
+        'hizada', (tester) async {
+      // Sahip (2026-12-20): konum sağ üstte noktalarla. Simülatörde
+      // noktalar etiketin üstünde süzülüyordu (satır alta hizalıydı).
+      await skyPump(
+        tester,
+        genislik: 390,
+        overrides: skyOverrides(
+          sinyaller: () => {
+            'signals': [for (var i = 0; i < 3; i++) ornekSinyal(sira: i)],
+          },
+        ),
+      );
+      final etiket = tester.getRect(find.text(tr.signalsSection));
+      final nokta = tester.getRect(find.bySemanticsLabel('2/3'));
+      expect(nokta.left, greaterThan(etiket.right));
+      expect(nokta.center.dy, closeTo(etiket.center.dy, 1));
     });
 
     testWidgets('sinyal sayısı "Sana özel"i aşağı İTMEZ (2 ve 3 sinyal aynı '

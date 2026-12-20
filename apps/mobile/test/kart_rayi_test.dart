@@ -1,7 +1,11 @@
-// Kart rayı bekçileri (2026-12-19): yerleşim kararları ve günlük tek turun
-// kapıları. Ekran testleri (sky_hiyerarsi, atlas_dizin) rayı GERÇEK ağaçta
-// ölçüyor ama orada animasyonlar kapalı — turun kendisi yalnız burada
-// koşuyor.
+// Kart rayı bekçileri (2026-12-19): yerleşim kararları, otomatik geçişin
+// kapıları ve konum göstergesi. Ekran testleri (sky_hiyerarsi, atlas_dizin)
+// rayı GERÇEK ağaçta ölçüyor ama orada animasyonlar kapalı — turun kendisi
+// yalnız burada koşuyor.
+//
+// 2026-12-20: "günde bir tur, son kartta durur" kuralı kalktı (sahip:
+// "otomatik geçişler olmuyor"). Yeni kural her ziyarette döngü; testler
+// ikisinin farkını tek tek çiviler.
 //
 // Kural (motion_test ile aynı): sürekli animatörlü ağaçta `pumpAndSettle`
 // YOK; tur da kendini yeniden kurduğu için süreli `pump` adımları.
@@ -11,8 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rytho/l10n/app_localizations.dart';
 import 'package:rytho/l10n/app_localizations_tr.dart';
 import 'package:rytho/theme/rytho_tokens.dart';
+import 'package:rytho/widgets/common.dart' show SectionHeader;
 import 'package:rytho/widgets/kart_rayi.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'sky_hiyerarsi_test.dart' show yorumsuz;
 
@@ -20,8 +24,6 @@ final _tr = AppLocalizationsTr();
 
 /// Test turunun duraktaki beklemesi (okuma süresinin tabanı).
 const _bekleme = Duration(seconds: 6);
-
-String get _bugun => DateTime.now().toIso8601String().substring(0, 10);
 
 /// Uzunlukları FARKLI kartlar: eşit boy bekçisi ancak böyle bir şey ölçer.
 List<Widget> _kartlar(int adet, {List<int>? dokunulan}) => [
@@ -50,9 +52,7 @@ Future<void> _kur(
   bool azalt = false,
   bool erisilebilir = false,
   double ust = 0,
-  Map<String, Object> tercihler = const {},
 }) async {
-  SharedPreferences.setMockInitialValues(tercihler);
   tester.view.physicalSize = Size(genislik, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -87,7 +87,7 @@ Future<void> _kur(
       ),
     ),
   );
-  // Tercih okuma + ilk değerlendirme.
+  // İlk yerleşim + ilk değerlendirme (kare sonrası geri çağırma).
   await tester.pump();
   await tester.pump();
 }
@@ -207,8 +207,8 @@ void main() {
     });
   });
 
-  group('günlük tek tur', () {
-    testWidgets('durak durak ilerler, SON kartta durur ve günü işaretler', (
+  group('otomatik geçiş', () {
+    testWidgets('durak durak ilerler; son karttan sonra BAŞA döner ve sürer', (
       tester,
     ) async {
       await _kur(
@@ -227,69 +227,36 @@ void main() {
       expect(bir, 256 + RythoSpace.sm, reason: 'ilk geçiş bir kart');
 
       await _birDurak(tester);
-      final iki = _ofset(tester);
       final konum = tester.state<ScrollableState>(_yatay).position;
-      expect(iki, konum.maxScrollExtent, reason: 'son durak kaydırma sınırı');
+      expect(_ofset(tester), konum.maxScrollExtent,
+          reason: 'son durak kaydırma sınırı');
 
-      // Son kartta durdu: başa SARMAZ, düğme kalkar.
+      // Eski kural burada DURUYORDU ve ekran bir daha kıpırdamıyordu.
       await _birDurak(tester);
+      expect(_ofset(tester), 0, reason: 'son karttan başa dönmedi');
       await _birDurak(tester);
-      expect(_ofset(tester), iki);
-      expect(find.byTooltip(_tr.storyPause), findsNothing);
-
-      final t = await SharedPreferences.getInstance();
-      expect(t.getString('kartRayi.tur.test'), '$_bugun|');
+      expect(_ofset(tester), bir, reason: 'ikinci tur başlamadı');
+      expect(find.byTooltip(_tr.storyPause), findsOneWidget);
     });
 
-    testWidgets('bugün tur yapıldıysa HİÇ kıpırdamaz', (tester) async {
+    testWidgets('ray kalıcı kayıt TUTMAZ: aynı gün yeniden kurulan ray yine '
+        'kayar', (tester) async {
+      // Eski kural günde bir turu tercih deposuna yazıyordu; ikinci açılışta
+      // ray hiç kıpırdamıyordu (ölçüldü, simülatör, 2026-12-20).
       await _kur(
         tester,
         ray: KartRayi(kartlar: _kartlar(3), otomatik: _tur()),
-        tercihler: {'kartRayi.tur.test': '$_bugun|'},
       );
       await _birDurak(tester);
-      expect(_ofset(tester), 0);
-      expect(find.byTooltip(_tr.storyPause), findsNothing);
-    });
-
-    testWidgets('dün yapılmış tur bugünü kapatmaz', (tester) async {
+      await _birDurak(tester);
+      await _birDurak(tester);
+      await tester.pumpWidget(const SizedBox());
       await _kur(
         tester,
         ray: KartRayi(kartlar: _kartlar(3), otomatik: _tur()),
-        tercihler: {'kartRayi.tur.test': '2000-01-01|'},
       );
       await _birDurak(tester);
       expect(_ofset(tester), greaterThan(0));
-    });
-
-    OtomatikGecis surumlu(String surum) => OtomatikGecis(
-      anahtar: 'test',
-      surum: surum,
-      etkin: true,
-      bekleme: (_) => _bekleme,
-    );
-
-    testWidgets('bugün ESKİ sürümle yapıldıysa yeni sürüme yeni tur; işaret '
-        'yeni sürümü taşır', (tester) async {
-      await _kur(
-        tester,
-        ray: KartRayi(kartlar: _kartlar(3), otomatik: surumlu('yeni')),
-        tercihler: {'kartRayi.tur.test': '$_bugun|eski'},
-      );
-      await _birDurak(tester);
-      expect(_ofset(tester), greaterThan(0));
-      final t = await SharedPreferences.getInstance();
-      expect(t.getString('kartRayi.tur.test'), '$_bugun|yeni');
-    });
-
-    testWidgets('bugün AYNI sürümle yapıldıysa tur yok', (tester) async {
-      await _kur(
-        tester,
-        ray: KartRayi(kartlar: _kartlar(3), otomatik: surumlu('ayni')),
-        tercihler: {'kartRayi.tur.test': '$_bugun|ayni'},
-      );
-      await _birDurak(tester);
-      expect(_ofset(tester), 0);
     });
 
     testWidgets('hareket azaltma: tur yok, düğme yok', (tester) async {
@@ -369,7 +336,74 @@ void main() {
       expect(_ofset(tester), greaterThan(0));
     });
 
-    testWidgets('karta dokunuş turu KALICI bitirir', (tester) async {
+    testWidgets('otomatik geçişsiz ara hâl (Atlas iskeleti) kullanıcının '
+        'durdurmasını SİLMEZ', (tester) async {
+      // İnceleme (2026-12-20): abonelik yeniden okunurken ray iskelete
+      // (otomatik: null) gidip dönüyor; bu "ziyaret kapandı" sayılınca
+      // karoya dokunup dönen kullanıcının önünde ray kendiliğinden kayıyordu.
+      final tur = ValueNotifier(true);
+      addTearDown(tur.dispose);
+      await _kur(
+        tester,
+        ray: ValueListenableBuilder<bool>(
+          valueListenable: tur,
+          builder: (_, v, _) =>
+              KartRayi(kartlar: _kartlar(3), otomatik: v ? _tur() : null),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('kart0')));
+      await tester.pump();
+      tur.value = false;
+      await tester.pump();
+      await tester.pump();
+      tur.value = true;
+      await tester.pump();
+      await tester.pump();
+      await _birDurak(tester);
+      await _birDurak(tester);
+      expect(_ofset(tester), 0, reason: 'iskelet dönüşü durdurmayı sildi');
+      expect(find.byTooltip(_tr.storyPlay), findsOneWidget);
+    });
+
+    testWidgets('durdurulmuş ray dış listede ekrandan çıkıp dönünce '
+        'DURDURULMUŞ kalır (atılmaz)', (tester) async {
+      // İnceleme (2026-12-20): Gökyüzü/Atlas tembel liste; uzun okumanın
+      // sonuna kaydırılınca bölüm atılıyor, dönüşte yeni durum turu
+      // baştan başlatıyordu.
+      await _kur(
+        tester,
+        ray: KartRayi(kartlar: _kartlar(3), otomatik: _tur()),
+      );
+      await _birDurak(tester);
+      final konum = _ofset(tester);
+      expect(konum, greaterThan(0), reason: 'senaryo kurulmadı');
+      await tester.tap(find.byTooltip(_tr.storyPause));
+      await tester.pump();
+      // Dokunuşun mürekkep halkası sürerken InkWell rayı zaten tutar
+      // (ölçüldü: o sırada atılmıyordu, bekçi kör kalıyordu); halka söner.
+      await tester.pump(const Duration(seconds: 2));
+      final dis = tester.state<ScrollableState>(
+        find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      dis.position.jumpTo(1800);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(KartRayi), findsNothing,
+          reason: 'senaryo kurulmadı: ray ekrandan çıkmadı');
+      dis.position.jumpTo(0);
+      await tester.pump();
+      await tester.pump();
+      await _birDurak(tester);
+      expect(find.byTooltip(_tr.storyPlay), findsOneWidget,
+          reason: 'ray atılıp yeniden kuruldu, durdurma unutuldu');
+      expect(_ofset(tester), konum);
+    });
+
+    testWidgets('karta dokunuş bu ziyarette DURDURUR; düğme "Oynat" olur', (
+      tester,
+    ) async {
       await _kur(
         tester,
         ray: KartRayi(kartlar: _kartlar(3), otomatik: _tur()),
@@ -377,16 +411,114 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('kart0')));
       await _birDurak(tester);
       await _birDurak(tester);
-      expect(_ofset(tester), 0);
-      final t = await SharedPreferences.getInstance();
-      expect(
-        t.getString('kartRayi.tur.test'),
-        '$_bugun|',
-        reason: 'ilgilenen kullanıcıya bugün tur yok',
-      );
+      expect(_ofset(tester), 0, reason: 'ilgilenen kullanıcının önünden kaydı');
+      expect(find.byTooltip(_tr.storyPlay), findsOneWidget,
+          reason: 'duran ray kullanıcı isterse yeniden dönebilmeli');
     });
 
-    testWidgets('rayı elle YATAY kaydırmak turu kalıcı bitirir', (
+    testWidgets('durdurulan ray YENİ ziyarette yeniden kayar (sekme dönüşü)', (
+      tester,
+    ) async {
+      final etkin = ValueNotifier(true);
+      addTearDown(etkin.dispose);
+      await _kur(
+        tester,
+        ray: ValueListenableBuilder<bool>(
+          valueListenable: etkin,
+          builder: (_, e, _) => KartRayi(
+            kartlar: _kartlar(3),
+            otomatik: _tur(etkin: e),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('kart0')));
+      await _birDurak(tester);
+      expect(_ofset(tester), 0);
+
+      etkin.value = false;
+      await tester.pump();
+      await tester.pump();
+      etkin.value = true;
+      await tester.pump();
+      await tester.pump();
+      await _birDurak(tester);
+      expect(_ofset(tester), greaterThan(0),
+          reason: 'önceki ziyaretin "durdur"u taşındı');
+    });
+
+    testWidgets('uygulama arka plandan dönünce durdurulan ray yeniden kayar', (
+      tester,
+    ) async {
+      addTearDown(() => tester.binding
+          .handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      await _kur(
+        tester,
+        ray: KartRayi(kartlar: _kartlar(3), otomatik: _tur()),
+      );
+      await tester.tap(find.byKey(const ValueKey('kart0')));
+      await _birDurak(tester);
+      expect(_ofset(tester), 0);
+
+      for (final durum in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(durum);
+        await tester.pump();
+      }
+      await tester.pump();
+      await _birDurak(tester);
+      expect(_ofset(tester), greaterThan(0));
+    });
+
+    testWidgets('bildirim perdesi (inactive → resumed) ziyareti YENİLEMEZ', (
+      tester,
+    ) async {
+      addTearDown(() => tester.binding
+          .handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      await _kur(
+        tester,
+        ray: KartRayi(kartlar: _kartlar(3), otomatik: _tur()),
+      );
+      await tester.tap(find.byKey(const ValueKey('kart0')));
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await _birDurak(tester);
+      expect(_ofset(tester), 0, reason: 'perdeyi çekmek "durdur"u sildi');
+    });
+
+    testWidgets('üstte açılıp kapanan sayfa ziyareti YENİLEMEZ: karta dokunup '
+        'dönen kullanıcıya ray kaymaz', (tester) async {
+      await _kur(
+        tester,
+        ray: KartRayi(kartlar: _kartlar(3), otomatik: _tur()),
+      );
+      await tester.tap(find.byKey(const ValueKey('kart0')));
+      await tester.pump();
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('dayanak')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(RythoMotion.route * 2);
+      nav.pop();
+      await tester.pump();
+      await tester.pump(RythoMotion.route * 2);
+      await _birDurak(tester);
+      await _birDurak(tester);
+      expect(_ofset(tester), 0);
+    });
+
+    testWidgets('rayı elle YATAY kaydırmak bu ziyarette durdurur', (
       tester,
     ) async {
       await _kur(
@@ -401,10 +533,10 @@ void main() {
       await _birDurak(tester);
       await _birDurak(tester);
       expect(_ofset(tester), elle, reason: 'elle kaydırandan sonra tur sürdü');
-      expect(find.byTooltip(_tr.storyPause), findsNothing);
+      expect(find.byTooltip(_tr.storyPlay), findsOneWidget);
     });
 
-    testWidgets('rayın üstünden DİKEY kaydırma turu bitirmez, bekletir', (
+    testWidgets('rayın üstünden DİKEY kaydırma turu durdurmaz, bekletir', (
       tester,
     ) async {
       await _kur(
@@ -426,7 +558,7 @@ void main() {
       );
     });
 
-    testWidgets('geçiş sırasında karta dokunuş YUTULUR ve turu bitirir', (
+    testWidgets('geçiş sırasında karta dokunuş YUTULUR ve turu durdurur', (
       tester,
     ) async {
       final dokunulan = <int>[];
@@ -457,7 +589,7 @@ void main() {
       expect(_ofset(tester), 264, reason: 'dokunuştan sonra tur sürdü');
     });
 
-    testWidgets('Duraklat bekletir, Oynat sürdürür', (tester) async {
+    testWidgets('Duraklat durdurur, Oynat sürdürür', (tester) async {
       await _kur(
         tester,
         ray: KartRayi(kartlar: _kartlar(3), otomatik: _tur()),
@@ -479,9 +611,8 @@ void main() {
       expect(_ofset(tester), greaterThan(0));
     });
 
-    testWidgets('iki ray görünürken aynı anda YALNIZ biri kayar', (
-      tester,
-    ) async {
+    testWidgets('iki ray görünürken aynı anda YALNIZ biri kayar; tur bitince '
+        'sıra ötekine geçer', (tester) async {
       await _kur(
         tester,
         ray: KartRayi(
@@ -494,22 +625,197 @@ void main() {
         ),
       );
       await _birDurak(tester);
-      final ilk = [_ofset(tester, 0), _ofset(tester, 1)];
-      expect(
-        ilk.where((o) => o > 0),
-        hasLength(1),
-        reason: 'iki ray birden kıpırdadı',
-      );
-      // Birincinin turu bitince ikinci başlar.
-      for (var i = 0; i < 4; i++) {
-        await _birDurak(tester);
-      }
       expect(_ofset(tester, 0), greaterThan(0));
-      expect(
-        _ofset(tester, 1),
-        greaterThan(0),
-        reason: 'sıradaki ray hiç başlamadı',
+      expect(_ofset(tester, 1), 0, reason: 'iki ray birden kıpırdadı');
+
+      await _birDurak(tester); // birinci son kartta
+      await _birDurak(tester); // birinci başa döner, sırayı devreder
+      expect(_ofset(tester, 0), 0, reason: 'birinci başa dönmedi');
+
+      await _birDurak(tester);
+      expect(_ofset(tester, 1), greaterThan(0),
+          reason: 'sıra ikinci raya geçmedi — biri sonsuza dek dönüyor');
+      expect(_ofset(tester, 0), 0, reason: 'iki ray birden kıpırdadı');
+    });
+
+    testWidgets('sırası gelmemiş rayda "Oynat" sırayı ALIR', (tester) async {
+      await _kur(
+        tester,
+        ray: KartRayi(
+          kartlar: _kartlar(3),
+          otomatik: _tur(anahtar: 'a'),
+        ),
+        ikinci: KartRayi(
+          kartlar: _kartlar(3),
+          otomatik: _tur(anahtar: 'b'),
+        ),
       );
+      // İkinci rayı durdur, sonra oynat: kullanıcı BU rayı istedi.
+      await tester.tap(find.byKey(const ValueKey('kart0')).at(1));
+      await tester.pump();
+      await tester.tap(find.byTooltip(_tr.storyPlay));
+      await tester.pump();
+      await _birDurak(tester);
+      expect(_ofset(tester, 1), greaterThan(0), reason: 'Oynat sırayı almadı');
+      expect(_ofset(tester, 0), 0, reason: 'iki ray birden kıpırdadı');
+    });
+  });
+
+  group('gösterge', () {
+    Widget baslikli({required int adet, OtomatikGecis? otomatik}) => KartRayi(
+      kartlar: _kartlar(adet),
+      otomatik: otomatik,
+      ustSatir: (g) => Row(
+        children: [const Expanded(child: Text('Başlık')), ?g],
+      ),
+    );
+
+    testWidgets('noktalar başlık satırının SAĞ UCUNDA, kartların üstünde; '
+        'düğme noktaların sağında', (tester) async {
+      // Sahip (2026-12-20): rayın altındaki bölmeli çizgiler "hiç şık
+      // gözükmüyor"; konum sağ üstte noktalarla.
+      await _kur(tester, ray: baslikli(adet: 3, otomatik: _tur()));
+      final baslik = tester.getRect(find.text('Başlık'));
+      final ilk = tester.getRect(find.bySemanticsLabel('1/3'));
+      final son = tester.getRect(find.bySemanticsLabel('3/3'));
+      final kart = tester.getRect(find.byKey(const ValueKey('kart0')));
+      expect(ilk.left, greaterThan(baslik.left));
+      expect(ilk.center.dy, closeTo(baslik.center.dy, 16),
+          reason: 'noktalar başlıkla aynı satırda değil');
+      expect(son.bottom, lessThanOrEqualTo(kart.top),
+          reason: 'gösterge kartların altına inmiş');
+      final dugme = tester.getRect(find.byTooltip(_tr.storyPause));
+      expect(dugme.left, greaterThanOrEqualTo(son.right - 0.5));
+    });
+
+    testWidgets('EKRANLARIN başlığında (SectionHeader) noktalar ve düğme '
+        'başlık metniyle aynı hizada; düğme 44 pt', (tester) async {
+      // Simülatörde görüldü (2026-12-20): başlık satırı alta hizalıyken
+      // Material düğmeyi sessizce 48'e büyütüyor, noktalar başlığın ~16 pt
+      // üstünde süzülüyordu. Yukarıdaki test kendi ORTALI satırını kurduğu
+      // için bunu göremezdi; burada Atlas'ın kullandığı başlık var.
+      await _kur(
+        tester,
+        ray: KartRayi(
+          kartlar: _kartlar(3),
+          otomatik: _tur(),
+          ustSatir: (g) => SectionHeader('Başlık', trailing: g, sagdaSabit: true),
+        ),
+      );
+      final baslik = tester.getRect(find.text('Başlık'));
+      final nokta = tester.getRect(find.bySemanticsLabel('2/3'));
+      final dugme = tester.getRect(find.byTooltip(_tr.storyPause));
+      expect(nokta.center.dy, closeTo(baslik.center.dy, 1));
+      expect(dugme.center.dy, closeTo(baslik.center.dy, 1));
+      expect(dugme.size, const Size(44, 44),
+          reason: 'dokunma hedefi açık değil: Material yeniden büyütür');
+    });
+
+    testWidgets('uzun başlıkta gösterge yine SAĞ UÇTA; başlık kendi içinde '
+        'sarar', (tester) async {
+      // İnceleme (2026-12-20): SectionHeader `Wrap(spaceBetween)` iken
+      // sığmayan gösterge alt satıra, SOLA iniyordu (320 dp'de "Diğer
+      // sistemler" + 3 nokta + düğme).
+      const uzun = 'Diğer sistemler ve biraz daha uzun bir başlık';
+      await _kur(
+        tester,
+        olcek: 1.3,
+        ray: KartRayi(
+          kartlar: _kartlar(3),
+          otomatik: _tur(),
+          ustSatir: (g) => SectionHeader(uzun, trailing: g, sagdaSabit: true),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final baslik = tester.getRect(find.text(uzun));
+      final nokta = tester.getRect(find.bySemanticsLabel('2/3'));
+      final dugme = tester.getRect(find.byTooltip(_tr.storyPause));
+      expect(dugme.right, closeTo(320 - RythoSpace.xl, 0.5),
+          reason: 'düğme satırın sağ ucunda değil');
+      expect(nokta.left, greaterThan(baslik.right - 0.5));
+      expect(nokta.center.dy, inInclusiveRange(baslik.top, baslik.bottom),
+          reason: 'gösterge başlığın satırında değil');
+    });
+
+    testWidgets('başlık boyu düğmeden bağımsız: iskelet → veri ZIPLAMAZ', (
+      tester,
+    ) async {
+      // İnceleme (2026-12-20): Atlas iskeletinde otomatik geçiş (düğme) yok;
+      // satır düğmeyle uzasaydı veri gelince başlık 20 px büyürdü.
+      final tur = ValueNotifier(false);
+      addTearDown(tur.dispose);
+      await _kur(
+        tester,
+        ray: ValueListenableBuilder<bool>(
+          valueListenable: tur,
+          builder: (_, v, _) => KartRayi(
+            kartlar: _kartlar(3),
+            otomatik: v ? _tur() : null,
+            ustSatir: (g) => SectionHeader('Başlık', trailing: g, sagdaSabit: true),
+          ),
+        ),
+      );
+      final iskelet = tester.getSize(find.byType(SectionHeader)).height;
+      expect(find.byTooltip(_tr.storyPause), findsNothing);
+      tur.value = true;
+      await tester.pump();
+      await tester.pump();
+      expect(find.byTooltip(_tr.storyPause), findsOneWidget);
+      expect(tester.getSize(find.byType(SectionHeader)).height, iskelet);
+    });
+
+    testWidgets('etkin nokta UZUN hap: konum yalnız renkle söylenmez; her '
+        'nokta ≥ 24 dp hedef', (tester) async {
+      await _kur(tester, ray: baslikli(adet: 3));
+      final etkin = tester.getSize(find.bySemanticsLabel('1/3'));
+      final diger = tester.getSize(find.bySemanticsLabel('2/3'));
+      expect(etkin.width, greaterThan(diger.width));
+      expect(diger.width, greaterThanOrEqualTo(24));
+      expect(diger.height, greaterThanOrEqualTo(24));
+    });
+
+    testWidgets('sıradaki kart yokken başlık çizilir, gösterge VERİLMEZ', (
+      tester,
+    ) async {
+      Widget? alinan = const SizedBox();
+      var cagrildi = false;
+      await _kur(
+        tester,
+        ray: KartRayi(
+          kartlar: _kartlar(1),
+          otomatik: _tur(),
+          ustSatir: (g) {
+            cagrildi = true;
+            alinan = g;
+            return const Text('Başlık');
+          },
+        ),
+      );
+      expect(cagrildi, isTrue);
+      expect(alinan, isNull, reason: 'tek kartta nokta yalan olur');
+      expect(find.text('Başlık'), findsOneWidget);
+      expect(find.bySemanticsLabel('1/1'), findsNothing);
+    });
+
+    testWidgets('sığan dizin karoları: başlık var, gösterge yok', (
+      tester,
+    ) async {
+      Widget? alinan = const SizedBox();
+      await _kur(
+        tester,
+        genislik: 400,
+        ray: KartRayi(
+          duzen: KartRayiDuzeni.dizin,
+          kartlar: _kartlar(2),
+          ustSatir: (g) {
+            alinan = g;
+            return const Text('Başlık');
+          },
+        ),
+      );
+      expect(_yatay, findsNothing);
+      expect(alinan, isNull);
+      expect(find.text('Başlık'), findsOneWidget);
     });
   });
 
@@ -532,6 +838,18 @@ void main() {
       }
     });
 
+    test('günlük kalıcı kayıt GERİ GELMEDİ: ray tercih deposu okumaz', () {
+      // "Günde bir tur" kuralı kalktı (2026-12-20): tur ilk bakışta bitiyor,
+      // ekran bir daha kıpırdamıyordu. Kayıt geri gelirse şikâyet döner.
+      expect(k, isNot(contains('SharedPreferences')));
+      expect(k, isNot(contains('shared_preferences')));
+    });
+
+    test('rayın göstergesi noktalar; bölmeli gösterge hikâyede kaldı', () {
+      expect(k, isNot(contains('BolmeliGosterge')));
+      expect(k, contains('class _RayNoktalari'));
+    });
+
     test(
       'hareket tek yoldan: konumaGit (sıfır süre animateTo\'yu fırlatır)',
       () {
@@ -545,7 +863,7 @@ void main() {
   });
 
   group('dışarıdan yönlendirme', () {
-    testWidgets('karta(i): o karta gider ve günün turunu bitirir', (
+    testWidgets('karta(i): o karta gider ve bu ziyaretin turunu durdurur', (
       tester,
     ) async {
       final d = KartRayiDenetleyici();
@@ -560,7 +878,42 @@ void main() {
       expect(konum.pixels, konum.maxScrollExtent);
       await _birDurak(tester);
       expect(konum.pixels, konum.maxScrollExtent);
-      expect(find.byTooltip(_tr.storyPause), findsNothing);
+      expect(find.byTooltip(_tr.storyPlay), findsOneWidget);
+    });
+
+    testWidgets('bildirim: karta() sekme öne gelirken AYNI karede verilse de '
+        'durdurma tutar', (tester) async {
+      // İnceleme (2026-12-20): bildirim geri çağırması (karta) sekme
+      // değişiminden önce kaydediliyor, rayın değerlendirmesi ondan sonra
+      // koşuyor ve ziyaretin açılış kenarı durdurmayı siliyordu — kart
+      // yönlendirilen kullanıcının önünden kayıyordu.
+      final d = KartRayiDenetleyici();
+      final etkin = ValueNotifier(false);
+      addTearDown(etkin.dispose);
+      await _kur(
+        tester,
+        ray: ValueListenableBuilder<bool>(
+          valueListenable: etkin,
+          builder: (_, e, _) => KartRayi(
+            kartlar: _kartlar(3),
+            denetleyici: d,
+            otomatik: _tur(etkin: e),
+          ),
+        ),
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) => d.karta(1));
+      etkin.value = true;
+      await tester.pump();
+      // Kaydırma animasyonu karta()'nın koştuğu karenin SONRAKİNDE başlar.
+      await tester.pump();
+      await tester.pump(RythoMotion.route * 2);
+      final konum = _ofset(tester);
+      expect(konum, greaterThan(0), reason: 'senaryo kurulmadı');
+      await _birDurak(tester);
+      await _birDurak(tester);
+      expect(_ofset(tester), konum,
+          reason: 'yönlendirilen kartın önünden ray kaydı');
+      expect(find.byTooltip(_tr.storyPlay), findsOneWidget);
     });
 
     testWidgets('ray kurulmadan verilen istek ilk yerleşimden sonra uygulanır '
@@ -587,7 +940,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('gösterge bölmesine dokunuş o durağa gider', (tester) async {
+    testWidgets('gösterge noktasına dokunuş o durağa gider', (tester) async {
       await _kur(
         tester,
         azalt: true,

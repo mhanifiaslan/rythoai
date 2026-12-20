@@ -86,7 +86,14 @@ abstract final class RythoRadius {
   static const md = 16.0;
 
   /// **Kartlar.** Tek kart yarıçapı budur; `GlassPanel` varsayılanı.
-  static const card = 22.0;
+  ///
+  /// 22'den 16'ya indi (sahip, 2026-12-20: "biraz fazla yuvarlak"). Tek
+  /// token olduğu için kartlar, liste satırları, alt sayfa tepesi ve sohbet
+  /// balonu birlikte indi — biri 22'de kalsaydı yan yana iki köşe dili
+  /// görünürdü. İkisi gerçekten kaldı: tepki ve şikâyet alt sayfaları 22'yi
+  /// elle yazıyordu ve köşe bekçisi o biçimi (`Radius.circular`) saymıyordu;
+  /// ikisi de bu token'a bağlandı, bekçi genişledi (inceleme 2026-12-20).
+  static const card = 16.0;
 
   /// Hap biçimi (tam yuvarlak uçlar).
   static const pill = 999.0;

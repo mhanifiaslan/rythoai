@@ -27,15 +27,35 @@ import 'motion.dart';
 
 /// Bölüm başlığı — "Bugün senin için", "Şu an", "Araçlar".
 class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.title, {super.key, this.trailing});
+  const SectionHeader(
+    this.title, {
+    super.key,
+    this.trailing,
+    this.sagdaSabit = false,
+  });
 
   final String title;
 
-  /// Sağ uçta küçük ikincil bilgi (tarih, sayaç).
+  /// Sağ uçta küçük ikincil bilgi ya da kart rayının konum göstergesi.
   final Widget? trailing;
+
+  /// [trailing] her genişlikte sağ uçta ve ilk satırda kalır; başlık kendi
+  /// içinde sarar. Kart rayının göstergesi (noktalar + oynat/duraklat) için:
+  /// gösterge `Wrap`ta sığmayınca başlığın altına SOLA iniyordu (inceleme
+  /// 2026-12-20: 320 dp'de "Diğer sistemler" 145,7 + 12 + 130 > 272) —
+  /// noktalar başlıktan kopuk, düğme yerinden oynamış görünüyordu.
+  ///
+  /// Varsayılan DEĞİL, çünkü uzun metin eki (tarih + rozetler) için doğru
+  /// davranış tersi: ek alt satıra iner, başlık sıkışmaz (cihaz bulgusu,
+  /// aşağıda; bekçisi `dar_ekran_test`). Gösterge dar ve sınırlı: nokta
+  /// sayısı karo sayısını geçemez, bugünkü en kalabalık ray 4 karo — 4 × 24
+  /// + 44 = 140 px, 320 dp'de başlığa 120 px kalır. Metin eki böyle
+  /// sınırlı değil.
+  final bool sagdaSabit;
 
   @override
   Widget build(BuildContext context) {
+    final baslik = Text(title, style: RythoType.sectionTitle);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           RythoSpace.xl, RythoSpace.lg, RythoSpace.xl, RythoSpace.sm),
@@ -52,19 +72,31 @@ class SectionHeader extends StatelessWidget {
       // ⚠️ `Wrap` gevşek kısıtta çocuklarının genişliğine BÜZÜLÜR; o hâlde
       // `spaceBetween` yayacak boşluk bulamaz ve ek bilgi başlığa yapışır.
       // `SizedBox(width: infinity)` tam genişliği verir.
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          spacing: RythoSpace.md,
-          runSpacing: RythoSpace.xs,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.end,
-          children: [
-            Text(title, style: RythoType.sectionTitle),
-            ?trailing,
-          ],
-        ),
-      ),
+      //
+      // Gösterge yolu (`Row`) dikeyde ORTALI: 44 pt'lik düğme başlık
+      // metninden uzun; alta hizalı satırda noktalar başlığın üstünde
+      // süzülüyordu (simülatörde görüldü 2026-12-20). Metin eki yolu alta
+      // hizalı kalır (eski görünüm; ek bilgi başlıkla aynı tabana oturur).
+      child: sagdaSabit
+          ? Row(
+              children: [
+                Expanded(child: baslik),
+                if (trailing != null) ...[
+                  const SizedBox(width: RythoSpace.md),
+                  trailing!,
+                ],
+              ],
+            )
+          : SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: RythoSpace.md,
+                runSpacing: RythoSpace.xs,
+                children: [baslik, ?trailing],
+              ),
+            ),
     );
   }
 }

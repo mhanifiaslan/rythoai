@@ -22,8 +22,13 @@ Iterable<String> _dartDosyalari() => Directory('lib')
     .map((f) => f.path.replaceAll(r'\', '/'))
     .where((p) => p.endsWith('.dart') && !p.contains('/l10n/'));
 
-/// `BorderRadius.circular(<literal>)` — `RythoRadius.*` değil.
-final _koseLiteral = RegExp(r'BorderRadius\.circular\(\s*\d');
+/// `BorderRadius.circular(<literal>)` ve `Radius.circular(<literal>)` —
+/// `RythoRadius.*` değil. İkinci biçim (alt sayfa tepesi:
+/// `BorderRadius.vertical(top: Radius.circular(22))`) bir tur boyunca
+/// sayılmadı ve kart köşesi 16'ya inerken iki alt sayfa 22'de kaldı
+/// (inceleme 2026-12-20). Tek desen ikisini de bir kez sayar:
+/// `BorderRadius.circular(` içinde `Radius.circular(` bir kez geçer.
+final _koseLiteral = RegExp(r'Radius\.circular\(\s*\d');
 const _koseTavani = <String, int>{
   'lib/core/safety.dart': 1,
   'lib/features/atlas/atlas_detail_screens.dart': 2, // pill (999)
@@ -42,8 +47,9 @@ const _koseTavani = <String, int>{
 final _renkLiteral = RegExp(r'Color\(0x');
 const _renkTavani = <String, int>{
   // paletin kendisi; +3 kalkık yüzey (`yuzeyDegrade` iki durak,
-  // `yuzeyYuksek`) ve +1 `kartGolgesi` (2026-12-20)
-  'lib/theme/rytho_theme.dart': 40,
+  // `yuzeyYuksek`) ve +1 `kartGolgesi` (2026-12-20); +3 kart ışığının
+  // ikinci tonları (`amber`, `azure`, `teal`; 2026-12-20)
+  'lib/theme/rytho_theme.dart': 43,
   'lib/widgets/chart/chart_palette.dart': 16, // çark paleti (tanım yeri)
   'lib/features/share/share_card.dart': 3, // tuval sabitleri
   'lib/widgets/coin_toss.dart': 3,

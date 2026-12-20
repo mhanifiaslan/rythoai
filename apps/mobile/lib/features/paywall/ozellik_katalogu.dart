@@ -25,6 +25,7 @@
 library;
 
 import '../../l10n/app_localizations.dart';
+import '../../widgets/kart_temasi.dart';
 import '../../widgets/rytho_ikon.dart';
 
 enum PlusOzellik {
@@ -121,6 +122,22 @@ enum PlusOzellik {
   /// özelliklerde dolu; `null` olanların çizimi henüz yok — emoji yerine
   /// boş madalyon çizilmesin diye zorunlu değil.
   final RythoIkon? ikon;
+
+  /// Atlas karosunun teması: amblem ve köşe ışığı (2026-12-20). [ikon] ile
+  /// aynı kural — karo çizimini katalogdan okur, okunan üye karonun
+  /// bedel/kapı özelliğiyle aynı olmak zorunda (`atlas_dizin_test`). Karosu
+  /// olmayan özellikte `null`.
+  KartTemasi? get kartTemasi => switch (this) {
+        face => KartTemasi.yuzOkuma,
+        iching => KartTemasi.iChing,
+        bazi => KartTemasi.bazi,
+        birthHexagram => KartTemasi.dogumKapisi,
+        solarReturn => KartTemasi.yilHaritasi,
+        progressions => KartTemasi.icMevsim,
+        daily || natal || dyad || chat || synastry || people ||
+        transitCalendar =>
+          null,
+      };
 
   /// Sunucunun söylediği adla üyeyi bulur — iki sözlükten de.
   ///

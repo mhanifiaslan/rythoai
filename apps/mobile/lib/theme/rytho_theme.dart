@@ -31,6 +31,17 @@ abstract final class RythoColors {
   static const madder = Color(0xFFFF6B81); // hata
   static const line = Color(0xFF2C1F40); // ayraç çizgileri
 
+  // --- Kart ışığının ikinci tonları (sahip isteği 2026-12-20) ---
+  // Kart köşesindeki ışık iki renkli. Bu üçü çoğunlukla ikinci ton; ikisi
+  // iki Atlas temasında ANA ton da (`azure` gezegenler, `amber` BaZi) ve
+  // ana ton karonun konturunu da boyar (bkz. `KartTemasi`). Yaşadıkları
+  // yer ışık, amblem ve kontur — metin rengi değil, hüküm de değil (bkz.
+  // `kThemeColors`). Kırmızıya yakın ton bilerek yok: `madder` hatanın
+  // rengi, ışıkta görünse hata gibi okunurdu.
+  static const amber = Color(0xFFFF8A3D); // altının sıcak komşusu
+  static const azure = Color(0xFF6FA8FF); // lilanın serin komşusu
+  static const teal = Color(0xFF3CC6C8); // yeşilin derin komşusu
+
   /// Beyan/uyarı metni (saatsiz doğum notu, sınır beyanı, zorlayıcı açı).
   ///
   /// Değer `copper` ile aynı; alias'ın işi NİYETİ adlandırmak. Ölçüldü:

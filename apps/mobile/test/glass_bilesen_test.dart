@@ -121,10 +121,69 @@ void main() {
           findsNothing);
     });
 
-    testWidgets('kart yarıçapı token\'dan: 22', (tester) async {
+    testWidgets('kart yarıçapı token\'dan: 16', (tester) async {
       // Üç ayrı kart yarıçapı dolaşıyordu (22/20/24); tek kaynak token.
+      // 22 → 16: sahip, 2026-12-20 ("biraz fazla yuvarlak").
       const panel = GlassPanel(child: SizedBox());
       expect(panel.radius, RythoRadius.card);
+      expect(RythoRadius.card, 16);
+    });
+
+    RadialGradient radyalOf(WidgetTester tester) =>
+        (tester.widget<DecoratedBox>(find.descendant(
+                    of: find.byType(GlassPanel),
+                    matching: find.byWidgetPredicate((w) =>
+                        w is DecoratedBox &&
+                        w.decoration is BoxDecoration &&
+                        (w.decoration as BoxDecoration).gradient
+                            is RadialGradient)))
+                .decoration as BoxDecoration)
+            .gradient! as RadialGradient;
+
+    testWidgets('ikinci vurgu: ışık köşede ana tonla başlar, ikinci tona '
+        'geçer ve söner', (tester) async {
+      await tester.pumpWidget(_sar(const GlassPanel(
+        vurgu: RythoColors.gold,
+        ikinciVurgu: RythoColors.amber,
+        child: SizedBox(width: 200, height: 120),
+      )));
+      final r = radyalOf(tester);
+      expect(r.colors.map((c) => c.toARGB32() & 0xFFFFFF).toList(), [
+        RythoColors.gold.toARGB32() & 0xFFFFFF,
+        RythoColors.amber.toARGB32() & 0xFFFFFF,
+        RythoColors.amber.toARGB32() & 0xFFFFFF,
+      ]);
+      expect(r.colors.last.a, 0, reason: 'ışık kartın içinde sönmeli');
+      expect(r.stops,
+          [0, KoseIsigi.ortaDurak, KoseIsigi.sonDurak]);
+    });
+
+    testWidgets('ikinci vurgu verilmezse ışık tek renk (eski kartlar aynı)',
+        (tester) async {
+      await tester.pumpWidget(_sar(const GlassPanel(
+        vurgu: RythoColors.magenta,
+        child: SizedBox(width: 200, height: 120),
+      )));
+      final r = radyalOf(tester);
+      expect(r.colors.map((c) => c.toARGB32() & 0xFFFFFF).toSet(),
+          {RythoColors.magenta.toARGB32() & 0xFFFFFF});
+    });
+
+    testWidgets('geniş kartta ışık yarıçapı TAVANDA kalır (metne yayılmaz)',
+        (tester) async {
+      // Kısa kenar 400: oransal yarıçap 1,0 olsaydı ışık 248 px'e uzanır,
+      // soluk alt yazı 4,5:1'in altına inerdi (`kontrast_test`).
+      await tester.pumpWidget(_sar(const GlassPanel(
+        vurgu: RythoColors.magenta,
+        padding: EdgeInsets.zero,
+        child: SizedBox(width: 600, height: 400),
+      )));
+      final kutu = tester.getSize(find.byType(KoseIsigi));
+      final r = radyalOf(tester);
+      final kisa = kutu.shortestSide;
+      expect(kisa, greaterThan(KoseIsigi.yaricapTavani),
+          reason: 'senaryo kurulmadı');
+      expect(r.radius * kisa, closeTo(KoseIsigi.yaricapTavani, 0.5));
     });
   });
 

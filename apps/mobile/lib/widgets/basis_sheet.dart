@@ -45,9 +45,14 @@ const kThemeColors = {
   'finance': RythoColors.celadon,
 };
 
-/// Tema adının rengi: tema renginin açığı. Ad kartın IŞIKLI köşesinde
-/// duruyor; saf magenta orada ~2,7:1 kalıyor, %45 açığı bile 4,5'in
-/// altında (`kontrast_test`, "tema ışığı" grubu, ikisini de ölçer).
+/// Tema adının rengi: tema renginin açığı (%60 parşömen). Ad kartın
+/// ışığının içinde, köşeden `kMetinKoseUzakligi` (76 px) uzakta duruyor;
+/// orada en kötü 7,17:1 (ilişkiler) — `kontrast_test`, "köşe ışığı" grubu.
+///
+/// Oran eski tek tonlu ışıkta, ad köşenin tepe değerinde ölçülürken seçildi
+/// (saf magenta orada ~2,7:1, %45 açığı 4,5'in altındaydı). O ölçüm ve
+/// testi iki tonlu ışıkla kalktı (2026-12-20); oranın bugün daha düşük
+/// olabileceği ÖLÇÜLMEDİ — indirmek önce yeni ölçüm ister.
 Color temaBaslikRengi(Color renk) =>
     Color.lerp(renk, RythoColors.parchment, 0.6)!;
 

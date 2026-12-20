@@ -15,6 +15,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rytho/core/providers.dart';
+import 'package:rytho/core/wallet.dart' show WalletStatus, walletProvider;
+import 'package:rytho/features/paywall/ozellik_katalogu.dart';
 import 'package:rytho/features/atlas/atlas_screen.dart';
 import 'package:rytho/l10n/app_localizations.dart';
 import 'package:rytho/l10n/app_localizations_tr.dart';
@@ -22,6 +24,8 @@ import 'package:rytho/main.dart' show kMaxTextScale;
 import 'package:rytho/theme/rytho_theme.dart';
 import 'package:rytho/theme/rytho_tokens.dart' show RythoSpace;
 import 'package:rytho/widgets/atlas_widgets.dart' show RythoyaSor;
+import 'package:rytho/widgets/glass.dart' show SkeletonPanel;
+import 'package:rytho/widgets/kart_rayi.dart' show KartRayi;
 import 'package:rytho/widgets/liste_satiri.dart';
 import 'package:rytho/widgets/rytho_ikon.dart';
 import 'package:rytho/features/paywall/kilit_rozeti.dart';
@@ -40,11 +44,19 @@ String _yorumsuz(String yol) => File(yol)
 /// Harita BOŞ natal yük (nokta/ev/açı yok): çark boş çizilir, dizin
 /// tamamen kurulur. Gökyüzü sağlayıcısı HİÇ dönmez (bölüm `loading`
 /// dalında boş); abonelik açık, natal rapor `null` (kilitli satır).
-Future<void> _darAtlas(WidgetTester tester, {required bool abone}) async {
-  tester.view.physicalSize = const Size(320, 2600);
+Future<void> _darAtlas(
+  WidgetTester tester, {
+  required bool abone,
+  double genislik = 320,
+  double olcek = kMaxTextScale,
+  Locale dil = const Locale('tr'),
+  WalletStatus? cuzdan,
+  PlusHali? hal,
+}) async {
+  tester.view.physicalSize = Size(genislik, 2600);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  final hal = abone ? PlusHali.abone : PlusHali.aboneDegil;
+  hal ??= abone ? PlusHali.abone : PlusHali.aboneDegil;
   await tester.pumpWidget(ProviderScope(
     overrides: [
       natalChartProvider.overrideWith((ref) async => <String, dynamic>{
@@ -57,9 +69,10 @@ Future<void> _darAtlas(WidgetTester tester, {required bool abone}) async {
       aboneHaliProvider.overrideWithValue(hal),
       raporKapisiProvider.overrideWithValue(hal),
       natalReportProvider.overrideWith((ref) async => null),
+      if (cuzdan != null) walletProvider.overrideWith((_) async => cuzdan),
     ],
     child: MaterialApp(
-      locale: const Locale('tr'),
+      locale: dil,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
@@ -70,7 +83,7 @@ Future<void> _darAtlas(WidgetTester tester, {required bool abone}) async {
       theme: buildRythoTheme(),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
-            textScaler: const TextScaler.linear(kMaxTextScale),
+            textScaler: TextScaler.linear(olcek),
             disableAnimations: true),
         child: child!,
       ),
@@ -135,6 +148,86 @@ void main() {
       expect(tester.getTopLeft(sor).dx, RythoSpace.lg);
       expect(tester.getSize(sor).width, lessThan(320 - 2 * RythoSpace.lg));
     });
+
+    // İnceleme (2026-12-20): 56 pt'lik amblem gelince karonun üst satırı
+    // (amblem + bedel + kilit) dar karoda taşıyordu — 360 dp'de 8 px, EN'de
+    // 21 px. Testler cüzdanı yüklemediği için bedel rozeti hiç çizilmiyor
+    // ve kusur görünmüyordu; burada bedeller GERÇEKTEN çizili.
+    final cuzdan = WalletStatus(
+      allowance: 0,
+      purchased: 0,
+      monthlyAllowance: 100,
+      // İki haneli bedel: bugünkü 2 ve 5'ten geniş, pay bırakır.
+      costs: {
+        for (final o in PlusOzellik.values)
+          if (o.sunucuAdi != null) o.sunucuAdi!: 15,
+      },
+    );
+    for (final (genislik, olcek, dil) in [
+      (320.0, kMaxTextScale, const Locale('tr')),
+      (320.0, kMaxTextScale, const Locale('en')),
+      (360.0, 1.0, const Locale('en')),
+      (390.0, 1.0, const Locale('en')),
+    ]) {
+      testWidgets('bedel + kilit karoda TAŞMAZ: $genislik dp × $olcek, '
+          '${dil.languageCode}', (tester) async {
+        await _darAtlas(
+          tester,
+          abone: false,
+          genislik: genislik,
+          olcek: olcek,
+          dil: dil,
+          cuzdan: cuzdan,
+        );
+        expect(tester.takeException(), isNull, reason: 'karo taşıyor');
+        expect(find.textContaining('15'), findsWidgets,
+            reason: 'senaryo kurulmadı: bedel rozeti çizilmedi');
+        expect(find.byType(KilitRozeti), findsNWidgets(6));
+      });
+    }
+
+    for (final olcek in [1.0, kMaxTextScale]) {
+      testWidgets('abonelik cevabı gelince "Diğer sistemler" rayı ZIPLAMAZ '
+          '(× $olcek)', (tester) async {
+        // İnceleme (2026-12-20): sabit 100 px'lik iskelet gerçek karonun
+        // 155 px'ine zıplıyordu (1,3 ölçekte 191,8).
+        Future<double> rayBoyu(PlusHali hal) async {
+          await _darAtlas(tester,
+              abone: false, hal: hal, genislik: 390, olcek: olcek);
+          return tester
+              .getSize(find.ancestor(
+                of: find.text(_tr.atlasSectionOther),
+                matching: find.byType(KartRayi),
+              ))
+              .height;
+        }
+
+        final iskelet = await rayBoyu(PlusHali.bilinmiyor);
+        expect(find.byType(SkeletonPanel), findsWidgets,
+            reason: 'senaryo kurulmadı: iskelet çizilmedi');
+        // Görünmez karo ekran okuyucuya hüküm söylemez, dokunuş almaz.
+        // Alt dize: karo semantiği birleşik (başlık + alt yazı + kilit),
+        // tam eşleşme gerçek karoda da hiçbir şey bulmazdı.
+        final yuzSemantigi =
+            find.bySemanticsLabel(RegExp(RegExp.escape(_tr.faceReadingTitle)));
+        expect(yuzSemantigi, findsNothing);
+        await tester.tap(find.text(_tr.faceReadingTitle),
+            warnIfMissed: false);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+          isFalse,
+          reason: 'cevap yokken karoya dokunuş bir sayfa açtı',
+        );
+        expect(tester.takeException(), isNull);
+        final gercek = await rayBoyu(PlusHali.aboneDegil);
+        expect(find.byType(SkeletonPanel), findsNothing);
+        expect(yuzSemantigi, findsWidgets,
+            reason: 'arama gerçek karoyu da bulmuyor: yokluk denetimi kör');
+        expect(gercek, iskelet);
+      });
+    }
 
     testWidgets('abone değil: Plus karoları kilitli, kilit TEK rozet; '
         'ücretsiz harita notu görünür', (tester) async {
@@ -208,11 +301,12 @@ void main() {
       expect(govde, contains('ozellik: PlusOzellik.face'));
     });
 
-    test('Plus karosunun çizimi KENDİ özelliğinin katalog çizimi', () {
+    test('Plus karosunun amblemi KENDİ özelliğinin katalog teması', () {
       // Emoji döneminde karo ile katalog ayrışmıştı (`☯` / `☯️`). Çizim
-      // katalogdan okunur VE okunan üye karonun bedel/kapı özelliğiyle
-      // aynıdır — biri yüz karosuna BaZi çizimini koyarsa kırmızı.
-      final cift = RegExp(r'ikon: PlusOzellik\.(\w+)\.ikon!,\s*ozellik:'
+      // (2026-12-20'den beri amblem + köşe ışığı) katalogdan okunur VE
+      // okunan üye karonun bedel/kapı özelliğiyle aynıdır — biri yüz
+      // karosuna BaZi amblemini koyarsa kırmızı.
+      final cift = RegExp(r'tema: PlusOzellik\.(\w+)\.kartTemasi!,\s*ozellik:'
           r'(?:\s*kapi == PlusHali\.bilinmiyor\s*\?\s*null\s*:)?'
           r'\s*PlusOzellik\.(\w+)');
       final ciftler = cift.allMatches(k).toList();
@@ -220,8 +314,22 @@ void main() {
       for (final m in ciftler) {
         expect(m.group(1), m.group(2));
       }
-      expect(RegExp(r'ikon: PlusOzellik\.').allMatches(k).length, 6,
+      expect(RegExp(r'tema: PlusOzellik\.').allMatches(k).length, 6,
           reason: 'eşleşmeyen biçimde yazılmış bir karo çizimi var');
+      expect(k, isNot(contains('ikon: PlusOzellik.')),
+          reason: 'karo yeniden ikona dönmüş; amblem katalogdan okunmalı');
+    });
+
+    test('ray başlıklarında gösterge sağa SABİT (sagdaSabit)', () {
+      // Varsayılan `SectionHeader` sığmayan eki alt satıra, SOLA indirir;
+      // ray göstergesi orada başlıktan kopuk görünüyordu (inceleme
+      // 2026-12-20). Üç rayın üçü de sabit yolu kullanmalı.
+      final gostergeli =
+          RegExp(r'SectionHeader\([^;]*?trailing: g\b[^)]*\)').allMatches(k);
+      expect(gostergeli.length, 3, reason: 'üç ray başlığı');
+      for (final m in gostergeli) {
+        expect(m.group(0), contains('sagdaSabit: true'), reason: m.group(0));
+      }
     });
 
     test('karo kalkık yüzeyde: kartlarla aynı degrade ve gölge', () {

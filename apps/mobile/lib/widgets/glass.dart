@@ -91,7 +91,74 @@ enum GlassTone {
   raised,
 }
 
-/// v3 kart: koyu mor dolgu, 22px köşe, %6 beyaz kontur, üst kenar ışığı.
+/// Kart köşesinden yayılan iki tonlu ışık (sahip isteği 2026-12-20: "bir
+/// köşeden yarım daire kadar degrade, farklı renklerle").
+///
+/// `GlassPanel.vurgu` ve Atlas karosu aynı ışığı buradan alır: iki ayrı
+/// degrade yazılsaydı biri parlaklığı değiştirdiğinde kontrast hesabı
+/// (`kontrast_test`, "köşe ışığı") yalnız birini ölçerdi.
+///
+/// Geometri bir KONTRAST kararıdır, süs değil: ışık köşede [basAlfa] ile
+/// başlar, yarıçapın [ortaDurak] katında ikinci tona geçer, [sonDurak]
+/// katında söner. Köşede amblem durur (ışığın içinde parlasın diye); metin
+/// köşeden en az `kMetinKoseUzakligi` uzakta başlar. Yarıçap kısa kenar
+/// kadardır ama [yaricapTavani]nı aşmaz: aşsaydı geniş kartta (iPad, yan
+/// yana iki karo) ışık metnin üstüne yayılır ve soluk alt yazı 4,5:1'in
+/// altına inerdi (ölçüldü: kısa kenar 280 px, köşeden 94 px, kişilik teması
+/// 3,62:1). Tavanla her kart boyunda her metin ≥ 4,5:1 (en kötü 4,56:1,
+/// aynı tema, kısa kenar 200) — hesap `kontrast_test`te, sabitler buradan.
+class KoseIsigi extends StatelessWidget {
+  const KoseIsigi({
+    super.key,
+    required this.renk,
+    Color? ikinciRenk,
+    this.kose = Alignment.topLeft,
+  }) : ikinciRenk = ikinciRenk ?? renk;
+
+  final Color renk;
+  final Color ikinciRenk;
+  final Alignment kose;
+
+  static const double basAlfa = 0.46;
+  static const double ortaAlfa = 0.26;
+  static const double ortaDurak = 0.25;
+  static const double sonDurak = 0.62;
+
+  /// Işığın yarıçapı: kartın kısa kenarı kadar ("yarım daire"), en çok
+  /// [yaricapTavani] px.
+  static const double yaricap = 1.0;
+  static const double yaricapTavani = 200;
+
+  /// `RadialGradient.radius` kutunun kısa kenarına GÖRELİDİR; tavan o
+  /// yüzden orana çevrilir.
+  static double oran(Size boyut) {
+    final kisa = math.min(boyut.width, boyut.height);
+    if (!kisa.isFinite || kisa <= yaricapTavani) return yaricap;
+    return yaricap * yaricapTavani / kisa;
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, kisit) => DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: kose,
+                radius: oran(kisit.biggest),
+                stops: const [0, ortaDurak, sonDurak],
+                colors: [
+                  renk.withValues(alpha: basAlfa),
+                  ikinciRenk.withValues(alpha: ortaAlfa),
+                  ikinciRenk.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// v3 kart: koyu mor dolgu, 16px köşe, %6 beyaz kontur, üst kenar ışığı.
 /// Adı tarihsel — artık blur zorunlu değil (blur: 0 varsayılan davranış
 /// için performans dostu düz dolgu kullanılır).
 class GlassPanel extends StatelessWidget {
@@ -108,6 +175,7 @@ class GlassPanel extends StatelessWidget {
     this.tone = GlassTone.base,
     this.dikeyDoldur = false,
     this.vurgu,
+    this.ikinciVurgu,
     this.vurguKosesi = Alignment.topLeft,
   });
 
@@ -142,10 +210,15 @@ class GlassPanel extends StatelessWidget {
   /// kart [vurguKosesi]nden bu renkle aydınlanır, kontur ve gölge de bu
   /// renkte olur.
   ///
-  /// ⚠️ Renk KONUYU söyler, iyi/kötüyü değil (bkz. `kThemeColors`). Işık
-  /// köşede kalır, metnin zemini her temada aynı tonda: metin renklerinin
-  /// ışıklı köşede de ≥ 4,5:1 kaldığını `kontrast_test` ölçüyor.
+  /// ⚠️ Renk KONUYU söyler, iyi/kötüyü değil (bkz. `kThemeColors`). Metin
+  /// ışıklı köşeden en az `kMetinKoseUzakligi` (76 px) uzakta başlamalı:
+  /// köşenin KENDİSİNDE tema başlığı tutmaz (kariyer 3,63:1, altın 2,97:1;
+  /// orada amblem ya da düğme durur). Metnin başladığı yerde ≥ 4,5:1
+  /// kaldığını `kontrast_test` ("köşe ışığı" grubu) ölçüyor.
   final Color? vurgu;
+
+  /// Işığın ikinci tonu ([KoseIsigi]); verilmezse ışık tek renk.
+  final Color? ikinciVurgu;
 
   /// Işığın geldiği köşe.
   final Alignment vurguKosesi;
@@ -205,20 +278,10 @@ class GlassPanel extends StatelessWidget {
                     // Işık içeriğin ALTINDA: üstte olsaydı metni de
                     // aydınlatıp kontrastını düşürürdü.
                     Positioned.fill(
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: RadialGradient(
-                              center: vurguKosesi,
-                              radius: 1.3,
-                              stops: const [0, 0.58],
-                              colors: [
-                                isik.withValues(alpha: 0.34),
-                                isik.withValues(alpha: 0),
-                              ],
-                            ),
-                          ),
-                        ),
+                      child: KoseIsigi(
+                        renk: isik,
+                        ikinciRenk: ikinciVurgu,
+                        kose: vurguKosesi,
                       ),
                     ),
                     icerik,

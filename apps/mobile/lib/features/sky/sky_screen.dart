@@ -26,6 +26,7 @@ import '../../widgets/atlas_widgets.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/kart_rayi.dart';
+import '../../widgets/kart_temasi.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/nebula_widgets.dart';
 import '../../widgets/reading_card.dart';
@@ -730,6 +731,14 @@ class _Header extends ConsumerWidget {
       margin: const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
       padding: const EdgeInsets.all(RythoSpace.lg),
       vurgu: RythoColors.magenta,
+      // İkinci ton (2026-12-20): kartlar aynı iki tonlu ışığı konuşur.
+      // Işıklı köşede yalnız günlük düğmesi var. Metin ışığın İÇİNE de
+      // düşer: iki satıra saran uzun ad sağ üst köşeye ~105 px yaklaşıyor
+      // (1,3 ölçekte ~110; ölçüldü 2026-12-20), ışık 124 px'e kadar
+      // sürüyor. Ad parşömen renginde ve bu çift `KartTemasi.iliskiler`
+      // ile aynı (magenta → mor); o tema `kontrast_test`te parşömen için
+      // köşeden 76 px ve ötesinde ölçülüyor (en kötü 11,28:1).
+      ikinciVurgu: RythoColors.violet,
       vurguKosesi: Alignment.topRight,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -944,8 +953,8 @@ class _SinyalListesi extends StatelessWidget {
   final List<Map<String, dynamic>> sinyaller;
   final KartRayiDenetleyici ray;
 
-  /// Sunucunun sinyal parmak izi: rayın kimliği (sinyaller değişince ray
-  /// baştan kurulur) ve günlük turun sürümü (yeni sinyal, yeni tur hakkı).
+  /// Sunucunun sinyal parmak izi: rayın kimliği. Sinyaller değişince ray
+  /// baştan kurulur — eski durak yeni listede başka bir karta düşmesin.
   final String parmakIzi;
   final bool etkin;
 
@@ -963,62 +972,63 @@ class _SinyalListesi extends StatelessWidget {
           ),
     ]..sort((a, b) => a.exactOn.compareTo(b.exactOn));
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
+    Widget baslik(Widget? gosterge) => Padding(
           padding: const EdgeInsets.fromLTRB(
               RythoSpace.xl, RythoSpace.md, RythoSpace.xl, RythoSpace.xs),
-          // `Wrap` + tam genişlik: dar ekranda önemli gün alt satıra iner,
-          // kısaltılmaz (SectionHeader ile aynı gerekçe).
-          child: SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              spacing: RythoSpace.md,
-              runSpacing: RythoSpace.xs,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [
-                Text(l10n.signalsSection, style: RythoType.label),
-                if (tarihler.isNotEmpty)
-                  Semantics(
-                    button: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => ray.karta(tarihler.first.indeks),
-                      // Dikey dolgu dokunma hedefi için (≥24 dp); metin
-                      // satırı aynı yerde kalır.
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: RythoSpace.xs,
-                        ),
-                        child: Text(
-                          '✦ ${l10n.signalUpcoming(tarihler.first.local)}',
-                          style: RythoType.caption.copyWith(
-                            color: RythoColors.gold,
-                          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Etiket ve konum noktaları (sahip, 2026-12-20: sağ üstte)
+              // AYNI satırda, dikeyde ortalı: gösterge 44 pt'lik düğmeyle
+              // metinden uzun; alta hizalı satırda noktalar etiketin
+              // üstünde süzülüyordu (simülatörde görüldü).
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(l10n.signalsSection, style: RythoType.label),
+                  ),
+                  ?gosterge,
+                ],
+              ),
+              // Önemli gün kendi satırında: sağ uç artık göstergenin.
+              // Etiketle aynı `Wrap`te kaldığında dar ekranda iki satıra
+              // sarıyor ve ortalı gösterge iki satırın arasına, etiketin
+              // altına düşüyordu (390 dp'de 14,5 px, testte ölçüldü).
+              if (tarihler.isNotEmpty)
+                Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => ray.karta(tarihler.first.indeks),
+                    // Dikey dolgu dokunma hedefi için (≥24 dp).
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: RythoSpace.xs,
+                      ),
+                      child: Text(
+                        '✦ ${l10n.signalUpcoming(tarihler.first.local)}',
+                        style: RythoType.caption.copyWith(
+                          color: RythoColors.gold,
                         ),
                       ),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-        ),
-        KartRayi(
-          key: ValueKey(parmakIzi),
-          denetleyici: ray,
-          otomatik: OtomatikGecis(
-            anahtar: 'gok',
-            surum: parmakIzi,
-            etkin: etkin,
-            bekleme: (i) => okumaSuresi(_sinyalCumlesi(sinyaller[i])),
-          ),
-          kartlar: [
-            for (final sinyal in sinyaller) _SignalCard(sinyal: sinyal),
-          ],
-        ),
-        const SizedBox(height: RythoSpace.xs),
+        );
+
+    return KartRayi(
+      key: ValueKey(parmakIzi),
+      denetleyici: ray,
+      ustSatir: baslik,
+      otomatik: OtomatikGecis(
+        anahtar: 'gok',
+        etkin: etkin,
+        bekleme: (i) => okumaSuresi(_sinyalCumlesi(sinyaller[i])),
+      ),
+      kartlar: [
+        for (final sinyal in sinyaller) _SignalCard(sinyal: sinyal),
       ],
     );
   }
@@ -1067,13 +1077,13 @@ String _sinyalCumlesi(Map<String, dynamic> sinyal) {
       : (sinyal['headline'] as String? ?? '');
 }
 
-/// Tek sinyal kartı (raydaki biçim, 2026-12-19): tema madalyonu + tema adı
-/// ve altında zamanlama, cümle, dipte "Neye dayanıyor? →". Dokunuş dayanak
-/// alt-sayfasını açar (R2-S2).
+/// Tek sinyal kartı (raydaki biçim, 2026-12-19): köşede temanın amblemi,
+/// yanında tema adı ve altında zamanlama, cümle, dipte "Neye dayanıyor? →".
+/// Dokunuş dayanak alt-sayfasını açar (R2-S2).
 ///
-/// Tema rengi (sahip kararı, [kThemeColors]) YALNIZ madalyonda ve köşe
-/// halesinde: renk temayı söyler, iyi/kötüyü değil. Tema adı her temada
-/// lila kalır — dört farklı renkte ad, dört farklı "önem" gibi okunurdu.
+/// Tema rengi (sahip kararı, [kThemeColors]) köşe ışığında, amblemde ve
+/// tema adının açık tonunda: renk temayı söyler, iyi/kötüyü değil. Işık iki
+/// tonlu ([kSinyalKartTemalari]); amblem ışığın çıktığı köşede durur.
 class _SignalCard extends StatelessWidget {
   const _SignalCard({required this.sinyal});
 
@@ -1083,6 +1093,7 @@ class _SignalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tema = sinyal['theme'] as String? ?? 'inner';
+    final kartTemasi = kSinyalKartTemalari[tema] ?? KartTemasi.icDunya;
     final renk = kThemeColors[tema] ?? RythoColors.lilac;
     // Kartın metni GÜNDELİK dildedir (R2-S6) — "hayatında ne oluyor".
     // "Kiron natal Venüs ile üçgen" cümlesi buradan kalktı; teknik dayanak
@@ -1102,6 +1113,7 @@ class _SignalCard extends StatelessWidget {
       // Tema ışığı (sahip kararı 2026-12-20): kart kendi rengiyle köşeden
       // aydınlanır — koyu zeminde kartlar birbirinden ve zeminden ayrılsın.
       vurgu: renk,
+      ikinciVurgu: kartTemasi.ikinciRenk,
       onTap: () => _sinyalDayanaginiAc(context, sinyal),
       child: Stack(
         clipBehavior: Clip.none,
@@ -1126,11 +1138,7 @@ class _SignalCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  KartMadalyonu(
-                    ikon: kThemeIkonlari[tema] ?? RythoIkon.icDunya,
-                    renk: renk,
-                    isikli: true,
-                  ),
+                  KartAmblemi(kartTemasi),
                   const SizedBox(width: RythoSpace.sm),
                   // Tema adı ve zamanlama ALT ALTA: yan yana iken dar kartta
                   // zamanlama iki satıra kırpılıyordu (`maxLines: 2`, sessiz).

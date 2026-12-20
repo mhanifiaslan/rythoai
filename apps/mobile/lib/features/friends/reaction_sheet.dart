@@ -8,6 +8,7 @@ import '../../core/friends.dart';
 import '../../core/sound.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/rytho_theme.dart';
+import '../../theme/rytho_tokens.dart' show RythoRadius;
 import '../../widgets/nebula_widgets.dart' show Pressable;
 import 'friend_detail_screen.dart' show reactionLabel;
 
@@ -28,7 +29,8 @@ Future<void> showReactionSheet(
     context: context,
     backgroundColor: RythoColors.inkLight,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      borderRadius:
+          BorderRadius.vertical(top: Radius.circular(RythoRadius.card)),
       side: BorderSide(color: RythoColors.glassStroke),
     ),
     builder: (sheetContext) => SafeArea(

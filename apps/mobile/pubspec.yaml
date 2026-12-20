@@ -138,6 +138,9 @@ flutter:
     # widgets/frame_sequence.dart dart:ui codec'iyle surer, video eklentisi yok.
     # Butce: klip <=1 MB, toplam <=5 MB (test/anim_assets_test.dart zorlar).
     - assets/anim/
+    # Kart amblemleri (2026-12-20): Nano Banana 3 uretimi, 216 px WebP alfa
+    # (tools/kart_gorseli_isle.py). Butce test/kart_temasi_test.dart'ta.
+    - assets/kart/
     # Åehir + Ã¼lke dizinleri (O1): GeoNames'ten build_gazetteer.py Ã¼retir.
     # CC-BY 4.0 â€” atÄ±f hukuk sayfasÄ±nda.
     - assets/data/

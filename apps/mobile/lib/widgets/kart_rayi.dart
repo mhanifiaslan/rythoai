@@ -2,12 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/rytho_theme.dart';
 import '../theme/rytho_tokens.dart';
-import 'bolmeli_gosterge.dart';
 import 'motion.dart';
 import 'rytho_ikon.dart';
 
@@ -28,6 +26,10 @@ import 'rytho_ikon.dart';
 ///   kartın dibindeki eylem satırı da ancak böyle hizalanır.
 ///
 /// Otomatik geçiş ([OtomatikGecis]) isteğe bağlıdır ve kapıları burada.
+///
+/// Konum göstergesi bölüm başlığının SAĞ UCUNDA noktalardır (sahip,
+/// 2026-12-20: rayın altındaki bölmeli çizgiler "hiç şık gözükmüyor").
+/// Başlığı çağıran kurar ([ustSatir]); ray göstergeyi ona verir.
 class KartRayi extends StatefulWidget {
   const KartRayi({
     super.key,
@@ -36,6 +38,7 @@ class KartRayi extends StatefulWidget {
     this.denetleyici,
     this.otomatik,
     this.renk = RythoColors.lilac,
+    this.ustSatir,
   });
 
   final List<Widget> kartlar;
@@ -44,11 +47,20 @@ class KartRayi extends StatefulWidget {
   /// Dışarıdan karta götürme (bildirim niyeti, "önemli gün" dokunuşu).
   final KartRayiDenetleyici? denetleyici;
 
-  /// Günlük tek tur. `null` → ray yalnız elle kayar.
+  /// Otomatik geçiş. `null` → ray yalnız elle kayar.
   final OtomatikGecis? otomatik;
 
   /// Göstergenin dolum rengi.
   final Color renk;
+
+  /// Rayın üstündeki başlık satırı. Ray kaydırılabiliyorsa [gosterge]
+  /// (noktalar + durdur/oynat) dolu gelir ve çağıran onu başlığın sağına
+  /// koyar; kaydırma yoksa `null` — sıradaki kart yokken nokta yalan olur.
+  ///
+  /// NEDEN geri çağırma: gösterge rayın durumunu (durak, bekleme) okur,
+  /// başlık ise ekranın metnidir. Başlık raya taşınsaydı ray her ekranın
+  /// başlık biçimini bilmek zorunda kalırdı.
+  final Widget Function(Widget? gosterge)? ustSatir;
 
   @override
   State<KartRayi> createState() => _KartRayiState();
@@ -75,8 +87,8 @@ class KartRayiDenetleyici {
   _KartRayiState? _durum;
   int? _bekleyen;
 
-  /// [indeks]. kartı görünür yapar ve günün turunu BİTİRİR: dışarıdan
-  /// yönlendirilen kullanıcının önünden kart kaydırılmaz.
+  /// [indeks]. kartı görünür yapar ve bu ziyaretin turunu DURDURUR:
+  /// dışarıdan yönlendirilen kullanıcının önünden kart kaydırılmaz.
   void karta(int indeks) {
     final durum = _durum;
     if (durum == null || !durum.mounted) {
@@ -87,29 +99,34 @@ class KartRayiDenetleyici {
   }
 }
 
-/// Günde bir kez, kartları okuma süresiyle tek tur gezdiren otomatik geçiş.
+/// Kartları okuma süresiyle gezdiren otomatik geçiş.
 ///
-/// Kural seti ("tek tur", sahip kararı 2026-12-19): son kartta DURUR, başa
-/// sarmaz; bir anahtar için günde bir kez koşar; ilk dokunuşta kalıcı olarak
-/// biter. Hiç koşmadığı hâller (hareket azaltma, ekran okuyucu gezinmesi,
-/// sekme arkada, üstte başka sayfa, uygulama arka planda, ray ekranda
-/// değil, dış liste kayıyor) [_KartRayiState] içinde.
+/// Kural seti (2026-12-20): ekran her ziyarette kendiliğinden kayar, son
+/// karttan sonra BAŞA döner; dokunuş, elle kaydırma, "Duraklat" ya da
+/// dışarıdan yönlendirme o ziyaret için durdurur, "Oynat" sürdürür.
+/// Ziyaret = sekme öne gelir ya da uygulama arka plandan döner; üstte açılıp
+/// kapanan sayfa ziyareti YENİLEMEZ (karta dokunup dayanağını okuyan
+/// kullanıcının dönüşünde ray kendiliğinden kaymasın).
+///
+/// ⚠️ Önceki kural "günde bir kez, son kartta durur"du (2026-12-19). Sahip
+/// cihazda "otomatik geçişler olmuyor" dedi (2026-12-20): tur günün ilk
+/// bakışında bitiyor, sonra ekran hiç kıpırdamıyordu — bir kez görülen
+/// hareket, olmayan hareketten ayırt edilemiyordu. Kalıcı kayıt bu yüzden
+/// kalktı; geri getirilirse aynı şikâyet döner.
+///
+/// Hiç koşmadığı hâller (hareket azaltma, ekran okuyucu gezinmesi, sekme
+/// arkada, üstte başka sayfa, uygulama arka planda, ray ekranda değil, dış
+/// liste kayıyor) [_KartRayiState] içinde.
 class OtomatikGecis {
   const OtomatikGecis({
     required this.anahtar,
     required this.bekleme,
     required this.etkin,
-    this.surum = '',
   });
 
-  /// Kalıcı kaydın anahtarı (ör. `gok`, `atlas.banaDair`). Sabit kalmalı:
-  /// içine günlük değişen bir şey konursa tercih deposu her gün bir anahtar
-  /// büyür — değişen kısım [surum]a gider.
+  /// Rayın adı (ör. `gok`, `atlas.banaDair`) — test ve iz için; kalıcı
+  /// bir kayda yazılmaz.
   final String anahtar;
-
-  /// Aynı gün içinde içerik DEĞİŞİRSE tur yeniden hak edilir (Gökyüzü'nde
-  /// sinyal parmak izi). Boş → yalnız gün.
-  final String surum;
 
   /// [indeks]. durakta bekleme — okuma süresi ([okumaSuresi]).
   final Duration Function(int indeks) bekleme;
@@ -136,21 +153,42 @@ const double _kTekKartTaban = 280;
 /// ("Gezegen konumları") 1,3 ölçekte bile kelime ortasından kırılmasın.
 const double _kKaroTaban = 132;
 
-/// Gösterge bölmesi: 24 dp dokunma hedefinin (WCAG 2.5.8) üstünde.
-const double _kBolmeGenisligi = 28;
+/// Rayın altındaki pay: kalkık kartın gölgesi (16 px aşağı, 36 bulanık)
+/// bir sonraki bölüme çarpmasın. Eskiden bu boşluğu altta duran gösterge
+/// satırı (44 dp) dolduruyordu; gösterge başlığa çıkınca pay açıkça yazıldı.
+const double _kAltPay = RythoSpace.md;
 
-/// Gösterge satırı SABİT boyda: duraklat düğmesi tur bitince kaybolur ve
-/// satır kısalsaydı altındaki her şey zıplardı. 44 = iOS dokunma tabanı.
-const double _kGostergeYuksekligi = 44;
+/// Gösterge noktasının dokunma hedefi: WCAG 2.5.8 tabanı (24 dp). Nokta
+/// 6 dp çizilir, hedef onun etrafındaki kare.
+const double _kNoktaHedefi = 24;
+
+/// Nokta çapı ve etkin noktanın hap uzunluğu. Etkin olan uzar: konumu renk
+/// tek başına söylemesin (renk körlüğü), biçim de söylesin.
+const double _kNokta = 6;
+const double _kEtkinNokta = 20;
+
+/// Durdur/oynat düğmesinin dokunma hedefi: Apple'ın 44 pt tabanı (eski
+/// alttaki gösterge satırındaki düğmeyle aynı). Boy AÇIKÇA bu: Material
+/// 32'lik düğmeyi yerleşimde sessizce 48'e büyütüyordu ve başlık satırı
+/// o 48'in tabanına hizalanınca noktalar başlıktan ~16 pt yukarıda
+/// kalıyordu (simülatörde görüldü 2026-12-20).
+const double _kDugme = 44;
+const double _kDugmeSimgesi = 18;
 
 /// Rayın bu kadarı görünmüyorsa tur başlamaz: yarısı ekran dışında kayan
 /// kart, kullanıcının görmediği bir yerde "okundu" sayılırdı.
 const double _kGorunurlukOrani = 0.8;
 
 /// Ekrandaki tek tur sahibi. Atlas'ta üç ray aynı anda görünebilir; üçü
-/// birden kayarsa sayfa kıpırdar ve hiçbiri okunmaz. Sahip bırakınca
-/// (tur bitti, ray ekrandan çıktı) sıradaki ray değerlendirir.
+/// birden kayarsa sayfa kıpırdar ve hiçbiri okunmaz. Sahip bir tur
+/// bitirince (başa döndü) sırayı devreder; bırakınca (durduruldu, ray
+/// ekrandan çıktı) sıradaki ray değerlendirir.
 final ValueNotifier<Object?> _turSahibi = ValueNotifier<Object?>(null);
+
+/// Kurulu raylar, kurulma sırasıyla (ekranda yukarıdan aşağıya). Sıra
+/// devri bu listeyi döngüyle gezer: başa dönen ray sırayı bir sonrakine
+/// verir, yoksa kendisi sürdürür.
+final List<_KartRayiState> _raylar = [];
 
 /// Yerleşim hesabı — `build` içinde genişlikten türetilir, kaydırma
 /// sınırı ölçüm beklemeden bilinir (durak listesi fizik için şart).
@@ -193,7 +231,10 @@ class _Geometri {
 }
 
 class _KartRayiState extends State<KartRayi>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with
+        SingleTickerProviderStateMixin,
+        WidgetsBindingObserver,
+        AutomaticKeepAliveClientMixin {
   final _kaydirma = ScrollController();
 
   /// Duraktaki bekleme. Zamanlayıcı DEĞİL denetleyici: göstergenin dolumu
@@ -205,28 +246,42 @@ class _KartRayiState extends State<KartRayi>
   _Geometri? _geo;
   int _durak = 0;
 
-  /// Kalıcı: kullanıcı dokundu, dışarıdan yönlendirildi ya da son karta
-  /// varıldı. Bir daha bu örnekte tur yok.
-  bool _turBitti = false;
+  /// Bu ziyarette durduruldu: kullanıcı dokundu, elle kaydırdı,
+  /// "Duraklat"a bastı ya da dışarıdan bir karta yönlendirildi. Yeni
+  /// ziyarette ya da "Oynat"la kalkar.
+  bool _durduruldu = false;
 
-  /// Kullanıcı "Duraklat"a bastı (kalıcı değil, "Oynat" sürdürür).
-  bool _duraklatildi = false;
+  /// Ziyaret kapısı son değerlendirmede açık mıydı. Kapalı → açık kenarı
+  /// yeni ziyarettir. Başlangıç değeri `initState`te o anki kapı: kurulumla
+  /// gelen dışarıdan yönlendirme (bildirimle soğuk açılış) ilk
+  /// değerlendirmede "yeni ziyaret" sayılıp silinmesin.
+  bool _ziyarette = false;
+
+  /// Durdurma ziyaret kapısı KAPALIYKEN geldi (sekme arkadayken dışarıdan
+  /// yönlendirme): bir sonraki ziyarete aittir, açılış kenarı onu silmez.
+  bool _durdurmaSonrakiZiyarete = false;
+
+  /// Durdurulmuş ray dış listede ekrandan çıkınca ATILMAZ. Gökyüzü ve
+  /// Atlas tembel `ListView`; uzun okumanın sonuna kaydırılınca bölüm
+  /// atılıyor, dönüşte yeni durum `_durduruldu = false` ile kuruluyor ve
+  /// ray kullanıcının durdurduğu ziyarette kendiliğinden dönüyordu
+  /// (inceleme 2026-12-20; eski kuralda günlük kalıcı kayıt bunu
+  /// örtüyordu). Durmayan ray tutulmaz: dönüşte baştan kurulması zararsız.
+  @override
+  bool get wantKeepAlive => _durduruldu;
 
   /// Parmak rayın üstünde: dokunuş mu dikey kaydırma mı henüz belli değil.
   /// O arada kart altından kaymasın; bekleme durur ama SIFIRLANMAZ.
   bool _parmakta = false;
   Offset? _basilan;
 
-  /// AÇILIŞTA okunan hüküm: bugün bu anahtarla tur yapılmış mı; `null` →
-  /// henüz okunmadı. Kendi turumuzun yazdığı işaret bunu DEĞİŞTİRMEZ —
-  /// değiştirseydi tur ilk geçişte kendi kapısını kapatır, ikinci karta
-  /// hiç gitmezdi (ölçüldü: tek geçişten sonra düğme kalkıyordu).
-  bool? _bugunYapildi;
-
-  /// Bu örnek bugünü işaretledi mi (yazma bir kez).
-  bool _isaretlendi = false;
-  bool _tercihOkunuyor = false;
   bool _gecisSuruyor = false;
+
+  /// Göstergenin son çizildiği andaki tur hâli. Sahiplik başka raydan
+  /// değişebilir (sıra devri, "Oynat") ve bekleme zaten 0'daysa denetleyici
+  /// dinleyicilerine haber vermez — fark burada yakalanıp yeniden çizilir,
+  /// yoksa sırasını devreden rayın noktası boş hap olarak kalırdı.
+  bool _cizilenSuruyor = false;
   bool _degerlendirmePlanli = false;
   int? _bekleyenIndeks;
   ScrollPosition? _disKonum;
@@ -238,6 +293,8 @@ class _KartRayiState extends State<KartRayi>
     // ray onu ilk kez `dispose` içinde kurardı (ölü bir `vsync` ile).
     _bekleme = AnimationController(vsync: this)
       ..addStatusListener(_beklemeDurumu);
+    _raylar.add(this);
+    _ziyarette = _ziyaretAcik;
     WidgetsBinding.instance.addObserver(this);
     _turSahibi.addListener(_sonraDegerlendir);
     _kaydirma.addListener(_kaydirmaDegisti);
@@ -250,7 +307,8 @@ class _KartRayiState extends State<KartRayi>
     if (d._bekleyen != null) {
       _bekleyenIndeks = d._bekleyen;
       d._bekleyen = null;
-      _turBitti = true;
+      _durduruldu = true;
+      _durdurmayiZiyareteBagla();
     }
   }
 
@@ -275,16 +333,33 @@ class _KartRayiState extends State<KartRayi>
       }
       _bagla(widget.denetleyici);
     }
+    _ziyaretKapandiysaIsle();
     _sonraDegerlendir();
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      _sonraDegerlendir();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _ziyaretKapandiysaIsle();
+    _sonraDegerlendir();
+  }
+
+  /// Ziyaretin KAPANIŞI anında işlenir, kare sonrasını beklemez: uygulama
+  /// arka plandayken (`hidden`/`paused`) kare çizilmez ve geri çağırma ancak
+  /// dönüşte (`inactive`) koşar — o anda kapı yine açık göründüğü için
+  /// "çıkıp döndü" kenarı kaçar, durdurulmuş ray durdurulmuş kalırdı
+  /// (testte ölçüldü). Açılış kenarı `_degerlendir`de: rayın yerleşmiş
+  /// olması gerekir.
+  void _ziyaretKapandiysaIsle() {
+    // Otomatik geçişi olmayan hâl (Atlas'ta iskelet) ziyaret hakkında bir
+    // şey söylemez: "kapandı" sayılsaydı iskelete gidip dönen ray
+    // (abonelik yeniden okunurken) kullanıcının durdurmasını silerdi.
+    if (widget.otomatik != null && !_ziyaretAcik) _ziyarette = false;
+  }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _raylar.remove(this);
     _turSahibi.removeListener(_sonraDegerlendir);
     if (_sahip) _turSahibi.value = null;
     _disKonum?.isScrollingNotifier.removeListener(_sonraDegerlendir);
@@ -298,14 +373,30 @@ class _KartRayiState extends State<KartRayi>
 
   bool get _sahip => identical(_turSahibi.value, this);
 
-  bool get _turSerbest =>
-      widget.otomatik != null && !_turBitti && _bugunYapildi == false;
+  bool get _turSerbest => widget.otomatik != null && !_durduruldu;
 
-  String get _bugun => DateTime.now().toIso8601String().substring(0, 10);
+  /// Tur şu an bu rayda mı dönüyor (göstergenin dolumu buna bakar).
+  bool get _turSuruyor => _turSerbest && _sahip;
 
-  String get _tercihAnahtari => 'kartRayi.tur.${widget.otomatik!.anahtar}';
+  /// Ziyaret kapısı: sekme önde ve uygulama arka planda değil. Üstte açılan
+  /// sayfa burada YOK — o turu bekletir ama ziyareti yenilemez.
+  /// `inactive` de ziyaret sayılır: bildirim perdesini çekip bırakmak
+  /// kullanıcının "durdur" kararını silmemeli.
+  bool get _ziyaretAcik {
+    final o = widget.otomatik;
+    if (o == null || !o.etkin) return false;
+    final yasam = WidgetsBinding.instance.lifecycleState;
+    return yasam != AppLifecycleState.paused &&
+        yasam != AppLifecycleState.hidden &&
+        yasam != AppLifecycleState.detached;
+  }
 
-  String get _tercihDegeri => '$_bugun|${widget.otomatik!.surum}';
+  /// Hareket hiç olamaz: düğme de gösterilmez (basınca bir şey yapmayan
+  /// "Oynat" yalan olurdu).
+  bool get _dugmeGorunur =>
+      widget.otomatik != null &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      !MediaQuery.accessibleNavigationOf(context);
 
   void _kaydirmaDegisti() {
     final geo = _geo;
@@ -356,38 +447,6 @@ class _KartRayiState extends State<KartRayi>
     return gorunen >= kutu.size.height * _kGorunurlukOrani;
   }
 
-  Future<void> _tercihleriOku() async {
-    if (_tercihOkunuyor) return;
-    _tercihOkunuyor = true;
-    bool yapildi;
-    try {
-      final t = await SharedPreferences.getInstance();
-      yapildi = t.getString(_tercihAnahtari) == _tercihDegeri;
-    } catch (_) {
-      // Depo okunamıyorsa tur YOK: emin olunamayan bir günde ikinci tur
-      // kullanıcıya hareket dayatır, eksik tur kimseye zarar vermez.
-      yapildi = true;
-    }
-    if (!mounted) return;
-    _bugunYapildi = yapildi;
-    _degerlendir();
-  }
-
-  Future<void> _bugunuIsaretle() async {
-    if (widget.otomatik == null || _isaretlendi || _bugunYapildi == true) {
-      return;
-    }
-    _isaretlendi = true;
-    final anahtar = _tercihAnahtari;
-    final deger = _tercihDegeri;
-    try {
-      final t = await SharedPreferences.getInstance();
-      await t.setString(anahtar, deger);
-    } catch (_) {
-      // Kayıt düşerse en kötü hâl yarın değil bugün bir tur daha.
-    }
-  }
-
   void _degerlendir() {
     if (!mounted || _gecisSuruyor) return;
     final bekleyen = _bekleyenIndeks;
@@ -396,11 +455,18 @@ class _KartRayiState extends State<KartRayi>
       _kartaGit(bekleyen);
       return;
     }
-    final dugmeOnce = _dugmeGorunur;
-    if (widget.otomatik != null && !_turBitti && _bugunYapildi == null) {
-      if (_kosullarUygun()) _tercihleriOku();
-      return;
+    final durdurulduOnce = _durduruldu;
+    if (widget.otomatik != null) {
+      final ziyaret = _ziyaretAcik;
+      // Yeni ziyaret: önceki ziyaretin "durdur"u taşınmaz — kapı
+      // kapalıyken gelen, yani BU ziyarete ait olan durdurma hariç.
+      if (ziyaret && !_ziyarette) {
+        if (!_durdurmaSonrakiZiyarete) _durduruldu = false;
+        _durdurmaSonrakiZiyarete = false;
+      }
+      _ziyarette = ziyaret;
     }
+
     final kapiAcik =
         _turSerbest && (_sahip || _turSahibi.value == null) && _kosullarUygun();
     if (!kapiAcik) {
@@ -411,7 +477,7 @@ class _KartRayiState extends State<KartRayi>
       if (_sahip) _turSahibi.value = null;
     } else {
       _turSahibi.value = this;
-      if (_duraklatildi || _parmakta) {
+      if (_parmakta) {
         _bekleme.stop();
       } else if (!_bekleme.isAnimating) {
         if (_bekleme.value == 0) {
@@ -420,10 +486,11 @@ class _KartRayiState extends State<KartRayi>
         _bekleme.forward();
       }
     }
-    if (dugmeOnce != _dugmeGorunur) setState(() {});
+    if (durdurulduOnce != _durduruldu) updateKeepAlive();
+    if (durdurulduOnce != _durduruldu || _cizilenSuruyor != _turSuruyor) {
+      setState(() {});
+    }
   }
-
-  bool get _dugmeGorunur => _turSerbest && _sahip;
 
   void _beklemeDurumu(AnimationStatus durum) {
     if (durum == AnimationStatus.completed) _ilerle();
@@ -432,14 +499,9 @@ class _KartRayiState extends State<KartRayi>
   Future<void> _ilerle() async {
     final geo = _geo;
     if (geo == null || !mounted) return;
-    final hedef = _durak + 1;
-    if (hedef > geo.sonDurak) {
-      _turuBitir();
-      return;
-    }
-    // İlk GERÇEK geçişte işaretlenir: tur başlamadan sekmeden çıkan
-    // kullanıcı bir şey görmedi, hakkı yanmaz.
-    _bugunuIsaretle();
+    // Son kartın beklemesi bitti: BAŞA döner. Tur bitti, sıra devredilir.
+    final basaDonus = _durak >= geo.sonDurak;
+    final hedef = basaDonus ? 0 : _durak + 1;
     _gecisSuruyor = true;
     _bekleme.value = 0;
     // Geçiş sırasında kartlara dokunuş YUTULUR (`DrivenScrollActivity`
@@ -448,25 +510,54 @@ class _KartRayiState extends State<KartRayi>
     await konumaGit(_kaydirma, context, geo.ofset(hedef));
     if (!mounted) return;
     _gecisSuruyor = false;
-    if (hedef >= geo.sonDurak) {
-      _turuBitir();
-    } else {
-      _degerlendir();
+    if (basaDonus) _siraniDevret();
+    _degerlendir();
+  }
+
+  /// Bir tur bitti (başa dönüldü): sahiplik sıradaki uygun raya geçer.
+  /// Biri sonsuza dek dönseydi ekrandaki öbür raylar hiç kıpırdamazdı.
+  /// Uygun aday yoksa sahiplik bu rayda kalır ve tur yeniden başlar.
+  void _siraniDevret() {
+    if (!_sahip) return;
+    final i = _raylar.indexOf(this);
+    for (var k = 1; k < _raylar.length; k++) {
+      final aday = _raylar[(i + k) % _raylar.length];
+      if (aday.mounted && aday._turSerbest && aday._kosullarUygun()) {
+        _turSahibi.value = aday;
+        return;
+      }
     }
   }
 
-  void _turuBitir() {
-    if (_turBitti) return;
-    _turBitti = true;
+  void _durdur() {
+    _durdurmayiZiyareteBagla();
+    if (_durduruldu) return;
+    _durduruldu = true;
     _bekleme.stop();
     _bekleme.value = 0;
-    _bugunuIsaretle();
     if (_sahip) _turSahibi.value = null;
+    updateKeepAlive();
     if (mounted) setState(() {});
   }
 
+  /// Durdurma içinde bulunulan ziyarete aittir. Kapı açık ama açılış
+  /// kenarı henüz işlenmemişse kenar burada TÜKETİLİR: bildirim `karta()`yı
+  /// sekme değişimiyle aynı karede verir ve hemen ardından gelen
+  /// değerlendirme onu "yeni ziyaret" sayıp silerdi — kullanıcının önünde
+  /// kart yine kayardı (inceleme 2026-12-20). Kapı kapalıysa durdurma bir
+  /// sonraki ziyarete taşınır. Otomatik geçiş yokken ziyaret bilinmez,
+  /// dokunulmaz.
+  void _durdurmayiZiyareteBagla() {
+    if (widget.otomatik == null) return;
+    if (_ziyaretAcik) {
+      _ziyarette = true;
+    } else {
+      _durdurmaSonrakiZiyarete = true;
+    }
+  }
+
   void _kartaGit(int indeks) {
-    _turuBitir();
+    _durdur();
     // Kaydırma yoksa (tek kart, sabit satır) gidilecek yer de yok.
     if (widget.kartlar.length <= 1) return;
     final geo = _geo;
@@ -480,8 +571,16 @@ class _KartRayiState extends State<KartRayi>
   }
 
   void _oynatDuraklat() {
-    setState(() => _duraklatildi = !_duraklatildi);
-    _degerlendir();
+    if (_durduruldu) {
+      setState(() => _durduruldu = false);
+      _durdurmaSonrakiZiyarete = false;
+      updateKeepAlive();
+      // Kullanıcı BU rayı istedi: sıra başka bir raydaysa alınır.
+      _turSahibi.value = this;
+      _degerlendir();
+    } else {
+      _durdur();
+    }
   }
 
   _Geometri _olc(double w, int adet, TextScaler olcek) {
@@ -520,6 +619,7 @@ class _KartRayiState extends State<KartRayi>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context); // AutomaticKeepAliveClientMixin
     // Bağımlılık kaydı: bu üçü değişince tur yeniden değerlendirilir
     // (`didChangeDependencies`).
     MediaQuery.disableAnimationsOf(context);
@@ -531,12 +631,17 @@ class _KartRayiState extends State<KartRayi>
     if (kartlar.isEmpty) return const SizedBox.shrink();
     if (kartlar.length == 1) {
       _geo = null;
-      return Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: _kYan,
-          vertical: RythoSpace.xs,
+      return _basliklaSar(
+        null,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            _kYan,
+            RythoSpace.xs,
+            _kYan,
+            _kAltPay,
+          ),
+          child: IntrinsicHeight(child: kartlar.single),
         ),
-        child: IntrinsicHeight(child: kartlar.single),
       );
     }
 
@@ -547,213 +652,272 @@ class _KartRayiState extends State<KartRayi>
         if (_durak > geo.sonDurak) _durak = geo.sonDurak;
 
         if (geo.sigiyor) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: _kYan,
-              vertical: RythoSpace.xs,
-            ),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < kartlar.length; i++) ...[
-                    if (i > 0) const SizedBox(width: _kAra),
-                    Expanded(child: kartlar[i]),
+          return _basliklaSar(
+            null,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                _kYan,
+                RythoSpace.xs,
+                _kYan,
+                _kAltPay,
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < kartlar.length; i++) ...[
+                      if (i > 0) const SizedBox(width: _kAra),
+                      Expanded(child: kartlar[i]),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           );
         }
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Rayda DOKUNUŞ ya da YATAY kaydırma turu KALICI bitirir: kullanıcı
-            // kartlarla ilgilenmeye başladı. Rayın üstünden başlayan DİKEY
-            // kaydırma bitirmez — sayfayı kaydırmak için parmak çoğu zaman
-            // tam buraya iner; o yalnız bekletir (dış liste kayarken kapı
-            // kapalı). `translucent`: geçiş sırasında iç kaydırıcı işaretçiyi
-            // yok sayarken de dokunuş buraya ulaşmalı.
-            Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (e) {
-                _basilan = e.position;
-                _parmakta = true;
-                _degerlendir();
-              },
-              onPointerUp: (e) {
-                final b = _basilan;
-                _basilan = null;
-                _parmakta = false;
-                if (b != null && (e.position - b).distance < kTouchSlop) {
-                  _turuBitir();
-                } else {
-                  _sonraDegerlendir();
-                }
-              },
-              onPointerCancel: (_) {
-                _basilan = null;
-                _parmakta = false;
+        return _basliklaSar(
+          _gosterge(geo),
+          // Rayda DOKUNUŞ ya da YATAY kaydırma turu bu ziyaret için
+          // DURDURUR: kullanıcı kartlarla ilgilenmeye başladı. Rayın
+          // üstünden başlayan DİKEY kaydırma durdurmaz — sayfayı kaydırmak
+          // için parmak çoğu zaman tam buraya iner; o yalnız bekletir (dış
+          // liste kayarken kapı kapalı). `translucent`: geçiş sırasında iç
+          // kaydırıcı işaretçiyi yok sayarken de dokunuş buraya ulaşmalı.
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (e) {
+              _basilan = e.position;
+              _parmakta = true;
+              _degerlendir();
+            },
+            onPointerUp: (e) {
+              final b = _basilan;
+              _basilan = null;
+              _parmakta = false;
+              if (b != null && (e.position - b).distance < kTouchSlop) {
+                _durdur();
+              } else {
                 _sonraDegerlendir();
+              }
+            },
+            onPointerCancel: (_) {
+              _basilan = null;
+              _parmakta = false;
+              _sonraDegerlendir();
+            },
+            child: NotificationListener<ScrollStartNotification>(
+              onNotification: (n) {
+                if (n.dragDetails != null) _durdur();
+                return false;
               },
-              child: NotificationListener<ScrollStartNotification>(
-                onNotification: (n) {
-                  if (n.dragDetails != null) _turuBitir();
-                  return false;
-                },
-                child: SingleChildScrollView(
-                  controller: _kaydirma,
-                  scrollDirection: Axis.horizontal,
-                  // Kart gölgesi rayın altına taşar; varsayılan kırpma onu
-                  // kartın dibinde keskin bir çizgiyle keserdi. Ray tam
-                  // ekran genişliğinde: yatayda taşan kart zaten ekran dışı.
-                  clipBehavior: Clip.none,
-                  physics: _DurakFizigi(
-                    duraklar: () => _geo?.duraklar ?? const <double>[0],
-                  ),
-                  padding: const EdgeInsets.fromLTRB(
-                    _kYan,
-                    RythoSpace.xs,
-                    _kYan,
-                    0,
-                  ),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < kartlar.length; i++) ...[
-                          if (i > 0) const SizedBox(width: _kAra),
-                          SizedBox(width: geo.genislik, child: kartlar[i]),
-                        ],
+              child: SingleChildScrollView(
+                controller: _kaydirma,
+                scrollDirection: Axis.horizontal,
+                // Kart gölgesi rayın altına taşar; varsayılan kırpma onu
+                // kartın dibinde keskin bir çizgiyle keserdi. Ray tam
+                // ekran genişliğinde: yatayda taşan kart zaten ekran dışı.
+                clipBehavior: Clip.none,
+                physics: _DurakFizigi(
+                  duraklar: () => _geo?.duraklar ?? const <double>[0],
+                ),
+                padding: const EdgeInsets.fromLTRB(
+                  _kYan,
+                  RythoSpace.xs,
+                  _kYan,
+                  _kAltPay,
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < kartlar.length; i++) ...[
+                        if (i > 0) const SizedBox(width: _kAra),
+                        SizedBox(width: geo.genislik, child: kartlar[i]),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ),
             ),
-            _gosterge(geo),
-          ],
+          ),
         );
       },
     );
   }
 
+  /// Başlık satırı + ray. Başlık yoksa gösterge (varsa) rayın üstünde
+  /// sağa yaslı durur — konum yine aynı köşeden okunur.
+  Widget _basliklaSar(Widget? gosterge, Widget ray) {
+    final ust = widget.ustSatir;
+    final Widget? baslik = ust != null
+        ? ust(gosterge)
+        : gosterge == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _kYan - RythoSpace.xxs,
+                ),
+                child: Align(alignment: Alignment.centerRight, child: gosterge),
+              );
+    if (baslik == null) return ray;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [baslik, ray],
+    );
+  }
+
   Widget _gosterge(_Geometri geo) {
     final l10n = AppLocalizations.of(context);
-    final adet = geo.sonDurak + 1;
+    _cizilenSuruyor = _turSuruyor;
+    // Boy hep düğmenin boyu: düğme yalnız otomatik geçişte var (Atlas
+    // iskeletinde yok, hareket azaltmada yok) ve satır onunla uzayıp
+    // kısalsaydı veri gelince başlık ve altındaki her şey zıplardı.
     return SizedBox(
-      height: _kGostergeYuksekligi,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: _kYan - RythoSpace.xxs),
-        child: Row(
-          children: [
-            SizedBox(
-              width: adet * _kBolmeGenisligi,
-              child: AnimatedBuilder(
-                animation: _bekleme,
-                builder: (context, _) => BolmeliGosterge(
-                  adet: adet,
-                  konum: _durak,
-                  // Tur sürerken bölme okuma süresiyle dolar; tur yokken
-                  // gösterge yalnız konum söyler (buraya kadar dolu).
-                  oran: _bekleme.isAnimating || _duraklatildi || _parmakta
-                      ? _bekleme.value
-                      : 1,
-                  renk: widget.renk,
-                  yatayDolgu: 0,
-                  onTap: _kartaGit,
-                ),
-              ),
+      height: _kDugme,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedBuilder(
+            animation: _bekleme,
+            builder: (context, _) => _RayNoktalari(
+              adet: geo.sonDurak + 1,
+              konum: _durak,
+              // Tur bu rayda dönerken etkin nokta okuma süresiyle dolar;
+              // dönmüyorsa yalnız konumu söyler (dolu).
+              oran: _turSuruyor ? _bekleme.value : 1,
+              renk: widget.renk,
+              onTap: _kartaGit,
             ),
-            const Spacer(),
-            if (widget.otomatik != null)
-              SizedBox.square(
-                dimension: _kGostergeYuksekligi,
-                // WCAG 2.2.2: kendiliğinden hareket eden içeriğin durdurma
-                // düğmesi. Etiket DURUMU değil EYLEMİ söyler (hikâyeyle aynı).
-                child: _dugmeGorunur
-                    ? IconButton(
-                        tooltip: _duraklatildi
-                            ? l10n.storyPlay
-                            : l10n.storyPause,
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          _duraklatildi
-                              ? Icons.play_arrow_rounded
-                              : Icons.pause_rounded,
-                          semanticLabel: _duraklatildi
-                              ? l10n.storyPlay
-                              : l10n.storyPause,
-                          color: RythoColors.parchmentDim,
-                        ),
-                        onPressed: _oynatDuraklat,
-                      )
-                    : null,
+          ),
+          if (_dugmeGorunur)
+            // WCAG 2.2.2: kendiliğinden hareket eden içeriğin durdurma
+            // düğmesi. Etiket DURUMU değil EYLEMİ söyler (hikâyeyle aynı).
+            // Tur durmuşken de görünür ("Oynat"): dokunuşla duran ray
+            // kullanıcı isterse yeniden döner.
+            IconButton(
+              tooltip: _durduruldu ? l10n.storyPlay : l10n.storyPause,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(
+                width: _kDugme,
+                height: _kDugme,
               ),
-          ],
-        ),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              iconSize: _kDugmeSimgesi,
+              icon: Icon(
+                _durduruldu ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                semanticLabel: _durduruldu ? l10n.storyPlay : l10n.storyPause,
+                color: RythoColors.parchmentDim,
+              ),
+              onPressed: _oynatDuraklat,
+            ),
+        ],
       ),
     );
   }
 }
 
-/// Raydaki kartın madalyonu: renkle tonlanmış daire, içinde çizgi ikon.
+/// Rayın konum noktaları: geçilen ve gelecek duraklar küçük nokta, içinde
+/// bulunulan uzun hap. Tur dönerken hap okuma süresiyle DOLAR — sıradaki
+/// kartın ne zaman geleceği görünür.
 ///
-/// Gökyüzü kartında tema rengini, Atlas karosunda lilayı taşır. İki ekran
-/// ayrı daire çizseydi boyutları ilk değişiklikte ayrışırdı ("aynı kavram
-/// için TEK bileşen", sahip kuralı 2026-10-10). Çap yazı ölçeğiyle büyür:
-/// yanındaki iki satırlık başlıkla aynı boyda kalsın.
+/// Her nokta bir atlama düğmesi: ekran okuyucu "i/adet" duyar (eski bölmeli
+/// göstergeden devralındı; çıplak `GestureDetector` rol vermiyordu).
+class _RayNoktalari extends StatelessWidget {
+  const _RayNoktalari({
+    required this.adet,
+    required this.konum,
+    required this.oran,
+    required this.renk,
+    required this.onTap,
+  });
+
+  final int adet;
+  final int konum;
+
+  /// Etkin hapın doluluğu, 0–1.
+  final double oran;
+  final Color renk;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sure = kapili(context, RythoMotion.base);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < adet; i++)
+          Semantics(
+            button: true,
+            selected: i == konum,
+            label: '${i + 1}/$adet',
+            excludeSemantics: true,
+            onTap: () => onTap(i),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onTap(i),
+              child: AnimatedContainer(
+                duration: sure,
+                curve: Curves.easeOutCubic,
+                width: _kNoktaHedefi + (i == konum ? _kEtkinNokta - _kNokta : 0),
+                height: _kNoktaHedefi,
+                alignment: Alignment.center,
+                child: AnimatedContainer(
+                  duration: sure,
+                  curve: Curves.easeOutCubic,
+                  width: i == konum ? _kEtkinNokta : _kNokta,
+                  height: _kNokta,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(RythoRadius.pill),
+                    color: i == konum
+                        ? renk.withValues(alpha: 0.35)
+                        : RythoColors.parchment.withValues(alpha: 0.28),
+                  ),
+                  child: i == konum
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: oran.clamp(0.0, 1.0),
+                            heightFactor: 1,
+                            child: ColoredBox(color: renk),
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Dizin satırının madalyonu: tonlanmış halka, içinde çizgi ikon (Atlas
+/// "Tam rapor" satırı). Çap yazı ölçeğiyle büyür: yanındaki iki satırlık
+/// başlıkla aynı boyda kalsın.
 ///
-/// İki sunuş (sahip kararı 2026-12-20, "karma"): [isikli] tema kartının
-/// madalyonu — renkli disk, koyu çizgi, ışıma; varsayılan çizgi sunuşu
-/// Atlas karoları ve küçük yüzeyler için — tonlu halka, açık çizgi. Yedi
-/// parlayan disk yan yana gelince (Atlas) hiçbiri öne çıkmazdı; ışık yalnız
-/// tek başına duran tema kartında.
+/// Raydaki kartlarda madalyonun yerini amblem aldı (`KartAmblemi`, sahip
+/// isteği 2026-12-20: "kartlarda hiç görsel yok"); ışıklı disk sunuşu o
+/// yüzden kalktı.
 class KartMadalyonu extends StatelessWidget {
   const KartMadalyonu({
     super.key,
     required this.ikon,
     required this.renk,
-    this.isikli = false,
   });
 
   final RythoIkon ikon;
   final Color renk;
-  final bool isikli;
 
   @override
   Widget build(BuildContext context) {
-    final cap = MediaQuery.textScalerOf(context)
-        .scale(isikli ? _kIsikliCap : _kMadalyonCapi);
+    final cap = MediaQuery.textScalerOf(context).scale(_kMadalyonCapi);
     // İkon madalyon çapının ~%55'i: tuvaldeki madalyonlarla aynı oran.
     final ikonBoyu = cap * 0.55;
-    if (isikli) {
-      return Container(
-        width: cap,
-        height: cap,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color.lerp(renk, Colors.white, 0.5)!, renk],
-          ),
-          boxShadow: [
-            BoxShadow(color: renk.withValues(alpha: 0.45), blurRadius: 18),
-          ],
-        ),
-        // Koyu çizgi: diskin rengi her temada açık, ikon onun koyusu.
-        // Hesaplandı (WCAG oranı, 2026-12-20): beyaz çizgi altın ve yeşil
-        // diskte 1,3–1,7:1 (görünmez); koyu çizgi dört temada 4,75–10,5:1.
-        child: RythoIkonu(ikon,
-            boyut: ikonBoyu,
-            kalinlik: 1.9,
-            renk: Color.lerp(renk, RythoColors.ink, 0.8)),
-      );
-    }
     return Container(
       width: cap,
       height: cap,
@@ -771,7 +935,6 @@ class KartMadalyonu extends StatelessWidget {
 }
 
 const double _kMadalyonCapi = 34;
-const double _kIsikliCap = 38;
 
 /// Duraklara oturan kaydırma fiziği.
 ///
