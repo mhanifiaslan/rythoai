@@ -24,6 +24,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // `Override` flutter_riverpod 3'te misc.dart'tan geliyor.
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rytho/core/notifications.dart'
+    show PendingNotificationIntent, pendingNotificationProvider;
 import 'package:rytho/core/plus_teklif.dart' show teklifUidProvider;
 import 'package:rytho/core/providers.dart';
 import 'package:rytho/core/subscription.dart'
@@ -41,6 +43,10 @@ import 'package:rytho/l10n/app_localizations_tr.dart';
 import 'package:rytho/theme/rytho_theme.dart';
 import 'package:rytho/widgets/common.dart';
 import 'package:rytho/widgets/glass.dart';
+import 'package:rytho/widgets/kart_rayi.dart' show KartMadalyonu, KartRayi;
+import 'package:rytho/widgets/basis_sheet.dart'
+    show kThemeColors, temaBaslikRengi;
+import 'package:rytho/widgets/rytho_ikon.dart';
 import 'package:rytho/widgets/token_chip.dart' show TokenChip;
 import 'package:rytho/widgets/liste_satiri.dart';
 import 'package:rytho/widgets/reading_card.dart';
@@ -203,16 +209,70 @@ void main() {
           reason: 'akıştaki satır kalktı — iki kapı olmaz');
 
       // Sıra EKRAN KOORDİNATINDAN: düğme bölüm başlığının ÜSTÜNDE
-      // (başlık şeridinde), okuma onun altında.
+      // (karşılama kartında), okuma onun altında.
       final yGunluk = tester.getTopLeft(gunluk).dy;
       final yBaslik = tester.getTopLeft(find.byType(SectionHeader)).dy;
       final yOkuma = tester.getTopLeft(find.byType(PlusLockedCard)).dy;
       expect(yGunluk, lessThan(yBaslik));
       expect(yBaslik, lessThan(yOkuma));
-      // EN SAĞDA (sahip, 2026-10-16): bakiye hapının da sağında.
-      expect(tester.getTopLeft(gunluk).dx,
-          greaterThan(tester.getTopLeft(find.byType(TokenChip)).dx),
-          reason: 'günlük düğmesi başlığın en sağında olmalı');
+      // Karşılama kartının SAĞ ÜST köşesi (2026-12-20): avatarla aynı
+      // satırda, kredi hapının ÜSTÜNDE ve en sağda.
+      final avatar = tester.getRect(find.byType(CircleAvatar));
+      final dugme = tester.getRect(gunluk);
+      expect(dugme.left, greaterThan(avatar.right));
+      expect(dugme.center.dy, closeTo(avatar.center.dy, 8),
+          reason: 'günlük avatarla aynı satırda');
+      expect(dugme.bottom,
+          lessThan(tester.getTopLeft(find.byType(TokenChip)).dy),
+          reason: 'hesap durumu kendi satırında, günlüğün altında');
+      expect(dugme.right,
+          greaterThanOrEqualTo(tester.getRect(find.byType(TokenChip)).right),
+          reason: 'günlük kartın en sağında');
+    });
+
+    testWidgets('sinyal kartı TEMA IŞIĞIYLA: köşe ışığı tema renginde, '
+        'madalyon ışıklı ve temanın çizimi', (tester) async {
+      // Sahip kararı 2026-12-20 ("C · Tema ışığı"): kart kendi temasının
+      // rengiyle köşesinden aydınlanır; ikon ışıklı madalyonda.
+      await skyPump(tester,
+          overrides: skyOverrides(
+              sinyaller: () => {'signals': [ornekSinyal()]}));
+      final madalyon = find.byWidgetPredicate(
+          (w) => w is KartMadalyonu && w.ikon == RythoIkon.kariyer);
+      expect(madalyon, findsOneWidget);
+      expect(tester.widget<KartMadalyonu>(madalyon).isikli, isTrue,
+          reason: 'sinyal kartında madalyon ışıklı ("karma" kararı)');
+      final kart = find.ancestor(of: madalyon, matching: find.byType(GlassPanel));
+      expect(tester.widget<GlassPanel>(kart.first).vurgu,
+          kThemeColors['career']);
+      // Tema adı tema renginin AÇIĞI (ışıklı köşede okunsun diye).
+      final ad = tester.widget<Text>(find.descendant(
+          of: kart.first, matching: find.text('Kariyer')));
+      expect(ad.style!.color, temaBaslikRengi(kThemeColors['career']!));
+    });
+
+    testWidgets('karşılama kartı: avatar, selam, ad, hesap durumu YUKARIDAN '
+        'AŞAĞI; ad kendi satırında büyük', (tester) async {
+      // Sahip (2026-12-20): "çok dar ve sıkışık" — beş öğe tek satırdaydı,
+      // ad 18 px'te kesiliyordu.
+      await skyPump(tester,
+          overrides: skyOverrides(
+              sinyaller: () => {'signals': []},
+              kitle: PlusTeklifKitlesi.ucretsiz));
+      final kart = find.ancestor(
+          of: find.byTooltip(tr.diaryTitle),
+          matching: find.byType(GlassPanel));
+      expect(kart, findsOneWidget, reason: 'başlık tek ışıklı kart');
+      expect(tester.widget<GlassPanel>(kart).vurgu, isNotNull);
+
+      final ad = find.descendant(of: kart, matching: find.text('Deniz'));
+      expect(ad, findsOneWidget);
+      final yAvatar = tester.getRect(find.byType(CircleAvatar));
+      final yAd = tester.getRect(ad);
+      final yHap = tester.getRect(find.byType(PlusUstHap));
+      expect(yAvatar.bottom, lessThanOrEqualTo(yAd.top));
+      expect(yAd.bottom, lessThanOrEqualTo(yHap.top + 8));
+      expect(tester.widget<Text>(ad).style!.fontSize, greaterThanOrEqualTo(26));
     });
 
     for (final kitle in [
@@ -221,7 +281,7 @@ void main() {
       PlusTeklifKitlesi.eskiAbone,
     ]) {
       testWidgets('${kitle.name}: "✦ Rytho+" hapı kredi hapının SOLUNDA, '
-          'kredi hapı kısa, günlük yine en sağda', (tester) async {
+          'kredi hapı tam, günlük yine en sağda', (tester) async {
         await skyPump(tester,
             overrides: skyOverrides(
                 sinyaller: () => {'signals': []}, kitle: kitle));
@@ -232,9 +292,12 @@ void main() {
         final xGunluk = tester.getTopLeft(find.byTooltip(tr.diaryTitle)).dx;
         expect(xHap, lessThan(xKredi));
         expect(xKredi, lessThan(xGunluk));
-        expect(tester.widget<TokenChip>(find.byType(TokenChip)).compact,
-            isTrue,
-            reason: 'iki tam hap 360 dp\'de adı sıfıra ezer');
+        // Aynı satırda: hap kendi boyunda kalır, kredi hapını alt satıra
+        // itmez (hizalamalı Container bütün satırı kaplıyordu).
+        expect(tester.getCenter(hap).dy,
+            closeTo(tester.getCenter(find.byType(TokenChip)).dy, 1));
+        expect(tester.getSize(hap).width, lessThan(160));
+        expect(find.text(tr.plusPillLabel), findsOneWidget);
       });
     }
 
@@ -250,8 +313,7 @@ void main() {
         expect(find.byType(PlusUstHap), findsNothing,
             reason: 'aboneye satış hapı / bilinmezken teklif');
         expect(find.bySemanticsLabel(tr.plusPillSemantics), findsNothing);
-        expect(tester.widget<TokenChip>(find.byType(TokenChip)).compact,
-            isFalse);
+        expect(find.byType(TokenChip), findsOneWidget);
       });
     }
 
@@ -351,6 +413,125 @@ void main() {
       final yOkuma = tester.getTopLeft(find.byType(ReadingCard)).dy;
       final yGunluk = tester.getTopLeft(find.byTooltip(tr.diaryTitle)).dy;
       expect(yGunluk, lessThan(yOkuma));
+    });
+  });
+
+  group('sinyal rayı (2026-12-19)', () {
+    // Sinyaller alt alta üç tam kart iken "Sana özel" okuması ekranın
+    // altına itiliyordu (ölçüldü: 390 dp'de 3 sinyalle 852 px). Ray onu
+    // sinyal sayısından bağımsız tek kart boyu yukarıda tutar.
+    Finder sanaOzel(PlusHali kapi) =>
+        find.byType(kapi == PlusHali.abone ? ReadingCard : PlusLockedCard);
+    // Takvim şeridi de yatay kaydırıcı: yalnız rayın içindekine bakılır.
+    final yatay = find.descendant(
+      of: find.byType(KartRayi),
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+      ),
+    );
+    String cumle(int i) => ornekSinyal(sira: i)['headline'] as String;
+
+    testWidgets('üç sinyal tek rayda; "Sana özel" rayın ALTINDA', (
+      tester,
+    ) async {
+      await skyPump(
+        tester,
+        genislik: 390,
+        overrides: skyOverrides(
+          sinyaller: () => {
+            'signals': [for (var i = 0; i < 3; i++) ornekSinyal(sira: i)],
+          },
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(yatay, findsOneWidget);
+      final ilk = tester.getTopLeft(find.text(cumle(0)));
+      final ikinci = tester.getTopLeft(find.text(cumle(1)));
+      expect(ikinci.dy, ilk.dy, reason: 'sinyaller alt alta dönmüş');
+      expect(ikinci.dx, greaterThan(ilk.dx));
+      final kart = tester.getBottomLeft(find.text(cumle(0))).dy;
+      expect(
+        tester.getTopLeft(sanaOzel(PlusHali.aboneDegil)).dy,
+        greaterThan(kart),
+      );
+    });
+
+    testWidgets('sinyal sayısı "Sana özel"i aşağı İTMEZ (2 ve 3 sinyal aynı '
+        'yerde)', (tester) async {
+      Future<double> olc(int adet) async {
+        await skyPump(
+          tester,
+          genislik: 390,
+          overrides: skyOverrides(
+            sinyaller: () => {
+              'signals': [for (var i = 0; i < adet; i++) ornekSinyal(sira: i)],
+            },
+          ),
+        );
+        return tester.getTopLeft(sanaOzel(PlusHali.aboneDegil)).dy;
+      }
+
+      final iki = await olc(2);
+      final uc = await olc(3);
+      expect(uc, iki, reason: 'üçüncü sinyal bölümü uzatıyor');
+    });
+
+    testWidgets('tek sinyal RAY DEĞİL: kaydırma yok, gösterge yok', (
+      tester,
+    ) async {
+      await skyPump(
+        tester,
+        overrides: skyOverrides(
+          sinyaller: () => {
+            'signals': [ornekSinyal()],
+          },
+        ),
+      );
+      expect(yatay, findsNothing);
+      expect(find.bySemanticsLabel('1/1'), findsNothing);
+      expect(find.text(cumle(0)), findsOneWidget);
+    });
+
+    testWidgets('bildirim niyeti: ray o karta gider, dayanağı o kartla açar', (
+      tester,
+    ) async {
+      final bugun = DateTime.now().toIso8601String().substring(0, 10);
+      await skyPump(
+        tester,
+        genislik: 390,
+        overrides: [
+          ...skyOverrides(
+            sinyaller: () => {
+              'signals': [for (var i = 0; i < 3; i++) ornekSinyal(sira: i)],
+              'fingerprint': 'fp1',
+            },
+          ),
+          pendingNotificationProvider.overrideWith(
+            (ref) => PendingNotificationIntent()
+              ..set({
+                'type': 'daily',
+                'route': 'signal',
+                'd': bugun,
+                'idx': '2',
+                'fp': 'fp1',
+              }),
+          ),
+        ],
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final konum = tester.state<ScrollableState>(yatay).position;
+      expect(
+        konum.pixels,
+        konum.maxScrollExtent,
+        reason: 'sayfa kapanınca kullanıcı başka kartın önünde kalır',
+      );
+      // Üçüncü sinyalin cümlesi iki yerde: raydaki kart + dayanak sayfası.
+      expect(
+        find.text(cumle(2)),
+        findsNWidgets(2),
+        reason: 'dayanak yanlış kartla ya da hiç açılmadı',
+      );
     });
   });
 

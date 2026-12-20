@@ -21,6 +21,9 @@ import 'package:rytho/theme/rytho_theme.dart';
 import 'package:rytho/widgets/fade_through_route.dart';
 import 'package:rytho/widgets/glass.dart' show SkeletonPanel;
 import 'package:rytho/widgets/token_chip.dart';
+import 'package:rytho/widgets/rytho_ikon.dart';
+
+final _krediIkonu = find.byWidgetPredicate((w) => w is RythoIkonu && w.ikon == RythoIkon.kredi);
 
 class _RotaGozcusu extends NavigatorObserver {
   final itilenler = <Route<dynamic>>[];
@@ -72,7 +75,7 @@ void main() {
     expect(find.textContaining('0'), findsNothing,
         reason: 'yüklenirken sıfır "jetonun bitti" demektir');
     expect(find.byType(Text), findsNothing);
-    expect(find.byIcon(Icons.toll_rounded), findsNothing);
+    expect(_krediIkonu, findsNothing);
   });
 
   testWidgets('bilinmiyor → "—", düşük bakiye rengi YOK', (tester) async {
@@ -94,7 +97,7 @@ void main() {
 
     expect(find.text('50 kredi'), findsOneWidget);
     expect(_renk(tester, '50 kredi'), RythoColors.goldBright);
-    expect(find.byIcon(Icons.toll_rounded), findsOneWidget);
+    expect(_krediIkonu, findsOneWidget);
     expect(find.text('🪙'), findsNothing,
         reason: 'aynı emoji İ Ching ve finans anlamında da kullanılıyor');
   });
@@ -106,16 +109,6 @@ void main() {
     await _bekle(tester);
 
     expect(_renk(tester, '10 kredi'), RythoColors.copper);
-  });
-
-  testWidgets('compact → yalnız sayı', (tester) async {
-    await tester.pumpWidget(_sar(const TokenChip(compact: true),
-        cuzdan: Future.value(const WalletStatus(
-            allowance: 50, purchased: 0, monthlyAllowance: 100))));
-    await _bekle(tester);
-
-    expect(find.text('50'), findsOneWidget);
-    expect(find.text('50 kredi'), findsNothing);
   });
 
   testWidgets('erişilebilirlik: tek düğme, etiketi bakiye', (tester) async {

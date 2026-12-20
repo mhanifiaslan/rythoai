@@ -449,8 +449,11 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('360 dp altı: yalnız glif, adı Tooltip + semanticLabel',
-        (tester) async {
+    testWidgets('320 dp\'de de TAM yazılır (tek glif kipi yok); dokunma '
+        'alanı ≥ 48', (tester) async {
+      // Tek glif kipi başlık tek satırken vardı; karşılama kartında
+      // (2026-12-20) hesap durumu kendi satırında ve "✦" tek başına
+      // "bu ne" diye okunuyordu.
       final l10n = _tr();
       final k = await _kur(tester, genislik: 320);
       await tester.pumpWidget(UncontrolledProviderScope(
@@ -462,14 +465,13 @@ void main() {
           home: const Scaffold(body: Center(child: PlusUstHap())),
         ),
       ));
-      expect(find.text(l10n.plusPillLabel), findsNothing);
+      expect(find.text(l10n.plusPillLabel), findsOneWidget);
       expect(find.text('✦'), findsOneWidget);
-      expect(find.byTooltip(l10n.plusPillSemantics), findsOneWidget);
       expect(find.bySemanticsLabel(l10n.plusPillSemantics), findsOneWidget);
-      // Görünen hap 32'lik glif; dokunma alanı erişilebilirlik tabanı.
+      // Görünen hap 32 yüksekliğinde; dokunma alanı erişilebilirlik tabanı.
       final gorunen = find.descendant(
           of: find.byType(PlusUstHap), matching: find.byType(Container));
-      expect(tester.getSize(gorunen.first), const Size(32, 32));
+      expect(tester.getSize(gorunen.first).height, 32);
       final alan = tester.getSize(find.byType(PlusUstHap));
       expect(alan.width, greaterThanOrEqualTo(48));
       expect(alan.height, greaterThanOrEqualTo(48));
@@ -493,8 +495,8 @@ void main() {
               of: find.byType(PlusUstHap), matching: find.byType(Container))
           .first);
       final once = k.gozcu.itilenler.length;
-      // Görünen hapın 6 dp dışı — 32'lik kutuda ıskalanırdı.
-      await tester.tapAt(gorunen.centerRight + const Offset(6, 0));
+      // Görünen hapın 6 dp altı — 32'lik kutuda ıskalanırdı.
+      await tester.tapAt(gorunen.bottomCenter + const Offset(0, 6));
       expect(k.gozcu.itilenler.length, once + 1);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -532,8 +534,8 @@ void main() {
     });
 
     for (final genislik in [320.0, 360.0]) {
-      testWidgets('Gökyüzü başlığı $genislik dp × ${kMaxTextScale}x: hap + '
-          'kısa kredi hapı + günlük TAŞMAZ', (tester) async {
+      testWidgets('Gökyüzü karşılama kartı $genislik dp × ${kMaxTextScale}x: '
+          'tam hap + tam kredi hapı + günlük TAŞMAZ', (tester) async {
         await skyPump(
           tester,
           genislik: genislik,
@@ -543,7 +545,7 @@ void main() {
               kitle: PlusTeklifKitlesi.ucretsiz),
         );
         expect(find.byType(PlusUstHap), findsOneWidget);
-        tasmaYok(tester, neden: 'başlık satırı hap ile taşıyor');
+        tasmaYok(tester, neden: 'karşılama kartı hap ile taşıyor');
       });
     }
   });

@@ -7,15 +7,49 @@ import 'alt_sayfa.dart' show showRythoSheet;
 import 'atlas_widgets.dart' show RythoyaSor;
 import 'motion.dart' show reduceMotion;
 import 'nebula_widgets.dart' show Pressable;
+import 'rytho_ikon.dart';
 
-/// Tema anahtarı -> ikon. Anahtarlar sunucudaki signal_service.THEMES ile
-/// aynı; sinyal kartları ve takvim günleri aynı işareti kullanır.
+/// Tema anahtarı -> emoji. Yalnız METİN içinde kalan yerler için (günlük
+/// çipleri bir dize taşıyor); çizilebilen her yüzey [kThemeIkonlari]
+/// kullanır. Anahtarlar sunucudaki signal_service.THEMES ile aynı.
 const kThemeIcons = {
   'career': '💼',
   'relationships': '❤️',
   'inner': '🌙',
   'finance': '🪙',
 };
+
+/// Tema anahtarı -> çizgi ikon ([kThemeIcons] ile aynı küme). Sinyal
+/// kartının madalyonu ve takvim günleri bunu çizer (sahip kararı
+/// 2026-12-20: emoji yerine Rytho'nun kendi çizimleri).
+const kThemeIkonlari = {
+  'career': RythoIkon.kariyer,
+  'relationships': RythoIkon.iliskiler,
+  'inner': RythoIkon.icDunya,
+  'finance': RythoIkon.para,
+};
+
+/// Tema anahtarı -> renk; [kThemeIcons] ile aynı küme (sahip kararı
+/// 2026-12-19, "tema başına renk"; 2026-12-20 "tema ışığı").
+///
+/// ⚠️ Renk TEMAYI söyler, iyi/kötüyü DEĞİL: kart rengi bir hüküm gibi
+/// okunursa ölçülmemiş bir şey beyan edilmiş olur (sinyal "olumlu" ya da
+/// "zor" diye hesaplanmıyor). Renk madalyonda, köşe ışığında, konturda ve
+/// tema adında; cümlenin ve eylem satırının rengi her temada AYNI — renk
+/// cümleye geçerse cümle bir hüküm gibi okunurdu. Kırmızı (`madder`)
+/// bilerek yok — uygulamada uyarı/hata rengi.
+const kThemeColors = {
+  'career': RythoColors.gold,
+  'relationships': RythoColors.magenta,
+  'inner': RythoColors.lilac,
+  'finance': RythoColors.celadon,
+};
+
+/// Tema adının rengi: tema renginin açığı. Ad kartın IŞIKLI köşesinde
+/// duruyor; saf magenta orada ~2,7:1 kalıyor, %45 açığı bile 4,5'in
+/// altında (`kontrast_test`, "tema ışığı" grubu, ikisini de ölçer).
+Color temaBaslikRengi(Color renk) =>
+    Color.lerp(renk, RythoColors.parchment, 0.6)!;
 
 /// Tema anahtarı -> kullanıcı dilinde ad; [kThemeIcons] ile aynı küme.
 ///

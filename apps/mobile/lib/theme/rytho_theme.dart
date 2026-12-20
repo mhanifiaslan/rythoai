@@ -66,12 +66,40 @@ abstract final class RythoColors {
   );
 
   // --- Kart/yüzey katmanı ---
-  /// Kart dolgusu: koyu mor, hafif saydam.
-  static const glassFill = Color(0xE61C1326);
+  //
+  // "Kalkık yüzey" (sahip, 2026-12-20): kart zeminden BİR TON açık ve
+  // gölgeli. Önceki kart (#1C1326 %90) #0B0710 zeminde yalnız %6'lık
+  // konturla ayrılıyordu — sahibin sözüyle "karanlıklar içinde karanlık
+  // bir kart". Metin renklerinin bu yüzeylerde ≥ 4,5:1 kaldığını
+  // `kontrast_test` ölçüyor.
+
+  /// Düz kart dolgusu (iskelet, bölmeli seçici, tek renkli kaplar).
+  /// [yuzeyDegrade]nin ortası; degradesiz yüzeyler kartla aynı tonda kalsın.
+  static const glassFill = Color(0xF52A1D3E);
   /// Kart üst kenar ışığı.
-  static const glassEdge = Color(0x26B79CFF);
-  /// Kart konturu: %6 beyaz.
-  static const glassStroke = Color(0x0FFFFFFF);
+  static const glassEdge = Color(0x4DB79CFF);
+  /// Kart konturu: %10 beyaz.
+  static const glassStroke = Color(0x1AFFFFFF);
+
+  /// Kartın kendi degradesi: üstten alta bir ton koyulaşır, ışık yukarıdan.
+  static const yuzeyDegrade = LinearGradient(
+    begin: Alignment(-0.3, -1),
+    end: Alignment(0.3, 1),
+    colors: [Color(0xFF312248), Color(0xFF231837)],
+  );
+
+  /// Kart ÜSTÜNDE duran iç kart (`GlassTone.raised`). Kart açıldığı için
+  /// eski `inkLighter` (#271A36) artık kartın kendisinden KOYU kalıyordu;
+  /// iç kart dıştakinden açık olmalı.
+  static const yuzeyYuksek = Color(0xFF3B2B55);
+
+  /// Kartın zemine düşen gölgesi.
+  static const kartGolgesi = BoxShadow(
+    color: Color(0x8C000000),
+    blurRadius: 30,
+    spreadRadius: -6,
+    offset: Offset(0, 12),
+  );
   /// Mor glow (aktif öğeler, CTA).
   static const goldGlow = Color(0x557B2FF7);
   /// Magenta glow (merkez AI butonu).

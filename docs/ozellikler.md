@@ -412,9 +412,11 @@ alınan paketler (50/100/200 — 2026-10-14'te 100/300/1000'den indi) **hiç yan
   yer değiştirmiş gösterdi. Sunucu dağıtım penceresi hâlâ geçerli ve bu
   tasarımın sebebi: kurulu paket eski rakamı söyleyemez, çünkü rakam
   pakette değil.
-- **Bedel HARCAMADAN ÖNCE on yüzeyde görünür** (`BedelRozeti`, D7): kilit
+- **Bedel HARCAMADAN ÖNCE görünür** (`BedelRozeti`, D7): kilit
   kartı (abone olmayan "Rytho+ ile açılır"ı okurken kaç kredi olduğunu
-  görür), Atlas'ın dört karosu ve tam rapor satırı, satış ekranının fayda
+  görür), Atlas'ın altı Plus karosu (dört kehanet + Zaman'ın Yıl Haritası
+  ve İç Mevsim karoları, 2026-12-19 — onlar kilidi de karoda taşır, dokunuş
+  yine sayfaya gider) ve tam rapor satırı, satış ekranının fayda
   satırları (çoklu satırda yalnız hepsi aynı bedeldeyse tek sayı), yüz
   okuma rıza ekranı, sohbetin boş durumu ("Mesaj başına 1 kredi"), ikili
   dinamik, I Ching. Rozet cüzdan okunamadıysa HİÇ çizilmez — uydurma sayı

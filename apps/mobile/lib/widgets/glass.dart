@@ -83,11 +83,11 @@ class SkeletonList extends StatelessWidget {
 /// ve köşe yarıçapı her birinde elle tekrarlanıyor ya da eksik kalıyordu.
 /// Ton bir parametre olunca kap tek, yalnız dolgu değişiyor.
 enum GlassTone {
-  /// Standart kart: hafif saydam koyu mor (`glassFill`).
+  /// Standart kart: kalkık yüzey (`yuzeyDegrade` + gölge).
   base,
 
-  /// Yükseltilmiş yüzey: kart ÜSTÜNDE duran iç kart, giriş alanı zemini
-  /// (`inkLighter`). Saydam değil — altındaki kartın dolgusuyla karışmasın.
+  /// Yükseltilmiş yüzey: kart ÜSTÜNDE duran iç kart (`yuzeyYuksek`).
+  /// Saydam değil — altındaki kartın dolgusuyla karışmasın.
   raised,
 }
 
@@ -106,6 +106,9 @@ class GlassPanel extends StatelessWidget {
     this.glow = false,
     this.onTap,
     this.tone = GlassTone.base,
+    this.dikeyDoldur = false,
+    this.vurgu,
+    this.vurguKosesi = Alignment.topLeft,
   });
 
   final Widget child;
@@ -120,9 +123,65 @@ class GlassPanel extends StatelessWidget {
   /// Dolgu tonu — bkz. [GlassTone].
   final GlassTone tone;
 
+  /// Panel kendisine verilen yüksekliği DOLDURSUN mu (varsayılan: hayır,
+  /// içeriği kadar).
+  ///
+  /// NEDEN: kart rayında kartlar eşit boyda (`IntrinsicHeight` + stretch)
+  /// ve "Neye dayanıyor? →" kartın DİBİNE oturmalı — çocuktaki `Spacer` bu
+  /// işi yapar. Ama panelin iç sütunu `MainAxisSize.min` ve çocuğu esnek
+  /// olmayan kalem olarak yerleştiriyor: çocuk SINIRSIZ yükseklik alıyor ve
+  /// `Spacer` "sınırsız yükseklikte esnek çocuk" hatasıyla düşerdi. Bu
+  /// bayrak çocuğu esnek kaleme çevirir.
+  ///
+  /// ⚠️ Yalnız yüksekliği SINIRLI bir yerde açılır (sıkı yükseklik veren
+  /// satır, `IntrinsicHeight`); dikey bir listede doğrudan açılırsa aynı
+  /// hata panelin kendisinde çıkar.
+  final bool dikeyDoldur;
+
+  /// Tema ışığı (sahip kararı 2026-12-20, "C · Tema ışığı"): verilirse
+  /// kart [vurguKosesi]nden bu renkle aydınlanır, kontur ve gölge de bu
+  /// renkte olur.
+  ///
+  /// ⚠️ Renk KONUYU söyler, iyi/kötüyü değil (bkz. `kThemeColors`). Işık
+  /// köşede kalır, metnin zemini her temada aynı tonda: metin renklerinin
+  /// ışıklı köşede de ≥ 4,5:1 kaldığını `kontrast_test` ölçüyor.
+  final Color? vurgu;
+
+  /// Işığın geldiği köşe.
+  final Alignment vurguKosesi;
+
   @override
   Widget build(BuildContext context) {
     final borderRadius = BorderRadius.circular(radius);
+    final isik = vurgu;
+    final Widget icerik = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: dikeyDoldur ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        // Üst kenar ışığı
+        Container(
+          height: 1,
+          margin: EdgeInsets.symmetric(horizontal: radius * 0.8),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(colors: [
+              Colors.transparent,
+              RythoColors.glassEdge,
+              Colors.transparent,
+            ]),
+          ),
+        ),
+        if (label != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text(label!,
+                style: RythoText.label(11, color: RythoColors.parchmentDim)),
+          ),
+        if (dikeyDoldur)
+          Expanded(child: Padding(padding: padding, child: child))
+        else
+          Padding(padding: padding, child: child),
+      ],
+    );
     Widget content = Material(
       color: Colors.transparent,
       child: InkWell(
@@ -131,37 +190,40 @@ class GlassPanel extends StatelessWidget {
         child: Ink(
           decoration: BoxDecoration(
             borderRadius: borderRadius,
-            color: tone == GlassTone.raised
-                ? RythoColors.inkLighter
-                : RythoColors.glassFill,
-            border: Border.all(color: RythoColors.glassStroke),
+            color: tone == GlassTone.raised ? RythoColors.yuzeyYuksek : null,
+            gradient:
+                tone == GlassTone.raised ? null : RythoColors.yuzeyDegrade,
+            border: Border.all(
+                color: isik?.withValues(alpha: 0.45) ??
+                    RythoColors.glassStroke),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Üst kenar ışığı
-              Container(
-                height: 1,
-                margin: EdgeInsets.symmetric(horizontal: radius * 0.8),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(colors: [
-                    Colors.transparent,
-                    RythoColors.glassEdge,
-                    Colors.transparent,
-                  ]),
+          child: isik == null
+              ? icerik
+              : Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    // Işık içeriğin ALTINDA: üstte olsaydı metni de
+                    // aydınlatıp kontrastını düşürürdü.
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: vurguKosesi,
+                              radius: 1.3,
+                              stops: const [0, 0.58],
+                              colors: [
+                                isik.withValues(alpha: 0.34),
+                                isik.withValues(alpha: 0),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    icerik,
+                  ],
                 ),
-              ),
-              if (label != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Text(label!,
-                      style: RythoText.label(11,
-                          color: RythoColors.parchmentDim)),
-                ),
-              Padding(padding: padding, child: child),
-            ],
-          ),
         ),
       ),
     );
@@ -175,11 +237,21 @@ class GlassPanel extends StatelessWidget {
 
     return Container(
       margin: margin,
-      decoration: glow
-          ? BoxDecoration(borderRadius: borderRadius, boxShadow: const [
-              BoxShadow(color: RythoColors.goldGlow, blurRadius: 26, spreadRadius: -6),
-            ])
-          : null,
+      // Gölge kırpmanın DIŞINDA: `ClipRRect` içinde çizilse kesilirdi.
+      decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: [
+        if (isik != null)
+          BoxShadow(
+            color: isik.withValues(alpha: 0.26),
+            blurRadius: 36,
+            spreadRadius: -8,
+            offset: const Offset(0, 16),
+          )
+        else
+          RythoColors.kartGolgesi,
+        if (glow)
+          const BoxShadow(
+              color: RythoColors.goldGlow, blurRadius: 26, spreadRadius: -6),
+      ]),
       child: ClipRRect(borderRadius: borderRadius, child: content),
     );
   }

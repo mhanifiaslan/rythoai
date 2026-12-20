@@ -90,6 +90,8 @@ void main() {
       expect(find.text('bekle'), findsOneWidget);
     });
   });
+  _konumaGitTestleri();
+
   group('sayfayaGit', () {
     // `animateToPage` sıfır süreyi assert ile reddeder
     // (`DrivenScrollActivity`): `kapili` hareket azaltmada sıfır döndürünce
@@ -130,6 +132,69 @@ void main() {
         return const SizedBox.shrink();
       })));
       expect(sayfa.sure, RythoMotion.base);
+    });
+  });
+}
+
+void _konumaGitTestleri() {
+  group('konumaGit', () {
+    // `animateTo` sıfır süreyi reddeder; `moveTo` sıfırda `jumpTo`ya düşer.
+    // Kart rayı hareket azaltmada da (bildirim niyeti, gösterge dokunuşu)
+    // karta gitmek ZORUNDA — fırlayan assert kullanıcıyı yanlış kartta
+    // bırakırdı. Gerçek kaydırıcı: fiil değil sonuç ölçülür.
+    Future<ScrollController> kur(
+      WidgetTester tester, {
+      required bool azalt,
+    }) async {
+      final k = ScrollController();
+      addTearDown(k.dispose);
+      await tester.pumpWidget(
+        _sar(
+          ListView(controller: k, children: const [SizedBox(height: 5000)]),
+          azalt: azalt,
+        ),
+      );
+      return k;
+    }
+
+    testWidgets('hareket azaltmada ANINDA atlar, assert ile düşmez', (
+      tester,
+    ) async {
+      final k = await kur(tester, azalt: true);
+      konumaGit(k, tester.element(find.byType(ListView)), 300);
+      expect(k.offset, 300, reason: 'sıfır süre aynı karede varmalı');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('normalde rota süresinde kayar; hedef sınıra kıstırılır', (
+      tester,
+    ) async {
+      final k = await kur(tester, azalt: false);
+      konumaGit(k, tester.element(find.byType(ListView)), 300);
+      await tester.pump();
+      await tester.pump(RythoMotion.route ~/ 2);
+      expect(k.offset, inExclusiveRange(0, 300), reason: 'animasyonsuz atladı');
+      await tester.pump(RythoMotion.route);
+      expect(k.offset, 300);
+
+      konumaGit(k, tester.element(find.byType(ListView)), 1e9);
+      await tester.pump();
+      await tester.pump(RythoMotion.route * 2);
+      expect(
+        k.offset,
+        k.position.maxScrollExtent,
+        reason: 'hedef kaydırma sınırını aşıyor',
+      );
+    });
+
+    testWidgets('bağlı kaydırıcı yoksa sessizce hiçbir şey yapmaz', (
+      tester,
+    ) async {
+      final k = ScrollController();
+      addTearDown(k.dispose);
+      await tester.pumpWidget(_sar(const SizedBox.shrink()));
+      await konumaGit(k, tester.element(find.byType(SizedBox)), 100);
+      expect(tester.takeException(), isNull);
     });
   });
 }

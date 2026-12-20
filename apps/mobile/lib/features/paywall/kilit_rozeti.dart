@@ -14,6 +14,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../theme/rytho_theme.dart';
 import '../../theme/rytho_tokens.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/rytho_ikon.dart';
 
 class KilitRozeti extends StatelessWidget {
   const KilitRozeti({
@@ -44,8 +45,10 @@ class KilitRozeti extends StatelessWidget {
         shape: BoxShape.circle,
         color: RythoColors.gold.withValues(alpha: 0.12),
       ),
-      child:
-          Icon(Icons.lock_rounded, size: boyut, color: RythoColors.goldBright),
+      // Rytho'nun kendi kilit çizimi (2026-12-20): `lock_rounded` her
+      // uygulamadaki kilitti; sahip "sıradan" buldu.
+      child: RythoIkonu(RythoIkon.plusKilidi,
+          boyut: boyut, kalinlik: 2, renk: RythoColors.goldBright),
     );
     if (!animate || kucuk || reduceMotion(context)) return disk;
     return disk

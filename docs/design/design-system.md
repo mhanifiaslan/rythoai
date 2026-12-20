@@ -64,8 +64,11 @@ Token adları v1/v2'den korunur (ekran dosyaları kırılmasın diye); değerler
 | `celadon` | `#7FD8A4` | Olumlu |
 | `madder` | `#FF6B81` | Hata |
 | `line` | `#2C1F40` | Ayraçlar |
-| `glassFill` | `#1C1326` @90% | Kart dolgusu |
-| `glassStroke` | `#FFFFFF` @6% | Kart konturu (1px) |
+| `yuzeyDegrade` | `#312248 → #231837` | Kart yüzeyi ("kalkık yüzey", 2026-12-20) |
+| `glassFill` | `#2A1D3E` @96% | Degradesiz düz kart dolgusu (iskelet, seçici) |
+| `yuzeyYuksek` | `#3B2B55` | Kart üstündeki iç kart (`GlassTone.raised`) |
+| `glassStroke` | `#FFFFFF` @10% | Kart konturu (1px) |
+| `kartGolgesi` | siyah @55%, blur 30, y+12 | Kartın zemine düşen gölgesi |
 | `goldGlow` | `#7B2FF7` @33% | Mor glow (CTA/aktif) |
 | `magentaGlow` | `#E64ACF` @40% | Merkez AI butonu glow'u |
 
@@ -91,8 +94,37 @@ Cormorant/Spectral tamamen kalktı.
 
 ## 4. Bileşenler
 
-- **`GlassPanel`** (widgets/glass.dart): koyu mor kart, 22px köşe, 1px %6 beyaz
-  kontur, üst kenar ışığı. Blur varsayılan kapalı (performans).
+- **`GlassPanel`** (widgets/glass.dart): kalkık yüzey — zeminden bir ton
+  açık degrade, gölge, 22px köşe, 1px %10 beyaz kontur, üst kenar ışığı
+  (sahip, 2026-12-20: önceki kart "karanlıklar içinde karanlık"tı; #1C1326
+  #0B0710'dan yalnız %6'lık konturla ayrılıyordu). `vurgu`: tema ışığı —
+  kart bir köşeden o renkle aydınlanır, kontur ve gölge o renkte (sinyal
+  kartı, karşılama kartı). Metin renklerinin yüzeyde ve ışıklı köşede
+  ≥ 4,5:1 kaldığını `kontrast_test` ölçer; tema adı bu yüzden tema
+  renginin %60 açığı (`temaBaslikRengi`). Blur varsayılan kapalı.
+  `dikeyDoldur`: yalnız boyu sınırlı yerde (raydaki eşit boy kart) — eylem
+  satırı kartın dibine `Spacer` ile iner.
+- **`KartRayi`** (widgets/kart_rayi.dart, 2026-12-19): aynı türden kartları
+  dikey yığmak yerine yatay ray. İki düzen: `tekKart` (320 dp'de kart 256 —
+  sıradakinin kenarı görünür, kaydırılabilir olduğunu söyleyen tek ipucu)
+  ve `dizin` (iki karo + kenar). Kartlar EŞİT boy (en uzunun boyu, metin
+  kırpılmaz). Kart sığıyorsa ray DEĞİL sabit satır; tek kart hiç ray
+  değil (sıradaki yokken kaydırma vaadi yalan). Altında `BolmeliGosterge`
+  (bölmeler düğme: o karta gider) + varsa Duraklat/Oynat. Ray abonelik
+  bilmez: kilit ve bedel kartın işi. Ray kırpmaz (`Clip.none`): kart
+  gölgesi rayın altına taşar. `KartMadalyonu`: kartın renkli dairesi,
+  Gökyüzü ve Atlas ortak; iki sunuş (sahip kararı 2026-12-20, "karma"):
+  `isikli` — renkli disk, koyu çizgi, ışıma (tek başına duran tema
+  kartı); varsayılan — tonlu halka, açık çizgi (Atlas karoları: yedi
+  parlayan disk yan yana gelince hiçbiri öne çıkmazdı).
+- **`RythoIkonu`** (widgets/rytho_ikon.dart, 2026-12-20): Rytho'nun kendi
+  çizgi ikonları — tema (kariyer, ilişkiler, iç dünya, para), Atlas
+  (kişilik, gezegenler, açılar, yıl haritası, iç mevsim, BaZi, heksagram,
+  yüz okuma, İ Ching, doğum haritası), günlük, Plus kilidi, kredi. Yol
+  verisi tasarım tuvalindeki çizimin AYNISI (24×24, yuvarlak uç);
+  küçük ayrıştırıcı tanımadığı komutta fırlatır (`rytho_ikon_test`).
+  Emoji yalnız metin içinde kalan yerlerde (paywall fayda listesi, günlük
+  çipleri) — çizilebilen her yüzey ikonu kullanır.
 - **`CosmicDock`**: ince koyu saydam alt bar; 4 outline ikon
   (Gökyüzü, Atlas, Çevrem, Profil) + ORTADA yukarı taşan degrade
   **AI butonu** (`ChatBubblesIcon` — çift konuşma balonu) — sürekli
@@ -135,20 +167,43 @@ Cormorant/Spectral tamamen kalktı.
 
 ## 5. Ekran yerleşimleri
 
-1. **Gökyüzü (ana)** — omurga (D5, K7): (1) avatar + selam + `TokenChip`;
+1. **Gökyüzü (ana)** — omurga (D5, K7): (1) KARŞILAMA KARTI (sahip kararı
+   2026-12-20, "C"): üstte avatar + sağ üstte günlük düğmesi, altında
+   selam ve 28 px ad (iki satıra sarar), en altta kendi satırında
+   "✦ Rytho+" hapı + `TokenChip` (`Wrap`). Önceki tek satırda beş öğe
+   yarışıyordu (sahip: "çok dar ve sıkışık"): ad 18 px ve tek satır,
+   Rytho+ 360 dp altında tek glif — o kip kaldırıldı;
    (2) 12 burçlu çip şeridi; (3) TEK "Bugün" başlığı + tarih + keşif
    halkası + seri; (4) takvim şeridi (önündeki 30 gün); (5) sinyaller
-   (`AsyncBolum`: iskelet / "Tekrar dene" / boşsa gizli — hata ≠ boş);
-   (6) kişisel okuma ya da kilit kartı; (7) "Günlüğüm · Bugünü not et"
-   satırı okumanın ALTINDA (başlıktaki ikon kalktı). Promo banner,
+   (`AsyncBolum`: iskelet / "Tekrar dene" / boşsa gizli — hata ≠ boş)
+   `KartRayi` içinde: üç sinyal alt alta "Sana özel"i ekranın altına
+   itiyordu (390 dp'de 852 px, ölçüldü 2026-12-19). Kartta TEMA RENGİ
+   (`kThemeColors`: kariyer altın, ilişki magenta, iç dünya lila, para
+   celadon) madalyonda (ışıklı), köşe ışığında, konturda ve tema adında
+   ("tema ışığı", 2026-12-20); cümle ve eylem satırı her temada aynı —
+   renk TEMAYI söyler, iyi/kötüyü değil (madder bu yüzden yok). Takvim
+   şeridinin dolu günü aynı çizimi tema renginde taşır; köşede soluk gezegen glifi
+   (yalnız tabloda olan transit); "Neye dayanıyor? →" dipte. Tarih satırı
+   ("✦ Önemli gün: …") o karta götürür; bildirim niyeti önce rayı o karta
+   kaydırır, sonra dayanağı açar. (6) kişisel okuma ya da kilit kartı;
+   (7) Günlük düğmesi karşılama kartının SAĞ ÜST köşesinde (K7'nin
+   "okumanın altında" kararı cihazda geri alındı, 2026-10-14). Promo banner,
    Typewriter, kehanet karuseli ve "Şu an" kartı bu ekranda YOK ("Şu an"
    Atlas'ta).
 2. **Rytho AI sohbeti**: kullanıcı sağda BEYAZ balon (koyu metin), Rytho solda
    mor degrade balon (beyaz metin); öneri çipleri; "+" ve degrade gönder
    butonu; yazıyor animasyonu; balonlar easeOutBack ile girer.
 3. **Atlas**: natal çark kartı (üç görünüm: haritam / şu an / ikili çark) →
-   kişi kartı (ad, tarih, 🕐 saat, 📍 şehir) → detay ekranlarına giden
-   dizin satırları → tam AI raporu.
+   kişi kartı (ad, tarih, 🕐 saat, 📍 şehir) → üç bölüm RAYI (2026-12-19,
+   `KartRayi` dizin düzeni, `_DizinKarosu`): **Bana dair** (Kişilik,
+   Gezegenler, Açılar — ücretsiz) ve altında TAM GENİŞLİK tam rapor satırı
+   (sahip kararı K2: ücretli olan ücretsizlerle aynı rafta durmaz); "derin
+   okuma Rytho+ ile açılır" notu yalnız abone olmayana (K3). **Zaman**
+   (Yıl Haritası, İç Mevsim — sığarsa sabit iki karo): kilit + bedel
+   rozeti karoda (K3), dokunuş değişmedi (sayfa kendi kilit kartını
+   gösterir). **Diğer sistemler** (yüz, İ Ching, BaZi, Doğum Heksagramı —
+   önce 2×2 ızgaraydı); abonelik bilinmiyorken AYNI rayda dört iskelet.
+   En altta `RythoyaSor`.
    Detay ekranlarının dili (R5): **ölçüleni göster, dokun-açıkla.**
    - *Kişilik Özellikleri*: sunucunun kanonik element/nitelik sayımı
      **kesir** olarak (`3/8`) — yüzde DEĞİL. Payda sabittir: geleneksel
@@ -196,6 +251,7 @@ Yeni kod çıplak süre/eğri yazmaz; eski ekranlar dokunuldukça geçer.
 | Morph | `AnimatedSwitcher(base)` sabit hücrede kimlik değişimi | dots→balon, atış-güdümlü reveal → heksagram (her iniş bir çizgi, `CastScene`; sabit stagger YOK), spinner→kart |
 | Para atışı (PZ2) | `CoinToss` — üç 40 lp para, dokusu gerçek (Higgsfield still, alfa PNG), hareketi KOD: havada dikişsiz döngü (tüm frekanslar 2,6 s periyodun tam katı), yanıtla o anki açıdan kesintisiz iniş (820 ms, easeOutCubic yavaşlama, tek sönen sekme), her atışta tam k para logo yüzüyle iner; foley temas anında | yalnız İching çekimi. Kare-dizisi klipleri (dev görüntü, döngü dikişi, rastgele iniş pozu) bu yüzden kaldırıldı |
 | Dokunuş | `Pressable` scale 0.96 + lightImpact | tüm basılabilirler |
+| Ray turu | `KartRayi` + `OtomatikGecis` — kart başına okuma süresi (`okumaSuresi`, 6–30 sn), geçiş `konumaGit` (rota süresi) | Gökyüzü sinyalleri + Atlas'ın üç bölümü (sahip kararı 2026-12-19). Kendiliğinden hareketin TEK istisnası ve kuralları: anahtar başına GÜNDE BİR tur, son kartta durur (başa sarmaz), aynı anda tek ray; dokunuş / yatay sürükleme / gösterge / bildirim turu kalıcı bitirir; dikey kaydırma yalnız bekletir; sekme arkada, üstte sayfa, uygulama arka planda, ray %80'den az görünür ya da dış liste kayarken bekleme SIFIRLANIR; hareket azaltma ve ekran okuyucuda tur YOK. Geçiş sırasında kart dokunuşu yutulur (`DrivenScrollActivity`). Duraklat/Oynat yalnız tur sürerken |
 | Sürekli nefes | yalnız dock merkez butonu + yıldız alanı + usturlap | başka yerde YASAK — çok nefes ekranı ucuzlatır. Tek istisna: bekleme sahneleri (`FrameSequence` luopan döngüsü, `CoinToss` hava döngüsü) yalnız `_busy`/loading sırasında monte edilir, sonuçla sökülür |
 
 **Reduce-motion:** `reduceMotion(context)` tek kapı — sürekli animatörler
@@ -203,7 +259,8 @@ tek karede durur, girişler hiç kurulmaz, kutlamalar çizilmez. Yeni animasyon
 eklerken bu kapıdan geçmeyen hareket PR'dan dönmeli. Örtük animatörler
 (`AnimatedScale`, `AnimatedOpacity`, `animateToPage`) süreyi
 `kapili(context, token)` ile alır; sayfa geçişi TEK fiil `sayfayaGit`
-(sıfır sürede `jumpToPage`, `animateToPage` sıfırı reddeder — ölçüldü).
+(sıfır sürede `jumpToPage`, `animateToPage` sıfırı reddeder — ölçüldü),
+kaydırıcıda TEK fiil `konumaGit` (`moveTo`: sıfırda atlar).
 Hikâye okuyucu hareket azaltmada DURMUŞ başlar, görünür Oynat/Duraklat.
 Cırcır bekçileri: `hareket_disiplini_test` (çıplak süre dosya başına
 ölçülen tavan, `.animate(` → `reduceMotion(` zorunlu), `token_disiplini_test`

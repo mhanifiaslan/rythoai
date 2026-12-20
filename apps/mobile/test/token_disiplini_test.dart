@@ -41,7 +41,9 @@ const _koseTavani = <String, int>{
 /// `Color(0x…)` — `RythoColors.*` değil.
 final _renkLiteral = RegExp(r'Color\(0x');
 const _renkTavani = <String, int>{
-  'lib/theme/rytho_theme.dart': 36, // paletin kendisi
+  // paletin kendisi; +3 kalkık yüzey (`yuzeyDegrade` iki durak,
+  // `yuzeyYuksek`) ve +1 `kartGolgesi` (2026-12-20)
+  'lib/theme/rytho_theme.dart': 40,
   'lib/widgets/chart/chart_palette.dart': 16, // çark paleti (tanım yeri)
   'lib/features/share/share_card.dart': 3, // tuval sabitleri
   'lib/widgets/coin_toss.dart': 3,

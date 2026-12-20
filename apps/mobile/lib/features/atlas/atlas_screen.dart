@@ -8,6 +8,8 @@ import '../../widgets/atlas_widgets.dart' show AstrolabeSpinner, RythoyaSor;
 import '../../theme/rytho_tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/kart_rayi.dart';
+import '../../widgets/rytho_ikon.dart';
 import '../../widgets/chart/chart_data.dart';
 import '../../widgets/chart/chart_wheel.dart';
 import '../../widgets/chart/wheel_painter.dart' show WheelAspectFilter;
@@ -60,6 +62,9 @@ class AtlasScreen extends ConsumerStatefulWidget {
 class _AtlasScreenState extends ConsumerState<AtlasScreen> {
   /// Çark görünümü (R3-3): 0 = Haritam, 1 = Şu an gökyüzü, 2 = İkili çark.
   int _gorunum = 0;
+
+  /// Bölüm rayının günlük turu — bkz. [atlasTuru].
+  OtomatikGecis _atlasTuru(String anahtar) => atlasTuru(ref, anahtar);
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +124,10 @@ class _AtlasScreenState extends ConsumerState<AtlasScreen> {
 
           void ac(Widget sayfa) => Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => sayfa));
+
+          // Rozet ve not kararları için (K3). Bilinmiyorken hüküm yok: ne
+          // kilit ne bedel ne "Rytho+ ile açılır" notu.
+          final kapi = ref.watch(aboneHaliProvider);
 
           // Kademeli giriş tek yoldan (`RythoReveal`): eski `next()` sayacı
           // beş ekranın kopyaladığı stagger yardımcısının bu dosyadaki
@@ -278,45 +287,74 @@ class _AtlasScreenState extends ConsumerState<AtlasScreen> {
               // Ücretsiz katman: harita HESABI (çark, yerleşimler, açılar).
               // Ücretli olan Rytho'nun bu haritayı OKUMASI.
               RythoReveal(
-                  index: 3,
-                  slide: 0,
-                  child: SectionHeader(l10n.atlasSectionAbout)),
+                index: 3,
+                slide: 0,
+                child: SectionHeader(l10n.atlasSectionAbout),
+              ),
+              // Üç ücretsiz karo yatay rayda (2026-12-19): alt alta üç satır
+              // dizinin geri kalanını ekranın altına itiyordu. Tam rapor
+              // rayın ALTINDA tam genişlik satır kalır (sahip kararı K2):
+              // ücretli olan ile ücretsiz olan aynı rafta durmasın.
               RythoReveal(
                 index: 4,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
-                  child: Column(children: [
-                    ListeSatiri(
-                      leading: const _DizinEmoji('🎭'),
+                child: KartRayi(
+                  duzen: KartRayiDuzeni.dizin,
+                  otomatik: _atlasTuru('atlas.banaDair'),
+                  kartlar: [
+                    _DizinKarosu(
+                      ikon: RythoIkon.kisilik,
                       title: l10n.atlasTraits,
                       subtitle: l10n.atlasTraitsSubtitle,
                       // R5-1: ekran artık kendi sayımını yapmıyor; sunucunun
                       // kanonik dağılımını okuyor (chart'ın tamamı gerekli).
                       onTap: () => ac(AtlasTraitsScreen(chart: chart)),
                     ),
-                    ListeSatiri(
-                      leading: const _DizinEmoji('🪐'),
+                    _DizinKarosu(
+                      ikon: RythoIkon.gezegenler,
                       title: l10n.atlasPlanetPositions,
                       subtitle: l10n.atlasPlanetsSubtitle,
                       onTap: () => ac(AtlasPlanetsScreen(points: points)),
                     ),
-                    ListeSatiri(
-                      leading: const _DizinEmoji('📐'),
+                    _DizinKarosu(
+                      ikon: RythoIkon.acilar,
                       title: l10n.atlasAspects,
                       subtitle: l10n.atlasAspectsCount(aspects.length),
                       onTap: () => ac(AtlasAspectsScreen(aspects: aspects)),
                     ),
-                    // Tam okuma: LLM üretimi → Rytho+ .
-                    const _FullReportRow(),
-                    Padding(
-                      padding: const EdgeInsets.only(
-                          top: RythoSpace.xs, left: RythoSpace.xxs),
-                      child: Text(l10n.atlasFreeChartNote,
-                          style: RythoText.body(11,
-                              color: RythoColors.parchmentDim, height: 1.4)),
-                    ),
-                  ]),
+                  ],
+                ),
+              ),
+              RythoReveal(
+                index: 4,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: RythoSpace.lg,
+                  ),
+                  child: Column(
+                    children: [
+                      // Tam okuma: LLM üretimi → Rytho+ .
+                      const _FullReportRow(),
+                      // Not yalnız ABONE OLMAYANA (sahip kararı K3): aboneye
+                      // "derin okuma Rytho+ ile açılır" demek, sahip olduğu
+                      // şeyi satmaktı. Abonelik bilinmiyorken de yok — hüküm
+                      // henüz yok.
+                      if (kapi == PlusHali.aboneDegil)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: RythoSpace.xs,
+                            left: RythoSpace.xxs,
+                          ),
+                          child: Text(
+                            l10n.atlasFreeChartNote,
+                            style: RythoText.body(
+                              11,
+                              color: RythoColors.parchmentDim,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
 
@@ -324,28 +362,42 @@ class _AtlasScreenState extends ConsumerState<AtlasScreen> {
               // Natal "an"ın haritasıydı; bunlar yılın ve iç mevsimin.
               // Başlıklar insan dilinde (R2-I1), teknik ad alt satırda.
               RythoReveal(
-                  index: 5,
-                  slide: 0,
-                  child: SectionHeader(l10n.atlasSectionTime)),
+                index: 5,
+                slide: 0,
+                child: SectionHeader(l10n.atlasSectionTime),
+              ),
+              // İki karo: sığıyorsa yan yana sabit, sığmıyorsa (dar ekran,
+              // büyük yazı) ray. Kilit ve bedel rozeti artık karoda (K3):
+              // ikisi de Rytho+ ve abone olmayan sayfaya girip ancak orada
+              // kilit görüyordu. Dokunuş DEĞİŞMEDİ — sayfa kendi kilit
+              // kartını gösterir (`PlusLockedCard`), paywall oradan açılır.
               RythoReveal(
                 index: 6,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
-                  child: Column(children: [
-                    ListeSatiri(
-                      leading: _DizinEmoji(PlusOzellik.solarReturn.emoji),
+                child: KartRayi(
+                  duzen: KartRayiDuzeni.dizin,
+                  otomatik: _atlasTuru('atlas.zaman'),
+                  kartlar: [
+                    _DizinKarosu(
+                      ikon: PlusOzellik.solarReturn.ikon!,
+                      ozellik: kapi == PlusHali.bilinmiyor
+                          ? null
+                          : PlusOzellik.solarReturn,
+                      locked: kapi == PlusHali.aboneDegil,
                       title: l10n.atlasYearChart,
                       subtitle: l10n.atlasYearChartSubtitle,
                       onTap: () => ac(const SolarReturnScreen()),
                     ),
-                    ListeSatiri(
-                      leading: _DizinEmoji(PlusOzellik.progressions.emoji),
+                    _DizinKarosu(
+                      ikon: PlusOzellik.progressions.ikon!,
+                      ozellik: kapi == PlusHali.bilinmiyor
+                          ? null
+                          : PlusOzellik.progressions,
+                      locked: kapi == PlusHali.aboneDegil,
                       title: l10n.atlasInnerCalendar,
                       subtitle: l10n.atlasInnerCalendarSubtitle,
                       onTap: () => ac(const InnerCalendarScreen()),
                     ),
-                  ]),
+                  ],
                 ),
               ),
 
@@ -359,20 +411,32 @@ class _AtlasScreenState extends ConsumerState<AtlasScreen> {
               const RythoReveal(
                 index: 7,
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      RythoSpace.lg, 0, RythoSpace.lg, RythoSpace.sm),
+                  padding: EdgeInsets.only(bottom: RythoSpace.sm),
                   child: _DivinationRow(),
                 ),
               ),
               // Dizinin sonunda sohbet kapısı: kullanıcı neyin olduğunu
               // gördükten sonra soruyla gelir; tohum ön-doldurur, göndermez.
+              //
+              // Hap kendi genişliğinde ve kenar dolgusunda: liste çocuğu
+              // olarak doğrudan konunca liste onu ekran genişliğine geriyor,
+              // hap iki kenara yapışıyordu (simülatörde görüldü 2026-12-20;
+              // öteki ekranlar zaten `Align` ile koyuyor).
               RythoReveal(
                 index: 7,
                 slide: 0,
-                child: RythoyaSor(
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) =>
-                            ChatScreen(initialText: l10n.atlasAskPrefill)))),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: RythoyaSor(
+                        onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => ChatScreen(
+                                    initialText: l10n.atlasAskPrefill)))),
+                  ),
+                ),
               ),
             ],
           );
@@ -382,15 +446,16 @@ class _AtlasScreenState extends ConsumerState<AtlasScreen> {
   }
 }
 
-/// Dizin satırının öncüsü: bilinçli renkli emoji, tek boyut.
-class _DizinEmoji extends StatelessWidget {
-  const _DizinEmoji(this.emoji);
+/// Dizin satırının öncüsü: karolarla AYNI çizgi madalyon (2026-12-20,
+/// "karma" ikon kararı — Atlas'ta ışıksız çizgi).
+class _DizinIkonu extends StatelessWidget {
+  const _DizinIkonu(this.ikon);
 
-  final String emoji;
+  final RythoIkon ikon;
 
   @override
   Widget build(BuildContext context) =>
-      Text(emoji, style: RythoText.emoji(19));
+      KartMadalyonu(ikon: ikon, renk: RythoColors.lilac);
 }
 
 /// Tam natal okuma satırı — Rytho+ .
@@ -485,7 +550,7 @@ class _FullReportRow extends ConsumerWidget {
 
     return rapor.when(
       loading: () => ListeSatiri(
-        leading: const _DizinEmoji('📜'),
+        leading: _DizinIkonu(RythoIkon.dogumHaritasi),
         title: l10n.atlasFullReport,
         subtitle: l10n.atlasReportPreparing,
         onTap: () {},
@@ -497,7 +562,7 @@ class _FullReportRow extends ConsumerWidget {
       // iade cumlesi tek satira sigmiyor ve ellipsis tam da soylenmesi
       // gereken yeri kesiyordu.
       error: (e, _) => ListeSatiri(
-        leading: const _DizinEmoji('📜'),
+        leading: _DizinIkonu(RythoIkon.dogumHaritasi),
         title: l10n.atlasFullReport,
         subtitle: friendlyError(e, l10n),
         subtitleLines: 3,
@@ -516,7 +581,7 @@ class _FullReportRow extends ConsumerWidget {
         // duruş; kapı açılır açılmaz gerçek hâl çizilir.
         final bilinmiyor = kapi == PlusHali.bilinmiyor;
         return ListeSatiri(
-          leading: const _DizinEmoji('📜'),
+          leading: _DizinIkonu(RythoIkon.dogumHaritasi),
           title: l10n.atlasFullReport,
           subtitle: l10n.atlasFullReportSubtitle,
           locked: metin == null && !bilinmiyor,
@@ -566,7 +631,8 @@ class _BirthMissingCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Text(PlusOzellik.natal.emoji, style: RythoText.emoji(22)),
+              const RythoIkonu(RythoIkon.dogumHaritasi,
+                  boyut: 24, renk: RythoColors.lilac),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(l10n.birthMissingTitle,
@@ -685,19 +751,17 @@ class _DivinationRow extends ConsumerWidget {
     // Cevap yokken ne kilit rozeti ne de açık karo: ikisi de bir hüküm.
     // Dokunma da YOK — paywall açmak "abone değilsin" demek, sayfayı açmak
     // ise ücretli uca 402'ye koşmak olurdu.
+    //
+    // İskelet AYNI rayda ve aynı sayıda (dört): veri gelince karolar
+    // yerine oturur, satır boyu ve gösterge zıplamaz.
     if (kapi == PlusHali.bilinmiyor) {
-      return Column(children: [
-        for (var satir = 0; satir < 2; satir++) ...[
-          if (satir > 0) const SizedBox(height: RythoSpace.sm),
-          const Row(children: [
-            Expanded(
-                child: SkeletonPanel(height: 100, margin: EdgeInsets.zero)),
-            SizedBox(width: RythoSpace.sm),
-            Expanded(
-                child: SkeletonPanel(height: 100, margin: EdgeInsets.zero)),
-          ]),
+      return KartRayi(
+        duzen: KartRayiDuzeni.dizin,
+        kartlar: [
+          for (var i = 0; i < 4; i++)
+            const SkeletonPanel(height: 100, margin: EdgeInsets.zero),
         ],
-      ]);
+      );
     }
 
     // Dokunuş yolu: kullanıcı kilitli karoya BASTI → fade-through, kaynak
@@ -710,7 +774,8 @@ class _DivinationRow extends ConsumerWidget {
         .push(MaterialPageRoute(builder: (_) => sayfa));
 
     final karolar = [
-      _DivinationTile(
+      _DizinKarosu(
+        ikon: PlusOzellik.face.ikon!,
         ozellik: PlusOzellik.face,
         title: l10n.faceReadingTitle,
         subtitle: l10n.faceReadingTileSubtitle,
@@ -719,7 +784,8 @@ class _DivinationRow extends ConsumerWidget {
             ? startFaceReading(context, ref)
             : paywall(PlusOzellik.face),
       ),
-      _DivinationTile(
+      _DizinKarosu(
+        ikon: PlusOzellik.iching.ikon!,
         ozellik: PlusOzellik.iching,
         title: l10n.iChing,
         subtitle: l10n.iChingSubtitle,
@@ -727,7 +793,8 @@ class _DivinationRow extends ConsumerWidget {
         onTap: () =>
             plus ? ac(const IChingScreen()) : paywall(PlusOzellik.iching),
       ),
-      _DivinationTile(
+      _DizinKarosu(
+        ikon: PlusOzellik.bazi.ikon!,
         ozellik: PlusOzellik.bazi,
         title: l10n.baZi,
         subtitle: l10n.baZiSubtitle,
@@ -737,7 +804,8 @@ class _DivinationRow extends ConsumerWidget {
       ),
       // Doğum Kapısı (İ5): çekim değil kimlik katmanı — abone değilken
       // kilit rozeti, dokununca paywall (Yüz Okuma karosuyla aynı kural).
-      _DivinationTile(
+      _DizinKarosu(
+        ikon: PlusOzellik.birthHexagram.ikon!,
         ozellik: PlusOzellik.birthHexagram,
         title: l10n.birthHexagram,
         subtitle: l10n.birthHexagramSubtitle,
@@ -748,44 +816,52 @@ class _DivinationRow extends ConsumerWidget {
       ),
     ];
 
-    // Her satırın iki karosu aynı boyda (`IntrinsicHeight` + stretch):
-    // uzun başlık bir karoyu uzatınca komşusu kısa kalmasın.
-    return Column(children: [
-      for (var satir = 0; satir < 2; satir++) ...[
-        if (satir > 0) const SizedBox(height: RythoSpace.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: karolar[satir * 2]),
-              const SizedBox(width: RythoSpace.sm),
-              Expanded(child: karolar[satir * 2 + 1]),
-            ],
-          ),
-        ),
-      ],
-    ]);
+    // Dört karo tek rayda (2026-12-19; önce 2×2 ızgaraydı). Karolar eşit
+    // boyda — uzun başlık bir karoyu uzatınca komşusu kısa kalmaz.
+    return KartRayi(
+      duzen: KartRayiDuzeni.dizin,
+      otomatik: atlasTuru(ref, 'atlas.digerSistemler'),
+      kartlar: karolar,
+    );
   }
 }
 
-/// Kehanet karosu — `ListeSatiri` ile aynı kart kabı (dolgu, köşe, kontur,
-/// `Pressable`), yalnız DİKEY: iki sütunlu ızgarada satır düzeni sığmaz.
+/// Bölüm rayının günlük turu: Atlas sekmesi öndeyken, karo başına okuma
+/// süresinin tabanı (karo bir başlık ve bir alt satır — en kısa metin).
 ///
-/// Başlıkta ellipsis YOK (design-system §9b), iki satıra sarar; alt yazı
-/// tekrar eden veri, kısaltma serbest. Kilit tek rozet (`KilitRozeti`,
-/// küçük/animasyonsuz: dört karoda aynı anda dört kıvılcım dikkat dağıtır).
-class _DivinationTile extends StatelessWidget {
-  const _DivinationTile({
-    required this.ozellik,
+/// Üç bölümün üçü de tur hak ediyor ama aynı anda biri kayar (bkz.
+/// `KartRayi` tur sahibi); anahtarlar ayrı, yani her bölüm günde bir kez.
+OtomatikGecis atlasTuru(WidgetRef ref, String anahtar) => OtomatikGecis(
+  anahtar: anahtar,
+  etkin: ref.watch(shellTabProvider) == 1,
+  bekleme: (_) => okumaSuresi(''),
+);
+
+/// Dizin karosu — `ListeSatiri` ile aynı kart kabı (dolgu, köşe, kontur,
+/// `Pressable`), yalnız DİKEY: raydaki dar karoda satır düzeni sığmaz.
+///
+/// Atlas'ın üç bölümü de bu karoyu kullanır (eski adı `_DivinationTile`,
+/// yalnız kehanet satırındaydı). Başlıkta ellipsis YOK ve satır tavanı da
+/// yok (design-system §9b): karolar raydaki en uzun karonun boyunda, uzun
+/// başlık sarar ve kırpılmaz. Alt yazı tekrar eden veri, kısaltma serbest.
+/// Kilit tek rozet (`KilitRozeti`, küçük/animasyonsuz: dört karoda aynı
+/// anda dört kıvılcım dikkat dağıtır). Bedel rozeti yalnız [ozellik]
+/// verilmişse — ücretsiz karonun bedeli yok, bilinmeyen kapıda hüküm yok.
+class _DizinKarosu extends StatelessWidget {
+  const _DizinKarosu({
+    required this.ikon,
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.ozellik,
     this.locked = false,
   });
 
-  /// Katalog üyesi: emoji buradan (karo, kilit kartı ve paywall aynı
-  /// simgeyi konuşsun — `☯` ile `☯️` ayrışması ölçülmüştü).
-  final PlusOzellik ozellik;
+  /// Plus karolarında katalogdan (`PlusOzellik.ikon`): karo ve katalog
+  /// aynı çizimi konuşsun — emoji döneminde `☯` ile `☯️` ayrışması
+  /// ölçülmüştü.
+  final RythoIkon ikon;
+  final PlusOzellik? ozellik;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
@@ -793,35 +869,44 @@ class _DivinationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ozellik = this.ozellik;
     return Pressable(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(RythoSpace.md),
+        // Kalkık yüzey: `GlassPanel` ile aynı degrade, kontur ve gölge
+        // (2026-12-20) — karo kartın bir türü, ayrı bir ton taşımasın.
         decoration: BoxDecoration(
-          color: RythoColors.glassFill,
+          gradient: RythoColors.yuzeyDegrade,
           borderRadius: BorderRadius.circular(RythoRadius.card),
           border: Border.all(color: RythoColors.glassStroke),
+          boxShadow: const [RythoColors.kartGolgesi],
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Text(ozellik.emoji, style: RythoText.emoji(22)),
-            const Spacer(),
-            // Bedel karoda (D7): harcamadan önce, kilitli-kilitsiz fark
-            // etmeksizin. Bilinmiyorsa rozet kendiliğinden susar.
-            BedelRozeti(ozellik, kucuk: true),
-            // Ekran okuyucu "kilit" değil ürünün adını duyar.
-            if (locked) ...[
-              const SizedBox(width: RythoSpace.xs),
-              Semantics(
-                label: kPlusAdi,
-                child: const KilitRozeti(kucuk: true),
-              ),
-            ],
-          ]),
-          const SizedBox(height: RythoSpace.sm),
-          Text(title, maxLines: 2, style: RythoType.cardTitle),
-          const SizedBox(height: RythoSpace.xxs),
-          Text(subtitle,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                KartMadalyonu(ikon: ikon, renk: RythoColors.lilac),
+                const Spacer(),
+                // Bedel karoda (D7): harcamadan önce, kilitli-kilitsiz fark
+                // etmeksizin. Cüzdan bilinmiyorsa rozet kendiliğinden susar.
+                if (ozellik != null) BedelRozeti(ozellik, kucuk: true),
+                // Ekran okuyucu "kilit" değil ürünün adını duyar.
+                if (locked) ...[
+                  const SizedBox(width: RythoSpace.xs),
+                  Semantics(
+                    label: kPlusAdi,
+                    child: const KilitRozeti(kucuk: true),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: RythoSpace.sm),
+            Text(title, style: RythoType.cardTitle),
+            const SizedBox(height: RythoSpace.xxs),
+            Text(
+              subtitle,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: RythoType.caption),

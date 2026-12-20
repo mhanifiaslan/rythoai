@@ -62,6 +62,45 @@ void sayfayaGit(
   }
 }
 
+/// Serbest kaydırma (sayfasız): [sayfayaGit]in `ScrollController` hâli.
+///
+/// NEDEN ayrı fiil gerekmiyor: `ScrollPosition.moveTo` süre sıfırsa kendisi
+/// `jumpTo`ya düşüyor, `animateTo` ise sıfırı [sayfayaGit]teki gibi assert
+/// ile reddediyor (`DrivenScrollActivity`). Yani doğru fiil `moveTo` ve
+/// kapı süreyi verir; çağıran `animateTo` yazarsa hareket azaltan kullanıcı
+/// ilk geçişte takılırdı. Hedef kenarlara kıstırılır: kart rayının son
+/// durağı kaydırma sınırıdır, hesaplanan ofset onu aşabilir.
+Future<void> konumaGit(
+  ScrollController kaydirma,
+  BuildContext context,
+  double hedef, {
+  Duration? sure,
+  Curve curve = Curves.easeOutCubic,
+}) {
+  if (!kaydirma.hasClients) return Future.value();
+  return kaydirma.position.moveTo(hedef,
+      duration: kapili(context, sure ?? RythoMotion.route), curve: curve);
+}
+
+/// Dakikada okunan kelime — Türkçe için ölçülen aralığın alt ucu (200-250).
+/// Alt uç bilinçli: hızlı okuyan zaten kaydırır, yavaş okuyanın metni
+/// altından kaymamalı.
+const int kKelimeDakika = 200;
+
+/// Bir metnin kendiliğinden geçen bir yüzeyde ekranda kalma süresi —
+/// burç hikâyesinin sayfası ve kart rayının kartı aynı kuralla bekler.
+///
+/// Alt sınır kısa metnin bir anda geçip gitmesini, üst sınır da uzun metnin
+/// akışı durmuş gibi göstermesini engelliyor. Hikâyeden buraya taşındı:
+/// ikinci okuyucusu (kart rayı) doğunca kural iki yerde yaşamasın.
+Duration okumaSuresi(String metin) {
+  final kelime = metin.trim().isEmpty
+      ? 0
+      : metin.trim().split(RegExp(r'\s+')).length;
+  final saniye = kelime * 60 / kKelimeDakika;
+  return Duration(milliseconds: (saniye.clamp(6, 30) * 1000).round());
+}
+
 /// Kademeli giriş — kopyala-yapıştır stagger sayaçlarının tek varisi.
 ///
 /// `RythoReveal(index: i, child: ...)`: öğe [index] sırasına göre

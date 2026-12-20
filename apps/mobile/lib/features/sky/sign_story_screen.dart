@@ -84,38 +84,15 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/rytho_theme.dart';
 import '../../theme/rytho_tokens.dart';
 import '../../widgets/atlas_widgets.dart';
+import '../../widgets/bolmeli_gosterge.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/nebula_widgets.dart';
 import '../share/share_card.dart';
-
-/// İlerleme bölmesinin dokunma hedefi yüksekliği. Çubuk 3 px kalınlığında
-/// çiziliyordu ve dokunma hedefi de 3 px'ti — parmakla bölme atlamak
-/// şansa kalıyordu. Çubuk aynı kalınlıkta, hedef Material tabanının
-/// yarısında (24 dp): tam 48 başlığı aşağı iterdi, 24 ise şeridin ritmini
-/// bozmadan vurulabilir.
-const double kBolmeHedefi = 24;
 
 /// Okuma alanında "önceki"nin payı (sol taraf); kalanı "sonraki".
 /// Eşit bölünmedi: "sonraki" çok daha sık yapılan iş ve başparmak sağda
 /// duruyor.
 const double kOncekiAlanOrani = 1 / 3;
-
-/// Dakikada okunan kelime — Türkçe için ölçülen aralığın alt ucu (200-250).
-/// Alt uç bilinçli: hızlı okuyan zaten kaydırır, yavaş okuyanın metni
-/// altından kaymamalı.
-const int kKelimeDakika = 200;
-
-/// Bir hikâye sayfasının ekranda kalma süresi.
-///
-/// Alt sınır kısa metnin bir anda geçip gitmesini, üst sınır da uzun metnin
-/// hikâyeyi durmuş gibi göstermesini engelliyor.
-Duration okumaSuresi(String metin) {
-  final kelime = metin.trim().isEmpty
-      ? 0
-      : metin.trim().split(RegExp(r'\s+')).length;
-  final saniye = kelime * 60 / kKelimeDakika;
-  return Duration(milliseconds: (saniye.clamp(6, 30) * 1000).round());
-}
 
 class SignStoryScreen extends ConsumerStatefulWidget {
   const SignStoryScreen({
@@ -348,7 +325,7 @@ class _SignStoryScreenState extends ConsumerState<SignStoryScreen>
                 children: [
                   AnimatedBuilder(
                     animation: _sure,
-                    builder: (_, _) => _IlerlemeCubugu(
+                    builder: (_, _) => BolmeliGosterge(
                       adet: widget.order.length,
                       konum: _konum,
                       oran: _sure.value,
@@ -400,78 +377,6 @@ class _SignStoryScreenState extends ConsumerState<SignStoryScreen>
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Üstteki bölmeli çubuk. Geçilenler dolu, içinde bulunulan **dolmakta**,
-/// gelecekler boş — Instagram'daki gibi.
-class _IlerlemeCubugu extends StatelessWidget {
-  const _IlerlemeCubugu({
-    required this.adet,
-    required this.konum,
-    required this.oran,
-    required this.renk,
-    required this.onTap,
-  });
-
-  final int adet;
-  final int konum;
-
-  /// İçinde bulunulan bölmenin doluluğu, 0–1.
-  final double oran;
-  final Color renk;
-  final ValueChanged<int> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    // Dikey dolgu bölme hedefinin İÇİNE alındı: hedef 3 → 24 dp büyüdü,
-    // çubuk aynı yerde kalsın diye dıştaki üst/alt nefes düştü.
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: RythoSpace.md),
-      child: Row(
-        children: [
-          for (var i = 0; i < adet; i++)
-            Expanded(
-              // Bölme dekoratif değil, atlama düğmesi: TalkBack "i/adet"
-              // duymalı. Çıplak `GestureDetector` rol vermiyordu.
-              child: Semantics(
-                button: true,
-                label: '${i + 1}/$adet',
-                excludeSemantics: true,
-                onTap: () => onTap(i),
-                child: GestureDetector(
-                  onTap: () => onTap(i),
-                  behavior: HitTestBehavior.opaque,
-                  child: SizedBox(
-                    height: kBolmeHedefi,
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: RythoSpace.xxs),
-                        child: ClipRRect(
-                          borderRadius:
-                              BorderRadius.circular(RythoRadius.pill),
-                          child: LinearProgressIndicator(
-                            value: i < konum
-                                ? 1
-                                : i == konum
-                                    ? oran
-                                    : 0,
-                            minHeight: 3,
-                            backgroundColor: RythoColors.parchment
-                                .withValues(alpha: 0.22),
-                            valueColor: AlwaysStoppedAnimation(renk),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }

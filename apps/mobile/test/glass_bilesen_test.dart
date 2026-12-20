@@ -24,11 +24,19 @@ Widget _sar(Widget child) => MaterialApp(
       ),
     );
 
-/// Kartın dolgu rengi: `GlassPanel` dolguyu `Ink` dekorasyonuna yazar.
-Color? _dolgu(WidgetTester tester) {
-  final ink = tester.widget<Ink>(find.descendant(
-      of: find.byType(GlassPanel), matching: find.byType(Ink)));
-  return (ink.decoration as BoxDecoration?)?.color;
+/// Kartın dekorasyonu: `GlassPanel` dolguyu `Ink` dekorasyonuna yazar.
+BoxDecoration _yuzey(WidgetTester tester) => tester
+    .widget<Ink>(find.descendant(
+        of: find.byType(GlassPanel), matching: find.byType(Ink)))
+    .decoration! as BoxDecoration;
+
+/// Kartın zemine düşen gölgesi: `Ink`'in dışındaki kap taşır (kırpılmasın).
+List<BoxShadow> _golge(WidgetTester tester) {
+  final kap = tester
+      .widgetList<Container>(find.descendant(
+          of: find.byType(GlassPanel), matching: find.byType(Container)))
+      .first;
+  return (kap.decoration! as BoxDecoration).boxShadow ?? const [];
 }
 
 /// Seçili görünen segment sayısı: zemin rengi verilen `AnimatedContainer`.
@@ -41,22 +49,144 @@ int _seciliSayisi(WidgetTester tester) => tester
 
 void main() {
   group('GlassPanel.tone', () {
-    testWidgets('varsayılan ton glassFill, raised ton inkLighter',
-        (tester) async {
+    testWidgets('varsayılan ton kalkık yüzey degradesi, raised ton '
+        'yuzeyYuksek; ikisi de gölgeli', (tester) async {
+      // Sahip (2026-12-20): kart "karanlıklar içinde karanlık"tı — #1C1326
+      // %90, zeminden yalnız %6'lık konturla ayrılıyordu. Kart artık bir
+      // ton açık degrade ve gölgeyle zeminden kalkıyor.
       await tester.pumpWidget(_sar(const GlassPanel(child: SizedBox())));
-      expect(_dolgu(tester), RythoColors.glassFill);
+      expect(_yuzey(tester).gradient, RythoColors.yuzeyDegrade);
+      expect(_yuzey(tester).color, isNull);
+      expect(_golge(tester), contains(RythoColors.kartGolgesi));
 
       await tester.pumpWidget(_sar(
           const GlassPanel(tone: GlassTone.raised, child: SizedBox())));
-      expect(_dolgu(tester), RythoColors.inkLighter,
-          reason: 'yükseltilmiş yüzey saydam dolguyla altındaki kartla '
-              'karışır — kopyaların (friends, person_form) taşıdığı değer');
+      expect(_yuzey(tester).color, RythoColors.yuzeyYuksek,
+          reason: 'kart içindeki kart OPAK: saydam dolgu altındaki kartla '
+              'karışıp kaybolur');
+      expect(_yuzey(tester).gradient, isNull);
+    });
+
+    testWidgets('vurgu: köşe ışığı içeriğin ALTINDA, kontur ve gölge o '
+        'renkte; dokunuşu yutmaz', (tester) async {
+      var dokunus = 0;
+      await tester.pumpWidget(_sar(GlassPanel(
+        vurgu: RythoColors.magenta,
+        vurguKosesi: Alignment.topRight,
+        onTap: () => dokunus++,
+        child: const SizedBox(width: 200, height: 120, child: Text('içerik')),
+      )));
+      final isik = find.descendant(
+          of: find.byType(GlassPanel),
+          matching: find.byWidgetPredicate((w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).gradient is RadialGradient));
+      expect(isik, findsOneWidget);
+      final radyal = (tester.widget<DecoratedBox>(isik).decoration
+              as BoxDecoration)
+          .gradient! as RadialGradient;
+      expect(radyal.center, Alignment.topRight);
+      expect(radyal.colors.first.toARGB32() & 0xFFFFFF,
+          RythoColors.magenta.toARGB32() & 0xFFFFFF);
+
+      final kontur = _yuzey(tester).border! as Border;
+      expect(kontur.top.color.toARGB32() & 0xFFFFFF,
+          RythoColors.magenta.toARGB32() & 0xFFFFFF);
+      expect(_golge(tester).first.color.toARGB32() & 0xFFFFFF,
+          RythoColors.magenta.toARGB32() & 0xFFFFFF);
+      expect(_golge(tester), isNot(contains(RythoColors.kartGolgesi)),
+          reason: 'renkli gölge nötr gölgenin YERİNE; ikisi üst üste '
+              'kartı çamurlaştırır');
+
+      // Işık metnin altında: Stack'te içerikten ÖNCE çizilir.
+      final yigin = tester.widget<Stack>(find.ancestor(
+          of: isik, matching: find.byType(Stack)).first);
+      expect(yigin.children.first, isA<Positioned>());
+
+      await tester.tap(find.text('içerik'));
+      expect(dokunus, 1, reason: 'ışık katmanı dokunuşu yutmamalı');
+    });
+
+    testWidgets('vurgusuz kartta köşe ışığı YOK', (tester) async {
+      await tester.pumpWidget(_sar(const GlassPanel(child: SizedBox())));
+      expect(
+          find.descendant(
+              of: find.byType(GlassPanel),
+              matching: find.byWidgetPredicate((w) =>
+                  w is DecoratedBox &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration as BoxDecoration).gradient
+                      is RadialGradient)),
+          findsNothing);
     });
 
     testWidgets('kart yarıçapı token\'dan: 22', (tester) async {
       // Üç ayrı kart yarıçapı dolaşıyordu (22/20/24); tek kaynak token.
       const panel = GlassPanel(child: SizedBox());
       expect(panel.radius, RythoRadius.card);
+    });
+  });
+
+  group('GlassPanel.dikeyDoldur', () {
+    // Kart rayında eylem satırı kartın DİBİNE oturmalı (`Spacer`). Panelin
+    // iç sütunu `min` ve çocuğu esnek olmayan kalem olarak koyuyordu:
+    // çocuk sınırsız yükseklik alıyor, `Spacer` fırlıyordu.
+    Widget kart({required bool doldur}) => SizedBox(
+      height: 300,
+      child: GlassPanel(
+        margin: EdgeInsets.zero,
+        dikeyDoldur: doldur,
+        child: const Column(children: [Text('üst'), Spacer(), Text('dip')]),
+      ),
+    );
+
+    testWidgets('açıkken panel verilen boyu doldurur, Spacer dibe iter', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _sar(Align(alignment: Alignment.topCenter, child: kart(doldur: true))),
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(GlassPanel)).height, 300);
+      final dip = tester.getBottomLeft(find.text('dip')).dy;
+      // Panel 300; dip metni alt dolgunun (16) hemen üstünde.
+      expect(dip, closeTo(300 - 16, 1));
+    });
+
+    testWidgets('kapalıyken (varsayılan) davranış ESKİSİ: Spacer fırlar', (
+      tester,
+    ) async {
+      // Bayrağın gerekçesinin kendisi: kapalı hâlde aynı ağaç kurulamaz.
+      // Bu test kırmızıya dönerse panel artık her zaman dolduruyordur ve
+      // dikey listelerdeki her panel ekranı kaplar.
+      await tester.pumpWidget(
+        _sar(Align(alignment: Alignment.topCenter, child: kart(doldur: false))),
+      );
+      expect(tester.takeException(), isNotNull);
+    });
+
+    testWidgets('IntrinsicHeight içinde içeriği kadar ölçülür', (tester) async {
+      await tester.pumpWidget(
+        _sar(
+          Align(
+            alignment: Alignment.topCenter,
+            child: IntrinsicHeight(
+              child: GlassPanel(
+                margin: EdgeInsets.zero,
+                dikeyDoldur: true,
+                child: const Column(children: [Text('üst'), Spacer()]),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(GlassPanel)).height,
+        lessThan(100),
+        reason: 'raydaki kart en uzun kartın boyunu ölçemez',
+      );
     });
   });
 

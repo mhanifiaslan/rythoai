@@ -10,6 +10,8 @@ import 'package:rytho/core/providers.dart';
 import 'package:rytho/features/sky/sign_story_screen.dart';
 import 'package:rytho/features/sky/sky_now_screen.dart';
 import 'package:rytho/l10n/app_localizations.dart';
+import 'package:rytho/widgets/bolmeli_gosterge.dart' show kBolmeHedefi;
+import 'package:rytho/widgets/motion.dart' show okumaSuresi;
 
 /// Asama A2'nin iki degismezi.
 ///

@@ -18,6 +18,7 @@ import 'package:rytho/features/paywall/ozellik_katalogu.dart';
 import 'package:rytho/features/paywall/plus_locked_card.dart';
 import 'package:rytho/l10n/app_localizations.dart';
 import 'package:rytho/theme/rytho_theme.dart';
+import 'package:rytho/widgets/rytho_ikon.dart';
 import 'package:rytho/theme/rytho_tokens.dart';
 
 // `ProviderScope`: kilit kartı D7'den beri bedel rozeti taşıyor ve rozet
@@ -58,7 +59,9 @@ void main() {
     testWidgets('varsayılan: animasyon zinciri kurulur, ikon 14', (tester) async {
       await tester.pumpWidget(_sar(const KilitRozeti(), hareketsiz: false));
       expect(find.byType(Animate), findsOneWidget);
-      expect(tester.widget<Icon>(find.byType(Icon)).size, 14);
+      final ikon = tester.widget<RythoIkonu>(find.byType(RythoIkonu));
+      expect(ikon.ikon, RythoIkon.plusKilidi);
+      expect(ikon.boyut, 14);
       await _bitir(tester);
     });
 
@@ -69,7 +72,7 @@ void main() {
           _sar(const KilitRozeti(kucuk: true), hareketsiz: false));
       expect(find.byType(Animate), findsNothing,
           reason: 'karo köşesindeki rozet parlamaz');
-      expect(tester.widget<Icon>(find.byType(Icon)).size, 12);
+      expect(tester.widget<RythoIkonu>(find.byType(RythoIkonu)).boyut, 12);
     });
 
     testWidgets('animate: false → zincir yok', (tester) async {

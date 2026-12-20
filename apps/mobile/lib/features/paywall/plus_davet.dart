@@ -227,24 +227,23 @@ class _DavetMetni {
 /// hap aynı satır çizgisinde dursun.
 const double _kHapYuksekligi = 32;
 
-/// Hapın DOKUNMA alanı — görünen hapı büyütmeden. Dar ekranda hap 32×32'lik
-/// bir glif ve hemen yanında kredi hapı duruyor: biri satış ekranını, öbürü
-/// kredi mağazasını açıyor (o da 72 saatlik sessizlik damgası basar).
+/// Hapın DOKUNMA alanı — görünen hapı büyütmeden. Hap 32 yüksekliğinde;
+/// hemen yanında kredi hapı duruyor: biri satış ekranını, öbürü kredi
+/// mağazasını açıyor (o da 72 saatlik sessizlik damgası basar).
 /// Android'in erişilebilirlik ölçütü 48 dp, iOS'unki 44 pt; kod iki
 /// platformda aynı olduğu için katı olan.
 const double kHapDokunmaAlani = 48;
 
-/// Bu genişliğin altında hap yalnız "✦" glifidir. Başlık satırında avatar,
-/// ad, kredi hapı ve günlük düğmesi de var; 320 dp'de tam hap adı
-/// sıfıra ezerdi. Eşik ürün kararı (teklif önerisi §2A), cihazda ölçülecek.
-const double kDarBaslikEsigi = 360;
-
-/// Gökyüzü başlığındaki kalıcı "✦ Rytho+" hapı.
+/// Gökyüzü karşılama kartındaki kalıcı "✦ Rytho+" hapı.
+///
+/// Dar ekranda tek glife inen bir hâli vardı (360 dp altı): başlık tek
+/// satırken avatar, ad, kredi hapı ve günlük düğmesiyle yarışıyordu.
+/// Karşılama kartında (2026-12-20) hesap durumu kendi satırında, hap her
+/// genişlikte TAM yazılır — glif tek başına "bu ne" diye okunuyordu.
 ///
 /// `IconButton` DEĞİL `Pressable`: başlığın diğer dokunulabilirleri de
 /// `Pressable` ve hikâye ekranının "tam iki IconButton" bekçisi ikon
-/// düğmelerini sayıyor. Dar ekranda ikon-tek olduğu için adı iki yoldan:
-/// ekran okuyucuya `semanticLabel`, uzun basışta `Tooltip`.
+/// düğmelerini sayıyor.
 class PlusUstHap extends ConsumerWidget {
   const PlusUstHap({super.key});
 
@@ -254,9 +253,8 @@ class PlusUstHap extends ConsumerWidget {
     // hap başka bir yere konursa abone kapısı onunla birlikte gelsin.
     if (!ref.watch(plusHapGorunurProvider)) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    final dar = MediaQuery.sizeOf(context).width < kDarBaslikEsigi;
     final stil = RythoType.button.copyWith(color: RythoColors.goldBright);
-    final hap = Pressable(
+    return Pressable(
       semanticLabel: l10n.plusPillSemantics,
       onTap: () => acPaywall(context, kaynak: PaywallKaynak.ustHap),
       // `Pressable` isabeti çocuğun kutusu kadar alıyor; görünen hap
@@ -268,31 +266,28 @@ class PlusUstHap extends ConsumerWidget {
           widthFactor: 1,
           heightFactor: 1,
           child: ExcludeSemantics(
+            // `alignment` YOK: hizalamalı `Container` sınırlı genişlikte
+            // (karşılama kartının `Wrap`'ı) bütün satırı kaplıyordu —
+            // widget testinde ölçüldü (2026-12-20): 400 dp'de 334 px'lik
+            // hap, kredi hapı alt satıra düşüyordu.
             child: Container(
               height: _kHapYuksekligi,
-              width: dar ? _kHapYuksekligi : null,
-              padding: dar
-                  ? EdgeInsets.zero
-                  : const EdgeInsets.symmetric(horizontal: RythoSpace.md),
-              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: RythoSpace.md),
               decoration: BoxDecoration(
-                color: RythoColors.inkLight,
+                color: RythoColors.gold.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(RythoRadius.pill),
                 border: Border.all(
-                    color: RythoColors.gold.withValues(alpha: 0.45)),
+                    color: RythoColors.gold.withValues(alpha: 0.55)),
               ),
-              child: dar
-                  ? Text('✦', style: stil)
-                  : Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('✦', style: stil),
-                      const SizedBox(width: RythoSpace.xs),
-                      Text(l10n.plusPillLabel, style: stil),
-                    ]),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('✦', style: stil),
+                const SizedBox(width: RythoSpace.xs),
+                Text(l10n.plusPillLabel, style: stil),
+              ]),
             ),
           ),
         ),
       ),
     );
-    return dar ? Tooltip(message: l10n.plusPillSemantics, child: hap) : hap;
   }
 }

@@ -75,7 +75,8 @@ class WalletStatus {
   /// alanın varlık sebebi o pencere; gerekçesi `bedelNotu`de ölçülmüş
   /// hâliyle yazılı.
   ///
-  /// Bedeli HARCAMADAN ÖNCE gösteren rozetler (`BedelRozeti`, on yüzey)
+  /// Bedeli HARCAMADAN ÖNCE gösteren rozetler (`BedelRozeti`; yüzeyleri
+  /// `docs/ozellikler.md`)
   /// ve bedel onayı (`BedelKapisi`) de BURADAN okuyor — D7'den beri bedel
   /// gerçeğinin istemcideki tek kaynağı bu harita; İ Ching'in
   /// `/reports/iching/status` `token_cost`u artık istemcide okunmuyor

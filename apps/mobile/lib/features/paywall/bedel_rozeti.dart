@@ -28,6 +28,7 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/rytho_theme.dart';
 import '../../theme/rytho_tokens.dart';
 import 'ozellik_katalogu.dart';
+import '../../widgets/rytho_ikon.dart';
 
 /// Rozetin söyleyeceği sayı — ya da hiçbir şey.
 ///
@@ -106,9 +107,9 @@ class BedelRozeti extends ConsumerWidget {
         borderRadius: BorderRadius.circular(RythoRadius.pill),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        // Jeton ikonu `TokenChip` ile aynı: kredi dili tek simgeyle konuşur.
-        const Icon(Icons.toll_rounded,
-            size: 11, color: RythoColors.goldBright),
+        // Kredi ikonu `TokenChip` ile aynı: kredi dili tek simgeyle konuşur.
+        const RythoIkonu(RythoIkon.kredi,
+            boyut: 13, kalinlik: 1.9, renk: RythoColors.goldBright),
         const SizedBox(width: RythoSpace.xs),
         Text(metin, style: stil),
       ]),

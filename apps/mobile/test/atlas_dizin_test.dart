@@ -1,4 +1,5 @@
-// D6 bekçileri — Atlas dizini: 2×2 kehanet ızgarası, tek liste satırı,
+// D6 bekçileri — Atlas dizini: bölüm rayları (2026-12-19; önce 2×2
+// kehanet ızgarası + alt alta satırlar), tek liste satırı (tam rapor),
 // tek kilit rozeti, tek paywall kapısı, dizin sonunda sohbet kapısı.
 //
 // Ölçülen hâl: dört karo tek satırda ~80 dp genişlikteydi ve başlıklar
@@ -19,8 +20,11 @@ import 'package:rytho/l10n/app_localizations.dart';
 import 'package:rytho/l10n/app_localizations_tr.dart';
 import 'package:rytho/main.dart' show kMaxTextScale;
 import 'package:rytho/theme/rytho_theme.dart';
+import 'package:rytho/theme/rytho_tokens.dart' show RythoSpace;
 import 'package:rytho/widgets/atlas_widgets.dart' show RythoyaSor;
 import 'package:rytho/widgets/liste_satiri.dart';
+import 'package:rytho/widgets/rytho_ikon.dart';
+import 'package:rytho/features/paywall/kilit_rozeti.dart';
 
 final _tr = AppLocalizationsTr();
 
@@ -80,39 +84,73 @@ Future<void> _darAtlas(WidgetTester tester, {required bool abone}) async {
 
 void main() {
   group('gerçek ağaç — 320 dp × 1,3', () {
-    testWidgets('dizin taşmaz; karolar 2×2; dizin sonu Rytho\'ya sor',
-        (tester) async {
+    testWidgets('dizin taşmaz; bölümler rayda; dizin sonu Rytho\'ya sor', (
+      tester,
+    ) async {
       await _darAtlas(tester, abone: true);
       expect(tester.takeException(), isNull, reason: 'dar ekranda taşma');
 
-      // Dizin satırları tek bileşenden: 3 (bana dair) + 1 (tam rapor) +
-      // 2 (zaman).
-      expect(find.byType(ListeSatiri), findsNWidgets(6));
+      // Liste satırı yalnız tam rapor: bana dair ve zaman karoya geçti,
+      // tam rapor rayın ALTINDA tam genişlik kaldı (sahip kararı K2).
+      expect(find.byType(ListeSatiri), findsOneWidget);
 
-      // 2×2: ilk iki karo aynı satırda, üçüncüsü ALTTA.
-      final yuz = tester.getTopLeft(find.text(_tr.faceReadingTitle)).dy;
-      final iching = tester.getTopLeft(find.text(_tr.iChing)).dy;
-      final bazi = tester.getTopLeft(find.text(_tr.baZi)).dy;
-      final kapi = tester.getTopLeft(find.text(_tr.birthHexagram)).dy;
-      expect(yuz, iching, reason: 'ilk satırın iki karosu hizalı değil');
-      expect(bazi, kapi, reason: 'ikinci satırın iki karosu hizalı değil');
-      expect(bazi, greaterThan(yuz), reason: 'dört karo tek satıra dönmüş');
+      // Kehanet karoları TEK satırda, soldan sağa katalog sırasıyla.
+      Offset ust(String metin) => tester.getTopLeft(find.text(metin));
+      final yuz = ust(_tr.faceReadingTitle);
+      final iching = ust(_tr.iChing);
+      final bazi = ust(_tr.baZi);
+      final kapi = ust(_tr.birthHexagram).dy;
+      expect(
+        [iching.dy, bazi.dy, kapi],
+        everyElement(yuz.dy),
+        reason: 'kehanet karoları tek rayda değil',
+      );
+      expect(
+        yuz.dx < iching.dx && iching.dx < bazi.dx,
+        isTrue,
+        reason: 'karolar soldan sağa dizilmiyor',
+      );
+
+      // Bana dair: üç karo tek satır; tam rapor satırı rayın altında.
+      final kisilik = ust(_tr.atlasTraits);
+      final gezegen = ust(_tr.atlasPlanetPositions);
+      expect(gezegen.dy, kisilik.dy);
+      expect(gezegen.dx, greaterThan(kisilik.dx));
+      expect(
+        ust(_tr.atlasFullReport).dy,
+        greaterThan(kisilik.dy),
+        reason: 'tam rapor rayın altında değil',
+      );
+      // Abone: "derin okuma Rytho+ ile açılır" notu YOK (K3).
+      expect(find.text(_tr.atlasFreeChartNote), findsNothing);
 
       // Dizinin sonunda sohbet kapısı, tohumu Atlas'ın kendi anahtarı.
       final sor = find.byType(RythoyaSor);
       expect(sor, findsOneWidget);
       expect(tester.getTopLeft(sor).dy, greaterThan(kapi),
           reason: 'sohbet kapısı dizinin sonunda değil');
+      // Hap kenara yapışmaz ve ekranı boydan boya kaplamaz (liste çocuğu
+      // olarak doğrudan konunca 320 px'e geriliyordu — simülatörde
+      // görüldü 2026-12-20).
+      expect(tester.getTopLeft(sor).dx, RythoSpace.lg);
+      expect(tester.getSize(sor).width, lessThan(320 - 2 * RythoSpace.lg));
     });
 
-    testWidgets('abone değil: dört karo kilitli, kilit TEK rozet',
-        (tester) async {
+    testWidgets('abone değil: Plus karoları kilitli, kilit TEK rozet; '
+        'ücretsiz harita notu görünür', (tester) async {
       await _darAtlas(tester, abone: false);
       expect(tester.takeException(), isNull);
-      // Kilit rozeti: altın diskli `lock_rounded` (KilitRozeti). Dört karo
-      // + kilitli tam rapor satırı = 5 kilit ikonu; `🔒` emojisi hiç yok.
-      expect(find.byIcon(Icons.lock_rounded), findsNWidgets(5));
+      // Kilit: Rytho'nun Plus kilidi çizimi. Dört kehanet karosu + iki
+      // zaman karosu (K3) altın diskli rozette (`KilitRozeti`, 6); kilitli
+      // tam rapor satırı `ListeSatiri`nin çıplak çiziminde (1) = 7 kilit;
+      // `🔒` emojisi hiç yok. Bana dair'in üç karosu ücretsiz: kilitsiz.
+      expect(find.byType(KilitRozeti), findsNWidgets(6));
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is RythoIkonu && w.ikon == RythoIkon.plusKilidi),
+          findsNWidgets(7));
       expect(find.text('🔒'), findsNothing);
+      expect(find.text(_tr.atlasFreeChartNote), findsOneWidget);
     });
   });
 
@@ -139,21 +177,58 @@ void main() {
       expect(k, isNot(contains("'🔒'")));
     });
 
-    test('karo başlığında ellipsis YOK, iki satır', () {
-      final karo = k.substring(k.indexOf('class _DivinationTile'));
-      expect(karo, contains('Text(title, maxLines: 2, style: RythoType.cardTitle)'));
+    test('karo başlığında ellipsis YOK, satır tavanı da YOK', () {
+      // Raydaki karolar eşit boyda (en uzunun boyu): başlık sarar, hiçbir
+      // satır sayısında kırpılmaz.
+      expect(k, isNot(contains('class _DivinationTile')));
+      final karo = k.substring(k.indexOf('class _DizinKarosu'));
+      expect(karo, contains('Text(title, style: RythoType.cardTitle)'));
       // Başlık satırı yukarıda birebir (ellipsis yok); alt yazıda ellipsis
       // meşru (ListeSatiri ile aynı). Tek satıra düşüş iki yerde de yasak.
       expect(karo, isNot(contains('maxLines: 1')));
     });
 
-    test('ızgara 2×2 kurulur, karo emojisi katalogdan', () {
+    test('kehanet karoları dizin rayında, karo emojisi katalogdan', () {
       final govde = k.substring(k.indexOf('class _DivinationRow'));
-      expect(govde, contains('karolar[satir * 2 + 1]'),
-          reason: 'iki sütunlu ızgara yapısı gitmiş');
-      expect(govde, isNot(contains("emoji: '")),
-          reason: 'karo emojisi elle yazılmış; katalogla ayrışır');
+      expect(
+        govde,
+        contains('duzen: KartRayiDuzeni.dizin'),
+        reason: 'kehanet karoları ortak raydan çıkmış',
+      );
+      expect(
+        govde,
+        isNot(contains('IntrinsicHeight(')),
+        reason: 'elle kurulmuş ızgara geri gelmiş; eşit boy rayın işi',
+      );
+      expect(
+        govde,
+        isNot(contains("emoji: '")),
+        reason: 'karo emojisi elle yazılmış; katalogla ayrışır',
+      );
       expect(govde, contains('ozellik: PlusOzellik.face'));
+    });
+
+    test('Plus karosunun çizimi KENDİ özelliğinin katalog çizimi', () {
+      // Emoji döneminde karo ile katalog ayrışmıştı (`☯` / `☯️`). Çizim
+      // katalogdan okunur VE okunan üye karonun bedel/kapı özelliğiyle
+      // aynıdır — biri yüz karosuna BaZi çizimini koyarsa kırmızı.
+      final cift = RegExp(r'ikon: PlusOzellik\.(\w+)\.ikon!,\s*ozellik:'
+          r'(?:\s*kapi == PlusHali\.bilinmiyor\s*\?\s*null\s*:)?'
+          r'\s*PlusOzellik\.(\w+)');
+      final ciftler = cift.allMatches(k).toList();
+      expect(ciftler.length, 6, reason: 'iki zaman + dört kehanet karosu');
+      for (final m in ciftler) {
+        expect(m.group(1), m.group(2));
+      }
+      expect(RegExp(r'ikon: PlusOzellik\.').allMatches(k).length, 6,
+          reason: 'eşleşmeyen biçimde yazılmış bir karo çizimi var');
+    });
+
+    test('karo kalkık yüzeyde: kartlarla aynı degrade ve gölge', () {
+      final karo = k.substring(k.indexOf('class _DizinKarosu'));
+      expect(karo, contains('gradient: RythoColors.yuzeyDegrade'));
+      expect(karo, contains('RythoColors.kartGolgesi'));
+      expect(karo, isNot(contains('RythoColors.glassFill')));
     });
 
     test('bölüm hataları ErrorCard(onRetry)', () {

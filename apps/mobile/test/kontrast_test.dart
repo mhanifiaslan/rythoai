@@ -12,6 +12,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rytho/theme/rytho_theme.dart';
+import 'package:rytho/widgets/basis_sheet.dart'
+    show kThemeColors, temaBaslikRengi;
 
 /// WCAG 2.x göreli parlaklık.
 double _luminance(Color c) {
@@ -66,6 +68,69 @@ void main() {
                 '${kontrast(renk, zemin).toStringAsFixed(2)}:1');
       }
     }
+  });
+
+  // Kalkık yüzey (sahip, 2026-12-20): kart bir ton açıldı. Metin
+  // renklerinin AÇILAN yüzeyde de AA tuttuğu burada; tutmasaydı kartı
+  // belirginleştirmek okunabilirliği satın almak olurdu.
+  test('metin renkleri kart yüzeylerinde ≥ 4,5:1', () {
+    final yuzeyler = {
+      'yuzeyDegrade üst': RythoColors.yuzeyDegrade.colors.first,
+      'yuzeyDegrade alt': RythoColors.yuzeyDegrade.colors.last,
+      'yuzeyYuksek': RythoColors.yuzeyYuksek,
+      'glassFill/ink': Color.alphaBlend(RythoColors.glassFill, RythoColors.ink),
+    };
+    for (final (ad, renk) in [
+      ('parchment', RythoColors.parchment),
+      ('parchmentDim', RythoColors.parchmentDim),
+      ('lilac', RythoColors.lilac),
+      ('madder', RythoColors.madder),
+      ('gold', RythoColors.gold),
+      ('celadon', RythoColors.celadon),
+    ]) {
+      yuzeyler.forEach((zad, zemin) {
+        expect(kontrast(renk, zemin), greaterThanOrEqualTo(4.5),
+            reason: '$ad / $zad: ${kontrast(renk, zemin).toStringAsFixed(2)}:1');
+      });
+    }
+  });
+
+  group('tema ışığı (GlassPanel.vurgu)', () {
+    // Işık köşede %34 ile başlar (`GlassPanel`) ve yarıçapın %58'inde
+    // söner; yarıçap kartın KISA kenarının 1,3 katı. Tema adı madalyonun
+    // sağında (köşeden ≥ ~58 px), zamanlama satırı onun altında: kısa
+    // kenarı 150 px'lik en küçük kartta bile o noktada ışık ≤ %25. Ad en
+    // kötü hâle (%34, tam köşe) göre, zamanlama %25'e göre ölçülür.
+    Color kose(Color renk, double alfa) => Color.alphaBlend(
+        renk.withValues(alpha: alfa), RythoColors.yuzeyDegrade.colors.first);
+
+    test('tema adı her temada ışığın en parlak noktasında ≥ 4,5:1', () {
+      kThemeColors.forEach((tema, renk) {
+        final k = kontrast(temaBaslikRengi(renk), kose(renk, 0.34));
+        expect(k, greaterThanOrEqualTo(4.5),
+            reason: '$tema: ${k.toStringAsFixed(2)}:1');
+      });
+    });
+
+    test('saf tema rengi ve %45 açığı orada TUTMAZ — açma oranı bu yüzden '
+        '%60', () {
+      const m = RythoColors.magenta;
+      expect(kontrast(m, kose(m, 0.34)), lessThan(4.5));
+      expect(
+          kontrast(Color.lerp(m, RythoColors.parchment, 0.45)!, kose(m, 0.34)),
+          lessThan(4.5));
+    });
+
+    test('zamanlama (altın) ve gövde metni ışıklı bölgede ≥ 4,5:1', () {
+      kThemeColors.forEach((tema, renk) {
+        final altin = kontrast(RythoColors.gold, kose(renk, 0.25));
+        expect(altin, greaterThanOrEqualTo(4.5),
+            reason: '$tema altın: ${altin.toStringAsFixed(2)}:1');
+        final govde = kontrast(RythoColors.parchment, kose(renk, 0.34));
+        expect(govde, greaterThanOrEqualTo(4.5),
+            reason: '$tema gövde: ${govde.toStringAsFixed(2)}:1');
+      });
+    });
   });
 
   test('onGradient beyazdır — degrade üstü metnin tek rengi', () {

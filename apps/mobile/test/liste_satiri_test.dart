@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rytho/theme/rytho_theme.dart';
 import 'package:rytho/theme/rytho_tokens.dart';
 import 'package:rytho/widgets/liste_satiri.dart';
+import 'package:rytho/widgets/rytho_ikon.dart';
 
 import 'dar_ekran_test.dart' show darEkranda, tasmaYok;
 
@@ -44,16 +45,29 @@ void main() {
         reason: 'alt satır tekrar eden veri; kısaltma burada serbest');
   });
 
+  testWidgets('kalkık yüzey: kartlarla aynı degrade ve gölge', (tester) async {
+    await tester.pumpWidget(_sar(const ListeSatiri(leading: _oncu, title: 'A')));
+    final kutu = tester
+        .widgetList<Container>(find.descendant(
+            of: find.byType(ListeSatiri), matching: find.byType(Container)))
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .firstWhere((d) => d.borderRadius != null);
+    expect(kutu.gradient, RythoColors.yuzeyDegrade);
+    expect(kutu.boxShadow, contains(RythoColors.kartGolgesi));
+  });
+
   testWidgets('kilit: yalnız locked iken, ekran okuyucuya ürün adı',
       (tester) async {
     await tester.pumpWidget(
         _sar(const ListeSatiri(leading: _oncu, title: 'Yüz okuma')));
-    expect(find.byIcon(Icons.lock_rounded), findsNothing);
+    expect(find.byType(RythoIkonu), findsNothing);
 
     await tester.pumpWidget(_sar(
         const ListeSatiri(leading: _oncu, title: 'Yüz okuma', locked: true)));
-    final kilit = tester.widget<Icon>(find.byIcon(Icons.lock_rounded));
-    expect(kilit.color, RythoColors.goldBright);
+    final kilit = tester.widget<RythoIkonu>(find.byType(RythoIkonu));
+    expect(kilit.ikon, RythoIkon.plusKilidi);
+    expect(kilit.renk, RythoColors.goldBright);
     expect(find.bySemanticsLabel(RegExp(kPlusAdi)), findsOneWidget,
         reason: '"kilit" değil neyin kilidi olduğu duyulmalı');
   });
@@ -134,6 +148,6 @@ void main() {
           onTap: () {},
         ));
     tasmaYok(tester);
-    expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+    expect(find.byType(RythoIkonu), findsOneWidget);
   });
 }

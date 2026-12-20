@@ -11,6 +11,7 @@ import '../../widgets/basis_sheet.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/nebula_widgets.dart' show Pressable;
+import '../../widgets/rytho_ikon.dart';
 import '../chat/chat_screen.dart';
 import '../paywall/kilit_rozeti.dart';
 import '../paywall/paywall_acilis.dart';
@@ -162,9 +163,11 @@ class _GunHucresi extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final dolu = olaylar.isNotEmpty;
-    final ikon = olaylar
-        .map((o) => kThemeIcons[o['theme']])
-        .whereType<String>()
+    // İlk olayın teması: ikon VE rengi aynı temadan (sinyal kartıyla aynı
+    // çizim ve renk — takvim günü ile kart aynı dili konuşsun).
+    final ilkTema = olaylar
+        .map((o) => o['theme'] as String?)
+        .where((t) => kThemeIkonlari.containsKey(t))
         .firstOrNull;
     final tarih = _ayGun(context, gun);
 
@@ -208,8 +211,11 @@ class _GunHucresi extends StatelessWidget {
             // ve boş günler farklı boyda çizilip şerit dalgalanır.
             SizedBox(
               height: RythoSpace.md,
-              child: ikon != null
-                  ? Text(ikon, style: RythoText.emoji(10))
+              child: ilkTema != null
+                  ? RythoIkonu(kThemeIkonlari[ilkTema]!,
+                      boyut: RythoSpace.md,
+                      kalinlik: 2,
+                      renk: kThemeColors[ilkTema])
                   : dolu
                       ? Container(
                           width: RythoSpace.xs,
@@ -304,7 +310,10 @@ class _GunSayfasi extends StatelessWidget {
         children: [
           for (final tema in sirali) ...[
             Row(children: [
-              Text(kThemeIcons[tema] ?? '✦', style: RythoText.emoji(14)),
+              if (kThemeIkonlari[tema] case final ikon?)
+                RythoIkonu(ikon, boyut: 16, renk: kThemeColors[tema])
+              else
+                Text('✦', style: RythoText.glyph(14, color: RythoColors.lilac)),
               const SizedBox(width: RythoSpace.sm),
               // Tema adı sunucudan gelir ve esnemiyordu; uzun adda
               // (büyük yazı ölçeğiyle birlikte) satırı taşırıyordu.

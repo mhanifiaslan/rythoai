@@ -12,8 +12,9 @@ Dürüstlük kuralları ("ölçülmeyen söylenmez"):
   açı, ölçülen orb, kesinleşme tarihi. "Neden?" sorusunun cevabı üretilen
   metin değil, bu ölçülmüş alanlardır; mobil alt-sayfası bunları çizer.
 - Metinleştirme iki katmanlı: başlık ŞABLONDUR (localize katmanı, LLM'siz,
-  her katmana açık); tek cümlelik yorum ("insight") yalnız abonelere ve
-  TEK LLM çağrısıyla üçü birden üretilir (birim ekonomi kuralı).
+  her katmana açık); tek cümlelik yorum ("insight") KA-turundan beri
+  HERKESE (`api/reports.py` `/signals`, abonelik kapısı yok) ve TEK LLM
+  çağrısıyla üçü birden üretilir (birim ekonomi kuralı).
 """
 from __future__ import annotations
 

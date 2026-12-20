@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rytho/widgets/glass.dart' show GlassPanel;
+import 'package:rytho/widgets/kart_rayi.dart' show KartRayi;
 import 'package:rytho/core/providers.dart';
 import 'package:rytho/features/sky/sign_story_screen.dart';
 import 'package:rytho/l10n/app_localizations.dart';
@@ -105,6 +107,47 @@ void main() {
       tasmaYok(tester, neden: 'abone okuması dar ekranda taşıyor');
       expect(find.textContaining('Akşama doğru'), findsOneWidget);
 
+    });
+
+    testWidgets('SkyScreen: üç sinyal rayda — taşma yok, kartlar EŞİT boyda', (
+      tester,
+    ) async {
+      await skyPump(
+        tester,
+        genislik: kDarGenislik,
+        yukseklik: 1800,
+        olcek: kMaxTextScale,
+        overrides: skyOverrides(
+          sinyaller: () => {
+            'signals': [
+              ornekSinyal(),
+              {
+                ...ornekSinyal(sira: 1),
+                // Uzun kart: kısa komşuları onun boyuna gerilmeli.
+                'headline': 'Uzun sinyal cümlesi: ${'işte görünürlük ' * 8}',
+                'timing_local': '15 Ekim günü, akşam saatlerinde netleşiyor',
+              },
+              ornekSinyal(sira: 2),
+            ],
+          },
+        ),
+      );
+      tasmaYok(tester, neden: 'sinyal rayı dar ekranda taşıyor');
+      final kartlar = find.descendant(
+        of: find.byType(KartRayi),
+        matching: find.byType(GlassPanel),
+      );
+      expect(kartlar, findsNWidgets(3));
+      final boylar = [
+        for (final e in kartlar.evaluate()) (e.renderObject! as RenderBox).size,
+      ];
+      expect(
+        boylar.map((b) => b.height),
+        everyElement(boylar[1].height),
+        reason: 'raydaki kartlar farklı boyda',
+      );
+      // Kart ekranın içinde: sıradakinin kenarı görünür, kart kesilmez.
+      expect(boylar.first.width, lessThan(kDarGenislik - 32));
     });
 
     testWidgets('SignStoryScreen: başlık satırı (ad + tarih + iki düğme) '

@@ -238,7 +238,9 @@ final diaryProvider =
 /// Kişisel sinyaller (R2-S1): "Rytho bugün senin için fark etti" kartları.
 ///
 /// HER katmana açık: başlık cümleleri sunucuda ŞABLONLA (LLM'siz) kurulur,
-/// abonede ayrıca tek cümlelik yorum ("insight") gelir. Doğum verisi yoksa
+/// tek cümlelik yorum ("insight") da KA-turundan beri HERKESE gelir
+/// (sunucu `/signals`, abonelik kapısı yok; üretim düşerse başlık kalır).
+/// Doğum verisi yoksa
 /// sunucu hata değil boş liste döner; ekran bölümü sessizce gizler — ana
 /// ekran yeni kullanıcıya hata göstermez.
 /// Tam sinyal yanıtı — liste + `fingerprint` (KA5 derin bağlantı

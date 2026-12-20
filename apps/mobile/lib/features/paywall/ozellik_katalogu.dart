@@ -25,6 +25,7 @@
 library;
 
 import '../../l10n/app_localizations.dart';
+import '../../widgets/rytho_ikon.dart';
 
 enum PlusOzellik {
   /// Kişiye özel günlük okuma — `require_plus("personal_daily")` kapısı
@@ -33,7 +34,11 @@ enum PlusOzellik {
   daily(kapiAdi: 'personal_daily', emoji: '🌙'),
 
   /// Doğum haritası raporu.
-  natal(sunucuAdi: 'natal', kapiAdi: 'natal_report', emoji: '🗺️'),
+  natal(
+      sunucuAdi: 'natal',
+      kapiAdi: 'natal_report',
+      emoji: '🗺️',
+      ikon: RythoIkon.dogumHaritasi),
 
   /// Arkadaşla günlük ikili dinamik.
   dyad(sunucuAdi: 'dyad', kapiAdi: 'dyad', emoji: '💞'),
@@ -43,30 +48,48 @@ enum PlusOzellik {
   chat(sunucuAdi: 'chat', emoji: '💬'),
 
   /// BaZi dört sütun.
-  bazi(sunucuAdi: 'bazi', kapiAdi: 'bazi', emoji: '🀄'),
+  bazi(
+      sunucuAdi: 'bazi', kapiAdi: 'bazi', emoji: '🀄', ikon: RythoIkon.bazi),
 
   /// Sinastri (ikili harita karşılaştırması).
   synastry(sunucuAdi: 'synastry', kapiAdi: 'synastry', emoji: '🔗'),
 
   /// Yüz okuma (firaset).
-  face(sunucuAdi: 'face', kapiAdi: 'firasa', emoji: '👁️'),
+  face(
+      sunucuAdi: 'face',
+      kapiAdi: 'firasa',
+      emoji: '👁️',
+      ikon: RythoIkon.yuzOkuma),
 
   /// Doğum Kapısı / heksagramı. Emoji VS16'lı (`☯️`): VS16'sız `☯`
   /// Android'de tek renk metin glifi olarak çiziliyordu, yanındaki
   /// renkli emojilerle hizası ve ağırlığı tutmuyordu.
   birthHexagram(
-      sunucuAdi: 'birth_hexagram', kapiAdi: 'birth_hexagram', emoji: '☯️'),
+      sunucuAdi: 'birth_hexagram',
+      kapiAdi: 'birth_hexagram',
+      emoji: '☯️',
+      ikon: RythoIkon.heksagram),
 
   /// Yıl haritası (güneş dönüşü).
   solarReturn(
-      sunucuAdi: 'solar_return', kapiAdi: 'solar_return', emoji: '🌞'),
+      sunucuAdi: 'solar_return',
+      kapiAdi: 'solar_return',
+      emoji: '🌞',
+      ikon: RythoIkon.yilHaritasi),
 
   /// İç takvim (progresyonlar).
   progressions(
-      sunucuAdi: 'progressions', kapiAdi: 'progressions', emoji: '🌗'),
+      sunucuAdi: 'progressions',
+      kapiAdi: 'progressions',
+      emoji: '🌗',
+      ikon: RythoIkon.icMevsim),
 
   /// İ Ching çekimi.
-  iching(sunucuAdi: 'iching', kapiAdi: 'iching', emoji: '🪙'),
+  iching(
+      sunucuAdi: 'iching',
+      kapiAdi: 'iching',
+      emoji: '🪙',
+      ikon: RythoIkon.iching),
 
   /// On kişilik çevre — kontenjan `people_service.py`'de, 402'si
   /// `X-Paywall-Reason: people` ile gelir; ne bedel tablosunda ne
@@ -77,7 +100,8 @@ enum PlusOzellik {
   /// "hesap bedava, yorum paralı"), kilit olay başına `locked: true`.
   transitCalendar(emoji: '🗓️');
 
-  const PlusOzellik({this.sunucuAdi, this.kapiAdi, required this.emoji});
+  const PlusOzellik(
+      {this.sunucuAdi, this.kapiAdi, required this.emoji, this.ikon});
 
   /// `backend/core/wallet.py` `TOKEN_COSTS` anahtarı — `/billing/wallet`
   /// yanıtındaki `costs` haritasının anahtarı da bu. `null`: özelliğin
@@ -88,8 +112,15 @@ enum PlusOzellik {
   /// başlığında dönen ad. `null`: uç `require_plus` arkasında değil.
   final String? kapiAdi;
 
-  /// Renkli emoji (`RythoText.emoji` ile çizilir).
+  /// Renkli emoji (`RythoText.emoji` ile çizilir). Metin içinde kalan
+  /// yerler (paywall fayda listesi, kilit kartı başlığı) hâlâ bunu
+  /// kullanıyor.
   final String emoji;
+
+  /// Rytho'nun kendi çizimi (2026-12-20). Yalnız Atlas karosu olan
+  /// özelliklerde dolu; `null` olanların çizimi henüz yok — emoji yerine
+  /// boş madalyon çizilmesin diye zorunlu değil.
+  final RythoIkon? ikon;
 
   /// Sunucunun söylediği adla üyeyi bulur — iki sözlükten de.
   ///

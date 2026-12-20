@@ -34,6 +34,7 @@ import 'fade_through_route.dart';
 import 'glass.dart' show SkeletonPanel;
 import 'motion.dart';
 import 'nebula_widgets.dart';
+import 'rytho_ikon.dart';
 
 /// Hap yüksekliği — iskelet ve dolu hâl AYNI kutuyu kaplar; yüklenme
 /// bitince başlık satırı zıplamaz.
@@ -43,10 +44,7 @@ const double _kYukseklik = 32;
 const double _kIskeletGenislik = 64;
 
 class TokenChip extends ConsumerWidget {
-  const TokenChip({super.key, this.compact = false});
-
-  /// Yalnız sayı, birim sözcüğü yok (dar başlıklar).
-  final bool compact;
+  const TokenChip({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,9 +57,7 @@ class TokenChip extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final metin = cuzdan.bilinmiyor
         ? cuzdan.bakiyeYazisi(cuzdan.total)
-        : compact
-            ? '${cuzdan.total}'
-            : l10n.tokenBalanceChip(cuzdan.total);
+        : l10n.tokenBalanceChip(cuzdan.total);
     final renk = cuzdan.dusuk ? RythoColors.copper : RythoColors.goldBright;
 
     // Semantik düğüm `Pressable`dan (D7): dıştan sarılan
@@ -87,8 +83,10 @@ class TokenChip extends ConsumerWidget {
             border: Border.all(color: RythoColors.glassStroke),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.toll_rounded,
-                size: 13, color: RythoColors.goldBright),
+            // Kredi Rytho'nun kendi çiziminde (2026-12-20): sistem ikonu
+            // her yüzeyde aynı "jeton" kalıbıydı, uygulamanın dili değil.
+            const RythoIkonu(RythoIkon.kredi,
+                boyut: 15, kalinlik: 1.9, renk: RythoColors.goldBright),
             const SizedBox(width: RythoSpace.xs),
             // Bakiye değişince yumuşak geçiş (satın alma anı görülsün).
             AnimatedSwitcher(

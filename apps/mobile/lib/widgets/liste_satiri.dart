@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import '../theme/rytho_theme.dart';
 import '../theme/rytho_tokens.dart';
 import 'nebula_widgets.dart' show Pressable;
+import 'rytho_ikon.dart';
 
 class ListeSatiri extends StatelessWidget {
   const ListeSatiri({
@@ -45,7 +46,9 @@ class ListeSatiri extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// Rytho+ kilidi: sağda kilit işareti; dokunuş çağıranın kararı
-  /// (paywall). Şimdilik düz ikon — D6'da `KilitRozeti`ne geçer.
+  /// (paywall). Rozet değil çıplak çizim — D6'da `KilitRozeti`ne geçmesi
+  /// planlanmıştı, geçmedi; 2026-12-20 turu yalnız sistem ikonunu
+  /// Rytho'nun kilit çizimiyle değiştirdi.
   final bool locked;
 
   /// Dış boşluk; liste yatay dolgusunu kendisi veriyorsa varsayılan
@@ -62,8 +65,8 @@ class ListeSatiri extends StatelessWidget {
         // kilidi, sorusu cevapsız kalmasın.
         Semantics(
           label: kPlusAdi,
-          child: const Icon(Icons.lock_rounded,
-              size: 14, color: RythoColors.goldBright),
+          child: const RythoIkonu(RythoIkon.plusKilidi,
+              boyut: 16, kalinlik: 1.9, renk: RythoColors.goldBright),
         ),
       ],
       if (trailing != null) ...[
@@ -90,10 +93,13 @@ class ListeSatiri extends StatelessWidget {
             const BoxConstraints(minHeight: kMinInteractiveDimension),
         padding: const EdgeInsets.symmetric(
             horizontal: RythoSpace.md, vertical: RythoSpace.md),
+        // Kalkık yüzey (2026-12-20): kartlarla aynı degrade ve gölge —
+        // satır da bir kart; koyu zeminde ayrı bir tonda kalmasın.
         decoration: BoxDecoration(
-          color: RythoColors.glassFill,
+          gradient: RythoColors.yuzeyDegrade,
           borderRadius: BorderRadius.circular(RythoRadius.card),
           border: Border.all(color: RythoColors.glassStroke),
+          boxShadow: const [RythoColors.kartGolgesi],
         ),
         child: Row(children: [
           leading,

@@ -18,6 +18,9 @@ import 'package:rytho/features/paywall/ozellik_katalogu.dart';
 import 'package:rytho/features/paywall/plus_locked_card.dart';
 import 'package:rytho/l10n/app_localizations.dart';
 import 'package:rytho/theme/rytho_theme.dart';
+import 'package:rytho/widgets/rytho_ikon.dart';
+
+final _krediIkonu = find.byWidgetPredicate((w) => w is RythoIkonu && w.ikon == RythoIkon.kredi);
 
 String _yorumsuz(String yol) => File(yol)
     .readAsStringSync()
@@ -107,7 +110,7 @@ void main() {
           cuzdan: Future.value(_dolu)));
       await _bekle(tester);
       expect(find.text('5 kredi'), findsOneWidget);
-      expect(find.byIcon(Icons.toll_rounded), findsOneWidget);
+      expect(_krediIkonu, findsOneWidget);
     });
 
     testWidgets('kucuk: metin var, ikon yok', (tester) async {
@@ -116,7 +119,7 @@ void main() {
               cuzdan: Future.value(_dolu)));
       await _bekle(tester);
       expect(find.text('5 kredi'), findsOneWidget);
-      expect(find.byIcon(Icons.toll_rounded), findsNothing);
+      expect(_krediIkonu, findsNothing);
     });
 
     testWidgets('bilinmiyor → HİÇ çizilmez', (tester) async {
@@ -124,7 +127,7 @@ void main() {
           cuzdan: Future.value(WalletStatus.unknown)));
       await _bekle(tester);
       expect(find.byType(Text), findsNothing);
-      expect(find.byIcon(Icons.toll_rounded), findsNothing);
+      expect(_krediIkonu, findsNothing);
     });
 
     testWidgets('yükleniyor → HİÇ çizilmez', (tester) async {

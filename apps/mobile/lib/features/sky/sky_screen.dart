@@ -25,9 +25,11 @@ import '../../theme/rytho_tokens.dart';
 import '../../widgets/atlas_widgets.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/kart_rayi.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/nebula_widgets.dart';
 import '../../widgets/reading_card.dart';
+import '../../widgets/rytho_ikon.dart';
 import '../../widgets/star_burst.dart';
 import '../../widgets/token_chip.dart';
 import '../shell/app_shell.dart' show shellTabProvider;
@@ -37,6 +39,8 @@ import '../paywall/plus_locked_card.dart';
 import 'calendar_strip.dart';
 import 'sign_story_screen.dart';
 import '../../widgets/basis_sheet.dart';
+import '../../theme/rytho_glyphs.dart'
+    show kExtraPointGlyphs, kPlanetTextGlyphs;
 import '../chat/chat_screen.dart';
 import '../../core/api.dart' show apiProvider, friendlyError;
 import '../profile/diary_screen.dart' show DiaryScreen;
@@ -716,84 +720,99 @@ class _Header extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final hapVar = ref.watch(plusHapGorunurProvider);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
-      child: Row(children: [
-        // Avatar dokunulabilir (U1): Profil sekmesine götürür — en
-        // tanıdık desen (üstteki avatar = profil kapısı). İkon-tek yüzey:
-        // ekran okuyucu sekmenin adını duyar.
-        Pressable(
-          onTap: onAvatarTap,
-          semanticLabel: l10n.tabProfile,
-          child: Container(
-            padding: const EdgeInsets.all(2.5),
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RythoColors.primaryGradient,
-            ),
-            child: CircleAvatar(
-              radius: 23,
-              backgroundColor: RythoColors.inkLight,
-              backgroundImage:
-                  photoUrl != null ? NetworkImage(photoUrl!) : null,
-              child: photoUrl == null
-                  ? Text('☽', style: RythoText.display(18))
-                  : null,
-            ),
-          ),
-        ),
-        const SizedBox(width: RythoSpace.md),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(greeting, style: RythoType.caption),
-            Text(name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: RythoText.display(18, w: FontWeight.w600)),
-          ]),
-        ),
-        if (hapVar) ...[
-          const PlusUstHap(),
-          const SizedBox(width: RythoSpace.sm),
-        ],
-        // Bakiye hapı (U1): ekonomi ana ekranda her an görünür; dokununca
-        // mağaza açılır (Duolingo mücevher sayacı modeli). Rytho+ hapı
-        // varken `compact`: iki tam hap 360 dp'de adı sıfıra ezerdi.
-        TokenChip(compact: hapVar),
-        const SizedBox(width: RythoSpace.sm),
-        // Günlüğüm EN SAĞDA (sahip, 2026-10-16): ekranın en sabit köşesi.
-        // K5 — ikon taşıyan dolu yüzey `ctaGradient`.
-        Tooltip(
-          message: l10n.diaryTitle,
-          child: Pressable(
-            semanticLabel: l10n.diaryTitle,
-            onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const DiaryScreen())),
-            child: Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                gradient: RythoColors.ctaGradient,
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(RythoRadius.md),
-                  topRight: Radius.circular(RythoRadius.md),
-                  bottomRight: Radius.circular(RythoRadius.md),
-                  bottomLeft: Radius.circular(RythoRadius.xs),
+    // Karşılama kartı (sahip kararı 2026-12-20, "C"; sahibin sözü "çok dar
+    // ve sıkışık"): selam, ad, Rytho+, kredi ve günlük önceden TEK
+    // satırdaydı — ad 18 px ve tek satıra kısılıyordu (`maxLines: 1`),
+    // Rytho+ hapı 360 dp altında tek glife iniyordu. Kartta ad kendi
+    // satırında büyür (iki satıra sarar), hesap durumu altta kendi
+    // satırında durur.
+    return GlassPanel(
+      margin: const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
+      padding: const EdgeInsets.all(RythoSpace.lg),
+      vurgu: RythoColors.magenta,
+      vurguKosesi: Alignment.topRight,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            // Avatar dokunulabilir (U1): Profil sekmesine götürür — en
+            // tanıdık desen (üstteki avatar = profil kapısı). İkon-tek
+            // yüzey: ekran okuyucu sekmenin adını duyar.
+            Pressable(
+              onTap: onAvatarTap,
+              semanticLabel: l10n.tabProfile,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RythoColors.primaryGradient,
                 ),
-                boxShadow: [
-                  BoxShadow(color: RythoColors.goldGlow, blurRadius: 14),
-                ],
+                child: CircleAvatar(
+                  radius: 25,
+                  backgroundColor: RythoColors.inkLight,
+                  backgroundImage:
+                      photoUrl != null ? NetworkImage(photoUrl!) : null,
+                  child: photoUrl == null
+                      ? Text('☽', style: RythoText.display(20))
+                      : null,
+                ),
               ),
-              child: const Icon(Icons.auto_stories_rounded,
-                  size: 19, color: RythoColors.onGradient),
             ),
+            const Spacer(),
+            // Günlüğüm kartın sağ üst köşesinde: ekranın en sabit yeri
+            // (sahip, 2026-10-16) kart içinde de aynı köşe. Dolu degrade
+            // değil cam düğme — kartın kendisi zaten ışıklı, ikinci bir
+            // parlak yüzey göz için yarışırdı.
+            Tooltip(
+              message: l10n.diaryTitle,
+              child: Pressable(
+                semanticLabel: l10n.diaryTitle,
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const DiaryScreen())),
+                child: Container(
+                  width: _kGunlukDugmesi,
+                  height: _kGunlukDugmesi,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(RythoRadius.md),
+                    border:
+                        Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                  ),
+                  child: const RythoIkonu(RythoIkon.gunluk,
+                      boyut: 22, renk: RythoColors.parchment),
+                ),
+              ),
+            ),
+          ]),
+          const SizedBox(height: RythoSpace.md),
+          Text(greeting, style: RythoType.caption),
+          Text(name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: RythoText.display(28, w: FontWeight.w600)),
+          const SizedBox(height: RythoSpace.md),
+          // Hesap durumu kendi satırında. `Wrap`: büyük yazı ölçeğinde iki
+          // hap yan yana sığmazsa alt satıra geçer, taşmaz.
+          Wrap(
+            spacing: RythoSpace.sm,
+            runSpacing: RythoSpace.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (hapVar) const PlusUstHap(),
+              // Bakiye hapı (U1): ekonomi ana ekranda her an görünür;
+              // dokununca mağaza açılır (Duolingo mücevher sayacı modeli).
+              const TokenChip(),
+            ],
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
+
+/// Günlük düğmesinin kenarı: 44'lük dokunma tabanının üstünde.
+const double _kGunlukDugmesi = 46;
 
 class _SignalsSection extends ConsumerStatefulWidget {
   const _SignalsSection();
@@ -803,6 +822,10 @@ class _SignalsSection extends ConsumerStatefulWidget {
 }
 
 class _SignalsSectionState extends ConsumerState<_SignalsSection> {
+  /// Sinyal rayını dışarıdan bir karta götürür (bildirim niyeti, "önemli
+  /// gün" dokunuşu).
+  final _ray = KartRayiDenetleyici();
+
   /// KA5: sabah bildirimi niyeti bir kez işlenir — sinyaller yüklendiğinde
   /// ilgili kartın "Neye dayanıyor?" sayfası kendiliğinden açılır.
   void _dailyNiyetiIsle(List<Map<String, dynamic>> sinyaller) {
@@ -830,6 +853,11 @@ class _SignalsSectionState extends ConsumerState<_SignalsSection> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // Önce ray o karta: kart rayda ekran DIŞINDA olabilir ve sayfa
+      // kapanınca kullanıcı başka bir kartın önünde kalırdı. Bu çağrı günün
+      // otomatik turunu da bitirir — bildirimle gelenin önünden kart
+      // kaydırılmaz.
+      _ray.karta(indeks);
       _sinyalDayanaginiAc(context, sinyaller[indeks]);
     });
   }
@@ -859,18 +887,37 @@ class _SignalsSectionState extends ConsumerState<_SignalsSection> {
     final sinyaller = _hazirSinyaller(durum);
     if (sinyaller.isNotEmpty &&
         ref.read(pendingNotificationProvider)?.type == 'daily') {
-      _dailyNiyetiIsle(sinyaller);
+      // Bir kare SONRA: işleyici niyeti tüketiyor (`clear()`) ve build
+      // içinden sağlayıcı değiştirmek Riverpod'da yasak — hata ayıklamada
+      // fırlıyordu, yayında aynı karede niyeti dinleyen kabuğu tutarsız
+      // bırakırdı. Bu dal sinyaller bölüm kurulmadan ÖNCE hazırsa koşar
+      // (ölçüldü: bildirim testi). Kare içinde niyeti dinleyici tüketmişse
+      // işleyici kendi kapısında (`niyet == null`) döner.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _dailyNiyetiIsle(sinyaller);
+      });
     }
 
     // Üç hâl ayrı (G1): iskelet / hata kartı + tekrar dene / veri. Tekrar
     // dene KAYNAĞI geçersiz kılar — sinyaller `signalsDataProvider`dan
     // türetiliyor, türevi tek başına tazelemek aynı düşmüş cevabı okurdu.
+    // Raydaki kartın boyu yazı ölçeğiyle büyür; iskelet sabit kalsaydı
+    // veri gelince altındaki her şey zıplardı.
+    final iskelet = MediaQuery.textScalerOf(context).scale(118);
+    final parmakIzi =
+        ref.watch(signalsDataProvider).value?['fingerprint'] as String? ?? '';
     return AsyncBolum<List<Map<String, dynamic>>>(
       durum: durum,
       onRetry: () => ref.invalidate(signalsDataProvider),
-      iskeletYuksekligi: 118,
+      iskeletYuksekligi: iskelet,
       bosMu: (s) => s.isEmpty,
-      veri: (s) => _SinyalListesi(sinyaller: s),
+      veri: (s) => _SinyalListesi(
+        sinyaller: s,
+        ray: _ray,
+        parmakIzi: parmakIzi,
+        // Kabuk gizli sekmeleri canlı tutuyor; tur yalnız Gökyüzü öndeyken.
+        etkin: ref.watch(shellTabProvider) == 0,
+      ),
     );
   }
 }
@@ -880,21 +927,40 @@ class _SignalsSectionState extends ConsumerState<_SignalsSection> {
 /// Etiket `SectionHeader` DEĞİL: sayfanın tek başlığı "Bugün" (bkz.
 /// [SkyScreen]); bu satır onun altındaki bir alt bölümün adı ve etiket
 /// rolünde çizilir. Sağında en yakın önemli gün: kartlarda tarih zaten
-/// geçiyor, bu satır güne tek bakışta çapa atar.
+/// geçiyor, bu satır güne tek bakışta çapa atar — ve dokunulunca o günün
+/// kartına götürür (kart rayda ekran dışında olabilir).
+///
+/// Kartlar yatay rayda (2026-12-19): alt alta üç kart "Sana özel"i ekranın
+/// altına itiyordu. Sıra DEĞİŞMEDİ — okuma yine sinyallerin altında; ray
+/// yalnız aradaki mesafeyi kısaltır.
 class _SinyalListesi extends StatelessWidget {
-  const _SinyalListesi({required this.sinyaller});
+  const _SinyalListesi({
+    required this.sinyaller,
+    required this.ray,
+    required this.parmakIzi,
+    required this.etkin,
+  });
 
   final List<Map<String, dynamic>> sinyaller;
+  final KartRayiDenetleyici ray;
+
+  /// Sunucunun sinyal parmak izi: rayın kimliği (sinyaller değişince ray
+  /// baştan kurulur) ve günlük turun sürümü (yeni sinyal, yeni tur hakkı).
+  final String parmakIzi;
+  final bool etkin;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tarihler = [
-      for (final s in sinyaller)
-        if (s['exact_on_local'] is String &&
-            (s['exact_on_local'] as String).isNotEmpty)
-          (exactOn: s['exact_on'] as String? ?? '',
-           local: s['exact_on_local'] as String),
+      for (var i = 0; i < sinyaller.length; i++)
+        if (sinyaller[i]['exact_on_local'] is String &&
+            (sinyaller[i]['exact_on_local'] as String).isNotEmpty)
+          (
+            exactOn: sinyaller[i]['exact_on'] as String? ?? '',
+            local: sinyaller[i]['exact_on_local'] as String,
+            indeks: i,
+          ),
     ]..sort((a, b) => a.exactOn.compareTo(b.exactOn));
 
     return Column(
@@ -915,15 +981,44 @@ class _SinyalListesi extends StatelessWidget {
               children: [
                 Text(l10n.signalsSection, style: RythoType.label),
                 if (tarihler.isNotEmpty)
-                  Text('✦ ${l10n.signalUpcoming(tarihler.first.local)}',
-                      style: RythoType.caption
-                          .copyWith(color: RythoColors.gold)),
+                  Semantics(
+                    button: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => ray.karta(tarihler.first.indeks),
+                      // Dikey dolgu dokunma hedefi için (≥24 dp); metin
+                      // satırı aynı yerde kalır.
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: RythoSpace.xs,
+                        ),
+                        child: Text(
+                          '✦ ${l10n.signalUpcoming(tarihler.first.local)}',
+                          style: RythoType.caption.copyWith(
+                            color: RythoColors.gold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
         ),
-        for (final sinyal in sinyaller) _SignalCard(sinyal: sinyal),
-        const SizedBox(height: RythoSpace.sm),
+        KartRayi(
+          key: ValueKey(parmakIzi),
+          denetleyici: ray,
+          otomatik: OtomatikGecis(
+            anahtar: 'gok',
+            surum: parmakIzi,
+            etkin: etkin,
+            bekleme: (i) => okumaSuresi(_sinyalCumlesi(sinyaller[i])),
+          ),
+          kartlar: [
+            for (final sinyal in sinyaller) _SignalCard(sinyal: sinyal),
+          ],
+        ),
+        const SizedBox(height: RythoSpace.xs),
       ],
     );
   }
@@ -940,11 +1035,8 @@ class _SinyalListesi extends StatelessWidget {
 void _sinyalDayanaginiAc(BuildContext context, Map<String, dynamic> sinyal) {
   final l10n = AppLocalizations.of(context);
   // Sayfaya karttaki CÜMLE de gider (R3-1): kullanıcı "neye dayanıyor"
-  // sorusunu abone yorumuna sorduysa sayfa o cümleyle açılmalı.
-  final insight = sinyal['insight'] as String?;
-  final kartCumlesi = (insight != null && insight.isNotEmpty)
-      ? insight
-      : (sinyal['headline'] as String? ?? '');
+  // sorusunu karttaki yoruma sorduysa sayfa o cümleyle açılmalı.
+  final kartCumlesi = _sinyalCumlesi(sinyal);
   showSignalBasisSheet(
     context,
     {...sinyal, 'card_text': kartCumlesi},
@@ -962,8 +1054,26 @@ void _sinyalDayanaginiAc(BuildContext context, Map<String, dynamic> sinyal) {
   );
 }
 
-/// Tek sinyal kartı: tema çipi + başlık cümlesi + (varsa) abone yorumu +
-/// "Neden?" — dokunuş dayanak alt-sayfasını açar (R2-S2).
+/// Kartta okunan cümle: yorum ("insight") varsa o, yoksa başlık.
+///
+/// Yorum KA-turundan beri HER katmana üretiliyor (sunucu `/signals`,
+/// abonelik kapısı yok); başlık şablonu üretim düştüğünde yedek. Kart,
+/// dayanak sayfası ve rayın okuma süresi aynı cümleye bakar — biri yorumu
+/// öteki başlığı okusaydı sayfa karttakinden başka bir cümleyle açılırdı.
+String _sinyalCumlesi(Map<String, dynamic> sinyal) {
+  final insight = sinyal['insight'] as String?;
+  return (insight != null && insight.isNotEmpty)
+      ? insight
+      : (sinyal['headline'] as String? ?? '');
+}
+
+/// Tek sinyal kartı (raydaki biçim, 2026-12-19): tema madalyonu + tema adı
+/// ve altında zamanlama, cümle, dipte "Neye dayanıyor? →". Dokunuş dayanak
+/// alt-sayfasını açar (R2-S2).
+///
+/// Tema rengi (sahip kararı, [kThemeColors]) YALNIZ madalyonda ve köşe
+/// halesinde: renk temayı söyler, iyi/kötüyü değil. Tema adı her temada
+/// lila kalır — dört farklı renkte ad, dört farklı "önem" gibi okunurdu.
 class _SignalCard extends StatelessWidget {
   const _SignalCard({required this.sinyal});
 
@@ -973,53 +1083,101 @@ class _SignalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final tema = sinyal['theme'] as String? ?? 'inner';
-
-    // Kartın metni GÜNDELİK dildedir (R2-S6). Abonede LLM yorumu, ücretsiz
-    // katmanda tema+ton şablonu — ikisi de "hayatında ne oluyor" anlatır.
+    final renk = kThemeColors[tema] ?? RythoColors.lilac;
+    // Kartın metni GÜNDELİK dildedir (R2-S6) — "hayatında ne oluyor".
     // "Kiron natal Venüs ile üçgen" cümlesi buradan kalktı; teknik dayanak
     // "Neye dayanıyor?" sayfasında, kendi başlığı altında duruyor.
-    final insight = sinyal['insight'] as String?;
-    final metin = (insight != null && insight.isNotEmpty)
-        ? insight
-        : (sinyal['headline'] as String? ?? '');
+    final metin = _sinyalCumlesi(sinyal);
     final zaman = sinyal['timing_local'] as String?;
+    // Köşedeki soluk glif: sinyali doğuran gezen gezegen. Ad tablolarda
+    // yoksa ÇİZİLMEZ — tahmini bir glif, ölçülmemiş bir dayanak olurdu.
+    final transit = sinyal['transit'] as String?;
+    final glif = kPlanetTextGlyphs[transit] ?? kExtraPointGlyphs[transit];
 
     return GlassPanel(
-      margin: const EdgeInsets.symmetric(
-          horizontal: RythoSpace.lg, vertical: RythoSpace.xs),
+      margin: EdgeInsets.zero,
       padding: const EdgeInsets.all(RythoSpace.md),
+      // Raydaki kartlar eşit boyda; eylem satırı kartın DİBİNE oturur.
+      dikeyDoldur: true,
+      // Tema ışığı (sahip kararı 2026-12-20): kart kendi rengiyle köşeden
+      // aydınlanır — koyu zeminde kartlar birbirinden ve zeminden ayrılsın.
+      vurgu: renk,
       onTap: () => _sinyalDayanaginiAc(context, sinyal),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Tema başlığı: kullanıcı bir bakışta "bu kariyer mi ilişki mi"
-        // sorusunu cevaplayabilmeli — ikon + büyük ad, silik değil.
-        Row(children: [
-          Text(kThemeIcons[tema] ?? '✦', style: RythoText.emoji(15)),
-          const SizedBox(width: RythoSpace.sm),
-          Expanded(
-            child: Text(sinyal['theme_local'] as String? ?? '',
-                style: RythoText.display(13.5,
-                    w: FontWeight.w700, color: RythoColors.lilac)),
-          ),
-          if (zaman != null && zaman.isNotEmpty)
-            // Zamanlama etiketi ("15 Eylül günü netleşiyor") uzun ve dile
-            // bağlı: dar ekranda tema adıyla birlikte satırı taşırıyordu.
-            // Flexible + sağa hizalı iki satır: tema adı da etiketi de
-            // okunur kalır, kart genişlemez. Caption, mono değil: bir
-            // tarih cümlesi, ölçüm değeri değil.
-            Flexible(
-              child: Text(zaman,
-                  textAlign: TextAlign.end,
-                  maxLines: 2,
-                  style: RythoType.caption.copyWith(color: RythoColors.gold)),
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.passthrough,
+        children: [
+          if (glif != null)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: ExcludeSemantics(
+                child: Text(
+                  glif,
+                  style: RythoText.glyph(
+                    40,
+                    color: renk.withValues(alpha: 0.2),
+                  ),
+                ),
+              ),
             ),
-        ]),
-        const SizedBox(height: RythoSpace.sm),
-        Text(metin, style: RythoType.body),
-        const SizedBox(height: RythoSpace.sm),
-        // Oklu davet: takvim gün kartıyla AYNI yazım ve ölçü.
-        Text('${l10n.signalWhy} →',
-            style: RythoType.caption.copyWith(fontWeight: FontWeight.w600)),
-      ]),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  KartMadalyonu(
+                    ikon: kThemeIkonlari[tema] ?? RythoIkon.icDunya,
+                    renk: renk,
+                    isikli: true,
+                  ),
+                  const SizedBox(width: RythoSpace.sm),
+                  // Tema adı ve zamanlama ALT ALTA: yan yana iken dar kartta
+                  // zamanlama iki satıra kırpılıyordu (`maxLines: 2`, sessiz).
+                  // Tarih cümlesi kırpılmaz; caption, mono değil — bir tarih
+                  // cümlesi, ölçüm değeri değil.
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          sinyal['theme_local'] as String? ?? '',
+                          // Tema adı kendi renginin açığında: ışıklı köşede
+                          // duruyor, saf tema rengi orada ≥ 4,5:1 tutmuyor
+                          // (`kontrast_test`, tema başlığı).
+                          style: RythoText.display(
+                            13.5,
+                            w: FontWeight.w700,
+                            color: temaBaslikRengi(renk),
+                          ),
+                        ),
+                        if (zaman != null && zaman.isNotEmpty) ...[
+                          const SizedBox(height: RythoSpace.xxs),
+                          Text(
+                            zaman,
+                            style: RythoType.caption.copyWith(
+                              color: RythoColors.gold,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: RythoSpace.sm),
+              Text(metin, style: RythoType.body),
+              const SizedBox(height: RythoSpace.sm),
+              const Spacer(),
+              // Oklu davet: takvim gün kartıyla AYNI yazım ve ölçü.
+              Text(
+                '${l10n.signalWhy} →',
+                style: RythoType.caption.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

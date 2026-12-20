@@ -18,6 +18,8 @@ import 'package:rytho/theme/rytho_tokens.dart';
 import 'package:rytho/widgets/common.dart';
 import 'package:rytho/widgets/glass.dart';
 import 'package:rytho/widgets/nebula_widgets.dart' show Pressable;
+import 'package:rytho/widgets/basis_sheet.dart' show kThemeColors;
+import 'package:rytho/widgets/rytho_ikon.dart';
 
 /// R5-6'nin degismezleri: ana ekrandaki 30 gunluk takvim seridi ve
 /// ucretsiz katmanin DURUST teaser'i.
@@ -199,6 +201,25 @@ void main() {
       expect(CalendarStrip.gunSayisi, 30);
     });
 
+    testWidgets('dolu gün temasını sinyal kartıyla AYNI çizim ve renkte '
+        'taşır; emoji yok', (tester) async {
+      await tester.pumpWidget(_sar(
+        const Scaffold(body: CalendarStrip()),
+        overrides: [
+          transitCalendarProvider.overrideWith((ref) async => {
+                'events': [_acikOlay()],
+              }),
+        ],
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final ikon = tester.widget<RythoIkonu>(find.byType(RythoIkonu));
+      expect(ikon.ikon, RythoIkon.iliskiler);
+      expect(ikon.renk, kThemeColors['relationships']);
+      expect(find.text('❤️'), findsNothing);
+    });
+
     testWidgets('veri yoksa şerit HİÇ çizilmez', (tester) async {
       // Bölüm kendi kendini gizler; ana ekran şeritsiz de ayakta kalmalı.
       await tester.pumpWidget(_sar(
@@ -287,6 +308,12 @@ void main() {
 
       expect(find.text('İlişkiler'), findsOneWidget);
       expect(find.text('Kariyer'), findsOneWidget);
+      // Başlığın simgesi temanın çizimi (sinyal kartıyla aynı).
+      final cizimler = tester
+          .widgetList<RythoIkonu>(find.byType(RythoIkonu))
+          .map((w) => w.ikon)
+          .toSet();
+      expect(cizimler, containsAll([RythoIkon.iliskiler, RythoIkon.kariyer]));
     });
 
     testWidgets('kilit cümlesi sayfada BİR KEZ görünür', (tester) async {
