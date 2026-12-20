@@ -387,9 +387,10 @@ Sıra ve başlıklar (ilk üç kare arama sonucunda görünür):
 | 1 | `01-gokyuzu` | Gökyüzü bugün sana ne diyor? | Gökyüzü, karşılama kartı + içgörü rayı |
 | 2 | `02-dayanak` | Bu cümle nereden geliyor? | "Neye dayanıyor?" alt sayfası, ölçüm tablosu büyütülmüş |
 | 3 | `03-dogum-haritasi` | Doğduğun anın gerçek gökyüzü | Atlas çarkı |
-| 4 | `04-acilar` | Açılar artık anlaşılır | Açılar, ilk kart büyütülmüş |
-| 5 | `05-kisilik` | Astroloji, sade dille | Kişilik, Toprak satırı büyütülmüş |
-| 6 | `06-atlas` | Üç gelenek, tek uygulama | Atlas dizini (Plus karoları kilit + kredi rozetiyle) |
+| 4 | `04-sohbet` | Haritanı bilen bir sohbet | Sohbet: "Bu ay beni ne bekliyor?" ve cevabı |
+| 5 | `05-acilar` | Açılar artık anlaşılır | Açılar, ilk kart büyütülmüş |
+| 6 | `06-kisilik` | Astroloji, sade dille | Kişilik, Toprak satırı büyütülmüş |
+| 7 | `07-atlas` | Üç gelenek, tek uygulama | Atlas dizini (Plus karoları kilit + kredi rozetiyle) |
 
 Üretici: `python3 infra/app-store-gorselleri.py` (Chrome başsız + ffmpeg,
 uygulamanın kendi Sora/Manrope fontları). Ham kareler
@@ -399,16 +400,19 @@ Ham kare çerçeveye yalnız ÖLÇEKLENEREK girer; başlık arka plana yazılır
 "büyütme" aynı karenin değiştirilmemiş bir parçasıdır (yukarıdaki piksel
 kuralı).
 
-Bilerek ALINMAYANLAR: yüz okuma (yalnız cihazda çalışır), Çevrem (başka
-kişilerin adı ve doğum verisi), sohbet (bu hesapta yeni tasarımla bir
-cevap yok; yakalamak için bir mesaj = 1 kredi + canlı backend çağrısı —
-sahip kararı). Ekim yakalamaları (`raw/24-sohbet.png` vb.) ESKİ kredi
-ikonunu taşıyor, yeni setle karıştırılmaz.
+Sohbet karesinin sorusunu sahip simülatörde kendisi yazdı (2026-12-20);
+mesaj ücretsiz günlük haktan düştü, kredi harcanmadı. Cevap modelin o
+anki üretimidir — yeniden yakalanırsa metin değişir. "Haritanı ve bugünün
+gökyüzünü bilerek" iddiasının dayanağı
+`prompt_composer.compose_chat_message` (hafıza + harita + gökyüzü).
 
-⚠️ Karelerde simülatör hesabının görünen adı ve doğum haritası duruyor.
-Ekim yakalamaları "demo hesap" diye kaydedilmiş (`docs/mac-devir.md` C8) ve
-aynı adı gösteriyor; adın kurgusal olduğu depoda başka hiçbir yerde
-yazmıyor. Yüklemeden önce sahip doğrular.
+Bilerek ALINMAYANLAR: yüz okuma (yalnız cihazda çalışır), Çevrem (başka
+kişilerin adı ve doğum verisi). Ekim yakalamaları (`raw/24-sohbet.png`
+vb.) ESKİ kredi ikonunu taşıyor, yeni setle karıştırılmaz.
+
+Karelerdeki ad ("Meltem Doğan") ve doğum haritası simülatördeki DEMO
+hesaba ait: sahip kararı (2026-12-20) — ad jenerik, mağaza görsellerinde
+kullanılabilir.
 
 **Metaveri — Türkçe** (birincil dil; karakter sayıları ölçüldü):
 

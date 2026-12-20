@@ -1166,14 +1166,14 @@ yok).
   nihai kareler henüz yok (sahip Higgsfield'da düzenleyecek). Ad, alt başlık (30), anahtar kelimeler (100), tanıtım metni;
   `docs/store-launch.md` metinleri Play biçiminde. TestFlight için
   gerekmez.
-  → **Üretildi (2026-12-20):** 1.20.0 (56) tasarımından 6 çerçeveli kare,
+  → **Üretildi (2026-12-20):** 1.20.0 (56) tasarımından 7 çerçeveli kare,
   iki boy (`store/app-store/ekran/6.9` 1320x2868 ve `6.3` 1206x2622 —
   Apple'ın sayfası zorunlu grubu *medium* diye yazıyor), üretici
   `infra/app-store-gorselleri.py`; TR metaveri (alt başlık, anahtar
   kelimeler, tanıtım metni, açıklama) `docs/store-launch.md` "App Store
   (iOS)" bölümünde, sınırları ölçülmüş. Ekim karelerinden kullanılan yok
-  (eski kredi ikonu). Yüklenmedi; karelerdeki hesap adının kurgusal olduğu
-  sahip tarafından doğrulanacak.
+  (eski kredi ikonu). Yüklenmedi. Karelerdeki ad ("Meltem Doğan") demo
+  hesabın; sahip kararı 2026-12-20: jenerik ad, kullanılabilir.
 - Sürüm sayfası: **Copyright** (ör. "2026 Mehmet Hanifi Aslan" — takım
   Individual), **Support URL** `https://rytho.app` (TR) /
   `https://rytho.app/en/` (TR sayfası canlıda 200 ve iletişim bağlantısı

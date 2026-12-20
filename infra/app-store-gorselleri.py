@@ -77,15 +77,22 @@ KARELER = [
     dict(ad="03-dogum-haritasi", kaynak="03-dogum-haritasi", ust="DOĞUM HARİTASI",
          baslik="Doğduğun anın<br><em>gerçek</em> gökyüzü",
          alt="Gezegenler, açılar ve dereceler astronomik<br>hesapla çizilir; hazır şablonla değil."),
-    dict(ad="04-acilar", kaynak="06-acilar", ust="AÇILAR",
+    # Sohbet karesi (2026-12-20): soruyu sahip simülatörde kendisi yazdı;
+    # mesaj ücretsiz günlük haktan düştü (kredi 8'de kaldı). Alt satırdaki
+    # "haritanı ve bugünün gökyüzünü" iddiasının dayanağı
+    # `prompt_composer.compose_chat_message` (hafıza + harita + gökyüzü).
+    dict(ad="04-sohbet", kaynak="07-sohbet", ust="SOHBET",
+         baslik="Haritanı bilen<br>bir <em>sohbet</em>",
+         alt="Sorunu yaz; Rytho doğum haritan ve<br>bugünün gökyüzüyle cevap verir."),
+    dict(ad="05-acilar", kaynak="06-acilar", ust="AÇILAR",
          baslik="Açılar artık<br><em>anlaşılır</em>",
          alt="Ana açılar önce sade bir cümleyle anlatılır;<br>teknik ayrıntı hemen altında.",
          cikinti=(97, 417, 1126, 460)),
-    dict(ad="05-kisilik", kaynak="05-kisilik", ust="KİŞİLİK",
+    dict(ad="06-kisilik", kaynak="05-kisilik", ust="KİŞİLİK",
          baslik="Astroloji,<br><em>sade</em> dille",
          alt="Element ve nitelik dengen:<br>önce ne anlama geldiği, sonra sayısı.",
          cikinti=(97, 1196, 1126, 220)),
-    dict(ad="06-atlas", kaynak="04-atlas-dizin", ust="ATLAS",
+    dict(ad="07-atlas", kaynak="04-atlas-dizin", ust="ATLAS",
          baslik="Üç gelenek,<br><em>tek uygulama</em>",
          alt="Batı astrolojisi, BaZi ve I Ching bir arada.<br>Derin okumalar Rytho+ ile açılır."),
 ]
