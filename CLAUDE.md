@@ -1230,6 +1230,14 @@ certificate iOS Distribution"* der — ikincisi sertifika eksikliği DEĞİL:
 dağıtım imzası bulutta, yerel dağıtım sertifikası hiç gerekmedi
 (`docs/mac-devir.md` §4 B10).
 
+→ **Üçüncü iOS paketi (2026-12-20 12:19 +03, sahip onayıyla):** 1.20.0
+(56), `768d719` (kart rayları + karşılama kartı + Rytho ikonları).
+`infra/build-ipa.sh` tam kipi bu kez hesap varken UÇTAN UCA geçti (ön
+8/8, paket 11/11, IPA üretildi); yükleme yine aynı arşivden
+`destination = upload`, yüklemeyle aynı ayarlarla diske alınan kopya
+11/11. "Upload succeeded", aynı SDK uyarısı (26.5); işlenme ve kurulum
+görülmedi. Sonraki iOS paketi **≥57**.
+
 **Hazırlık hükmü (2026-10-23, Mac, `ba6108b`; cihaz yarısı 2026-10-27/28):**
 gerçek cihazda geliştirme testi BAŞLADI (iPad, Profile; iPhone ve cihazda
 Debug ölçülmedi); iç TestFlight ve App Store incelemesi **hazır değil**.

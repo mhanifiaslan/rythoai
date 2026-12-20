@@ -366,6 +366,132 @@ Sonraki AAB bir cihaza kurulduğunda: `store/play/raw/` kareleri yeniden
 `MSYS_NO_PATHCONV=1`), sonra `python infra/store-screenshots.py` koşulur ve
 `shot-4`'ün kırpımı 470'ten 240'a geri alınabilir.
 
+### App Store (iOS) — görseller ve metaveri (2026-12-20)
+
+**Görseller** `store/app-store/ekran/` altında, iki boy:
+
+| Klasör | Ölçü | App Store grubu |
+|---|---|---|
+| `6.9/` | 1320×2868 | iPhone, Dynamic Island (large) — 17 Pro Max vb.; isteğe bağlı |
+| `6.3/` | 1206×2622 | iPhone, Dynamic Island (medium) — **ZORUNLU** grup |
+
+Apple'ın ekran görüntüsü sayfası (okundu 2026-12-20) yalnız iPhone
+uygulaması için zorunlu grubu *medium* diye yazıyor ve büyük kümenin onun
+yerine geçtiğini açıkça söylemiyor. O yüzden iki boy da üretildi. Biçim:
+alfa kanalsız PNG, grup başına 1–10 kare.
+
+Sıra ve başlıklar (ilk üç kare arama sonucunda görünür):
+
+| # | Kare | Başlık | Ham yakalama |
+|---|---|---|---|
+| 1 | `01-gokyuzu` | Gökyüzü bugün sana ne diyor? | Gökyüzü, karşılama kartı + içgörü rayı |
+| 2 | `02-dayanak` | Bu cümle nereden geliyor? | "Neye dayanıyor?" alt sayfası, ölçüm tablosu büyütülmüş |
+| 3 | `03-dogum-haritasi` | Doğduğun anın gerçek gökyüzü | Atlas çarkı |
+| 4 | `04-acilar` | Açılar artık anlaşılır | Açılar, ilk kart büyütülmüş |
+| 5 | `05-kisilik` | Astroloji, sade dille | Kişilik, Toprak satırı büyütülmüş |
+| 6 | `06-atlas` | Üç gelenek, tek uygulama | Atlas dizini (Plus karoları kilit + kredi rozetiyle) |
+
+Üretici: `python3 infra/app-store-gorselleri.py` (Chrome başsız + ffmpeg,
+uygulamanın kendi Sora/Manrope fontları). Ham kareler
+`store/app-store/raw/2026-12-20/` (git dışı), iPhone 17 Pro Max simülatörü,
+iOS 26.5, `simctl status_bar` ile 09:41 / tam pil, 1.20.0 (56) tasarımı.
+Ham kare çerçeveye yalnız ÖLÇEKLENEREK girer; başlık arka plana yazılır,
+"büyütme" aynı karenin değiştirilmemiş bir parçasıdır (yukarıdaki piksel
+kuralı).
+
+Bilerek ALINMAYANLAR: yüz okuma (yalnız cihazda çalışır), Çevrem (başka
+kişilerin adı ve doğum verisi), sohbet (bu hesapta yeni tasarımla bir
+cevap yok; yakalamak için bir mesaj = 1 kredi + canlı backend çağrısı —
+sahip kararı). Ekim yakalamaları (`raw/24-sohbet.png` vb.) ESKİ kredi
+ikonunu taşıyor, yeni setle karıştırılmaz.
+
+⚠️ Karelerde simülatör hesabının görünen adı ve doğum haritası duruyor.
+Ekim yakalamaları "demo hesap" diye kaydedilmiş (`docs/mac-devir.md` C8) ve
+aynı adı gösteriyor; adın kurgusal olduğu depoda başka hiçbir yerde
+yazmıyor. Yüklemeden önce sahip doğrular.
+
+**Metaveri — Türkçe** (birincil dil; karakter sayıları ölçüldü):
+
+| Alan | Sınır | Metin |
+|---|---|---|
+| Ad | 30 | `Rytho` (kayıtlı ad, 2026-11-09) |
+| Alt başlık | 30 | `Gerçek gökyüzü, kişisel okuma` |
+| Anahtar kelimeler | 100 | `astroloji,doğum haritası,burç,yükselen,natal,transit,bazi,i ching,ay evresi,horoskop,yıldız` |
+| Destek URL'si | — | `https://rytho.app` |
+| Gizlilik politikası URL'si | — | `https://rytho.app/legal/gizlilik.html` |
+
+Anahtar kelimelerde ad ve alt başlıktaki kelimeler (Rytho, gökyüzü,
+kişisel, okuma) TEKRARLANMAZ — Apple onları zaten dizinler. "Fal"
+yazılmaz (U19, 4.3(b) savunması); "tarot" yazılmaz (uygulamada yok).
+
+**Tanıtım metni** (170; sürüm incelemesi olmadan değiştirilebilir):
+
+```
+Günün içgörüleri artık kartlarda ve her biri neye dayandığını tek dokunuşla gösterir. Yeni hesaplar ilk 3 gün Rytho+'ı kartsız dener; otomatik ücretlendirme yok.
+```
+
+**Açıklama:**
+
+```
+Rytho, doğum haritanı astronomik hesapla çözen ve gökyüzünü her gün senin için takip eden kişisel astroloji rehberidir.
+
+HER GÜN SANA ÖZEL
+• Bugünün içgörüleri: doğum haritan bugünün gökyüzüyle karşılaştırılır; iç dünya, ilişkiler, kariyer gibi temalarda kısa ve sade kartlar.
+• Neye dayanıyor?: her kartın altında hangi gezegenin, hangi açıyla, kaç derecelik orbla geldiği yazar.
+• Günlük burç yorumları, hikâye görünümü ve paylaşılabilir kartlar.
+
+DOĞUM HARİTAN
+• Çark, yerleşimler ve açılar Swiss Ephemeris ile hesaplanır; hazır şablonla değil.
+• Ana açılar önce sade bir cümleyle anlatılır, teknik ayrıntı altında durur.
+• Kişilik ekranı element ve nitelik dengeni "8 ana noktadan kaçı" diye gösterir.
+• Şu an gökyüzünde: ay evresi, retrolar ve günün açıları.
+
+ZAMAN VE DİĞER GELENEKLER (Rytho+)
+• Yıl haritası (güneş dönüşü) ve iç mevsim (ilerlemiş Ay ve yaşam yayı).
+• BaZi (Çin dört sütun), I Ching ve doğum heksagramı.
+• Yüz okuma: fotoğrafın sunucuya gönderilmez; cihazında ölçülen oranlar kullanılır.
+
+SOHBET
+Haritanı bilen ve konuştuklarınızı hatırlayan bir rehber.
+
+ÇEVREN
+Arkadaşlarınla seri ve hazır tepkiler; serbest mesajlaşma yok. Eşini, çocuğunu, yakınlarını ekle; aranızdaki bağın ölçümünü gör. Puan verilmez.
+
+ÜCRETSİZ KULLANIM
+Günlük burç yorumları, günün içgörüleri, canlı gökyüzü, doğum haritası çarkın, yerleşimlerin ve açıların, arkadaş listesi, seri ve hazır tepkiler, günde 5 sohbet mesajı ve bir kişi ekleme hakkı.
+
+RYTHO+ (aylık abonelik)
+Kişiye özel günlük okuma, tam natal rapor, yıl haritası, iç mevsim, BaZi, I Ching, doğum heksagramı, yüz okuma, arkadaşla günlük ikili okuma, 10 kişilik çevre ve ayda 100 kredi. Derin okumalar kredi kullanır. Satın alınan ek kredi yanmaz.
+Yeni hesaplar ilk 3 gün Rytho+ özelliklerini kart bilgisi vermeden dener; deneme bitince otomatik ücretlendirme olmaz.
+Ödeme, satın alma onaylandığında Apple Kimliği hesabından alınır. Abonelik, dönem bitiminden en az 24 saat önce kapatılmazsa otomatik yenilenir. Aboneliğini App Store hesap ayarlarından yönetebilir ve iptal edebilirsin.
+
+DÜRÜSTLÜK
+Ölçülmeyen söylenmez: doğum saatini bilmiyorsan yükselen burcun ve evlerin hesaplanmaz ve bu sana açıkça söylenir. Yorumlar eğlence ve kişisel içgörü amaçlıdır; tıbbi, hukuki, finansal veya psikolojik tavsiye niteliği taşımaz. Uygulamada reklam yoktur.
+
+Kullanım Şartları: https://rytho.app/legal/kullanim.html
+Gizlilik Politikası: https://rytho.app/legal/gizlilik.html
+```
+
+Doğrulananlar (2026-12-20): ücretsiz sohbet günde 5 (`entitlements.py`
+`FREE_CHAT_PER_DAY`), deneme 3 gün (`TRIAL_DAYS`), aylık 100
+(`MONTHLY_TOKEN_ALLOWANCE`, `test_belge_tarifesi` bekçisi), ücretsiz/Plus
+ayrımı `docs/ozellikler.md` §8, yüz görüntüsü §10, iki hukuk sayfası
+canlıda gerçek başlıklarıyla. "Bedel harcamadan önce görünür" cümlesi
+BİLEREK yok: `test_honesty` (`TestJetonIddialari`) bir tur boyunca bu
+iddianın yalnız İ Ching'de doğru olduğunu ölçtü; rozetin her yüzeyde
+olduğu yeniden ölçülmeden yazılmaz. Abonelik paragrafının son cümlesi Apple'ın 3.1.2 standart bildirimi.
+"Kullanım Şartları" bağlantısı açıklamada çünkü EULA kararı (C5) açık: (a)
+seçilirse bu satır yeter, (b) seçilirse EULA alanı ayrıca doldurulur.
+
+**"Yenilikler"** alanı ilk sürümde YOKTUR (App Store yalnız güncellemede
+sorar).
+
+**TestFlight "What to Test" — 1.20.0 (56):**
+
+```
+Yeni tasarım: Gökyüzü'nde karşılama kartı (adın, Rytho+ ve kredi aynı yerde), tema ışıklı içgörü kartları ve kaydırılabilir kart rayları; Atlas'ta yeni çizgi ikonlar ve kalkık karolar. Bakılacaklar: başlıkta Rytho+ ve kredi aynı satırda mı, kartlar kaydırılınca gölge kesiliyor mu, günlük düğmesi sağ üstte mi, metinler taşıyor mu.
+```
+
 ### Google Play
 
 - Kategori: **Yaşam Tarzı** (KL-turu kararı — kategori standardı;

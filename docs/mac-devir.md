@@ -288,7 +288,7 @@ bağlı değil — aşağıda.)*
 | Aşama | Hazır mı | Kalan engel |
 |---|---|---|
 | **A** — cihazda Debug | **Kısmen** — cihaz ölçümlerinin bir kısmı iPad'de **Profile** kipte yapıldı (2026-10-27/28, A8) | Kalkan engeller: cihaz (iPad) takımda kayıtlı, geliştirme profili var (A3); App ID yetkileri profilde, Apple sağlayıcısı çalışıyor (A2, A4). Kalan, ölçülmedi: iPhone, Debug kipte cihaz (A6 sabit jetonu cihazda ölçülmedi), cihazda push (A5 yalnız sahip beyanı), kamera reddi, telefon doğrulaması ve A8 listesinin geri kalanı. Universal Link canlı AASA bayat olduğu için ölçülemez |
-| **B** — iç TestFlight | **Yüklendi, kurulum ölçülmedi** (2026-12-07) — 1.20.0 (54), `6a4c47c`, dağıtım imzalı, kapılar 11/11; App Store Connect yüklemeyi kabul etti, işlenme sonucu ve TestFlight kurulumu bu Mac'ten görülmedi (B10). İkinci paket 2026-12-14: 1.20.0 (55), `95174f3`, kapılar 11/11, "Upload succeeded" (B10) | Kalan: iç gruba testçi ekleme (sahip), TestFlight kurulumunda B10 doğrulama listesi. *(Aşağıdaki eski metin 2026-10-28 hâlidir; `appl_`, App Store Connect kaydı ve dağıtım imzası 2026-11-09 ile 2026-12-07 arasında kapandı.)* Gerçek `appl_` anahtarı yok (bugünkü `test_`: U05 kod ağıyla Release açılışta çökmez ama satın alma kapalı çıkar, `infra/build-ipa.sh` paketi durdurur); U05'in kalanı (ilk imzalı IPA, derleme numarası kararı); App Store Connect kaydı ölçülemedi (yerelde `APPSTORE_APP_ID` yok); dağıtım sertifikası bu Mac'te hâlâ 0 (2026-10-28). App Attest: geliştirme imzalı Profile paketinde iPad'de kabul edildi (B2) — dağıtım imzalı (TestFlight) paketle **ölçülmedi**. Takımda kayıtlı cihaz: iPad (A3; geliştirme profili 1 cihaz taşıyor, portal ekranı görülmedi) — B9'un cihaz önkoşulu karşılandı. **Engel değil, önerilir:** kurallar + backend deploy'u ("Deploy bağımlılıkları" 1) — yapılmazsa onay kaydı satırı "bekliyor" kalır |
+| **B** — iç TestFlight | **Yüklendi, kurulum ölçülmedi** (2026-12-07) — 1.20.0 (54), `6a4c47c`, dağıtım imzalı, kapılar 11/11; App Store Connect yüklemeyi kabul etti, işlenme sonucu ve TestFlight kurulumu bu Mac'ten görülmedi (B10). İkinci paket 2026-12-14: 1.20.0 (55), `95174f3`, kapılar 11/11, "Upload succeeded" (B10). Üçüncü paket 2026-12-20: 1.20.0 (56), `768d719`, kapılar 11/11, "Upload succeeded" (B10) | Kalan: iç gruba testçi ekleme (sahip), TestFlight kurulumunda B10 doğrulama listesi. *(Aşağıdaki eski metin 2026-10-28 hâlidir; `appl_`, App Store Connect kaydı ve dağıtım imzası 2026-11-09 ile 2026-12-07 arasında kapandı.)* Gerçek `appl_` anahtarı yok (bugünkü `test_`: U05 kod ağıyla Release açılışta çökmez ama satın alma kapalı çıkar, `infra/build-ipa.sh` paketi durdurur); U05'in kalanı (ilk imzalı IPA, derleme numarası kararı); App Store Connect kaydı ölçülemedi (yerelde `APPSTORE_APP_ID` yok); dağıtım sertifikası bu Mac'te hâlâ 0 (2026-10-28). App Attest: geliştirme imzalı Profile paketinde iPad'de kabul edildi (B2) — dağıtım imzalı (TestFlight) paketle **ölçülmedi**. Takımda kayıtlı cihaz: iPad (A3; geliştirme profili 1 cihaz taşıyor, portal ekranı görülmedi) — B9'un cihaz önkoşulu karşılandı. **Engel değil, önerilir:** kurallar + backend deploy'u ("Deploy bağımlılıkları" 1) — yapılmazsa onay kaydı satırı "bekliyor" kalır |
 | **C** — App Store incelemesi | **Hayır** | IAP + sözleşmeler, inceleme notları, gizlilik etiketi, yaş derecesi, 6,9" ekran görüntüleri, EULA kararı; canlı gizlilik metni eski (hosting kilidi); kurallar + backend deploy'u (engellemenin sunucu kapıları canlıda değil — çıkarım; canlı kurallar ölçülemedi); iOS 27 gezintisi kayıtlı değil (simülatörde kuruldu ve açıldı); iPad uyumluluk kipi gerçek iPad'de (iPadOS 17.5.1) kısmen gezildi, klavye ve paylaşım sayfası ölçülmedi (C11) |
 
 ### Aşama A — gerçek iPhone'da debug testi (`flutter run`, Debug kip)
@@ -928,8 +928,19 @@ sayımı atlıyordu.)*
   "Update to recommended settings" önerisi `project.pbxproj`'i
   değiştirebilir. Hesap varken betiğin tam kipi yeniden KOŞMADI
   (ölçülmedi).
+- → **Üçüncü paket yüklendi (2026-12-20 12:19 +03, sahip onayıyla):**
+  1.20.0 (56), `768d719` (kart rayları, karşılama kartı, Rytho ikonları).
+  `infra/build-ipa.sh` tam kipi hesap varken ilk kez uçtan uca geçti: ön
+  kapılar 8/8, Flutter'ın kendi dışa aktarımı (`manageAppVersionAndBuildNumber
+  = true`) paket kapılarında 11/11, derleme numarası 56 kaldı (ölçüldü).
+  Yükleme yine aynı arşivden: Flutter'ın `ExportOptions.plist`'inde yalnız
+  `destination = upload` ve `manageAppVersionAndBuildNumber = false`
+  değişti; aynı ayarlarla (`destination = export`) diske alınan kopya
+  `--yalniz-denetle` 11/11. "Upload succeeded", aynı SDK uyarısı (26.5).
+  İşlenme sonucu ve TestFlight kurulumu bu Mac'ten görülmedi.
 - ⚠️ iOS'ta 54 artık KULLANILDI: bir sonraki iOS yüklemesi en az 55.
-  → 55 de kullanıldı (2026-12-14): sonraki iOS paketi **≥56**. pubspec
+  → 55 de kullanıldı (2026-12-14): sonraki iOS paketi **≥56**.
+  → 56 da kullanıldı (2026-12-20): sonraki iOS paketi **≥57**. pubspec
   `1.20.0+55`'te bırakıldı (Android 54 ve 55'i hiç kullanmadı; numara
   kararı B8'e göre sahibin).
   Android 54 aynı commit'ten (`6a4c47c`) derlenirse B8'in koşulu tutar ve
@@ -1155,6 +1166,14 @@ yok).
   nihai kareler henüz yok (sahip Higgsfield'da düzenleyecek). Ad, alt başlık (30), anahtar kelimeler (100), tanıtım metni;
   `docs/store-launch.md` metinleri Play biçiminde. TestFlight için
   gerekmez.
+  → **Üretildi (2026-12-20):** 1.20.0 (56) tasarımından 6 çerçeveli kare,
+  iki boy (`store/app-store/ekran/6.9` 1320x2868 ve `6.3` 1206x2622 —
+  Apple'ın sayfası zorunlu grubu *medium* diye yazıyor), üretici
+  `infra/app-store-gorselleri.py`; TR metaveri (alt başlık, anahtar
+  kelimeler, tanıtım metni, açıklama) `docs/store-launch.md` "App Store
+  (iOS)" bölümünde, sınırları ölçülmüş. Ekim karelerinden kullanılan yok
+  (eski kredi ikonu). Yüklenmedi; karelerdeki hesap adının kurgusal olduğu
+  sahip tarafından doğrulanacak.
 - Sürüm sayfası: **Copyright** (ör. "2026 Mehmet Hanifi Aslan" — takım
   Individual), **Support URL** `https://rytho.app` (TR) /
   `https://rytho.app/en/` (TR sayfası canlıda 200 ve iletişim bağlantısı
