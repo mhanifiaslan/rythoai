@@ -967,6 +967,9 @@ sayımı atlıyordu.)*
   54 `RYTHO_YANMIS_KODLAR`'a eklenmez; Android 54'e bundan sonra kod
   değişikliği girecekse içerik ayrışır — o zaman numara kararı yeniden
   sahibe gider (B8 madde 1).
+  → 58 de kullanıldı (2026-12-21 19:06 +03, `de34710`): ön 8/8, paket
+  11/11, yükleme ayarlı kopya 11/11, "Upload succeeded", aynı SDK uyarısı.
+  Sonraki iOS paketi **≥59**; Android 58 aynı commit'ten (B8).
 - Organizer → Distribute App → App Store Connect → Upload. App Store
   Connect → uygulama → TestFlight → Internal Testing → `+` grup → sahibin
   hesabı. Hesap sahibi iç testçidir; iç grupta **Beta App Review yok**.

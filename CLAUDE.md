@@ -257,10 +257,30 @@ kontrol ve inceleme sonucu; cihazda "Şikayet et". Mağaza girişinde en-US
 çevirisi olup olmadığı da ölçülmedi (sürüm notu kutusunda yalnız
 `<tr-TR>` vardı) — EN kareleri yüklenmeden önce bakılır.
 
-KİLİTLİ kalanlar: adım 8 hosting (57 açık testte yayına çıktığı gün, dal
-kontrolünden sonra), adım 9 eşik (yazılmadı), adım 10 Veri güvenliği.
-Console'da yeni uyarı: "Satıcı durumunuzu Şubat 2027'ye kadar beyan
-edin" (sahip işi).
+**Mac, aynı akşam (2026-12-21):** sahip "Google 57'yi onayladı" dedi →
+adım 8 hosting Mac'ten yapıldı: dal `yuz-okuma-cihaz-usti-olcum`, HEAD
+`bdc8ff7`, `web/` temiz; `npx -y firebase-tools@latest deploy --only
+hosting --project rhytoai` (Mac'te kurulu CLI yok, npx + ADC ile çalıştı).
+Ölçüldü: depodaki 76 dosyanın 76'sı canlıda bayt bayt aynı, AASA
+`292WJ9TP74.ai.rytho` + `/i/*` `/r/*`, gizlilik metni 21 Aralık. Panelin
+Zorunlu güncelleme ekranına girilip bakılmadı (sahip girişi). Sonra
+sahibin bildirdiği kusur onarıldı (`de34710`: "Yaşadığın şehir"
+penceresi "Doğum şehri" etiketi ve "Doğduğun şehrin…" arama cümlesi
+gösteriyordu) ve **iOS 1.20.0 (58) `de34710`'dan** App Store Connect'e
+yüklendi (ön 8/8, paket 11/11, yükleme ayarlı kopya 11/11, "Upload
+succeeded"). **Android 58 de `de34710`'dan derlenir** (B8: aynı numara =
+aynı içerik); `apps/mobile`'a bundan sonra giren her şey 59.
+
+KİLİTLİ kalanlar: adım 9 eşik (yazılmadı — 57 hiçbir Android cihazda
+açılmadan eşik yazmak, 57 bozuksa bütün Android kullanıcılarını bozuk
+pakete kilitler; önce cihazda bakılır), adım 10 Veri güvenliği.
+Console'da yeni uyarı: satıcı (trader) durumu beyanı, son gün **1 Şubat
+2027** (Play Console Yardım, "Trader status declaration"; okundu
+2026-12-21). Karar sahibin: AEA/Birleşik Krallık'ta dağıtım + abonelik
+= büyük olasılıkla tacir (bireysel hesapta telefon VE adres Play'de
+herkese görünür, 1 Mart 2027'den); o bölgelerden çekilirse tacir
+olmayan beyanı mümkün. Yanlış "tacir değil" beyanı küresel kaldırma
+nedeni.
 
 ⚠️ AAB tarayıcı aracıyla YÜKLENEMEZ (araç sınırı 10 MB, paket 115 MB) ve
 depoda Play API kurulumu yok: dosyayı Console'da sahip seçer.
@@ -309,7 +329,8 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
    İsteğe bağlı, deploy'dan önce: şikayet kuralı emülatör denemesi
    (Mac'te 11/11 geçti) — `firebase emulators:exec --only firestore
    --project demo-rytho "backend\.venv\Scripts\python.exe -I
-   tools\sikayet_kural_deneme.py"` (tek satır). Mac'te firebase CLI yok;
+   tools\sikayet_kural_deneme.py"` (tek satır). Mac'te firebase CLI yok
+   (hosting deploy'u `npx -y firebase-tools@latest` + ADC ile yapıldı);
    ölçüm emülatör jar'ı (v1.22.0) JDK 21 ile doğrudan açılarak yapıldı,
    yani bu `emulators:exec` satırı hiç koşturulmadı. Emülatör açılmazsa
    (JDK sürümü vb.) adım atlanır, zorunlu değil. Çıkış 1 verirse deploy
@@ -401,7 +422,7 @@ yetkisiyle karara bağlandı ve metinleri depoya işlendi —
 
 ---
 
-Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+58** (pubspec, 2026-12-21; iOS 54/55/56/57 App Store Connect'te kullanıldı, Android 57 `645c6b2`'den — yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
+Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+58** (pubspec, 2026-12-21; iOS 54/55/56/57/58 App Store Connect'te kullanıldı (58 = `de34710`), Android 57 `645c6b2`'den — yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
 D0–D8 + S1 + cihaz turu 1 + cihaz turu 2 (paylaşım) kodda ve commit'li.
 52'ye çekildi çünkü 51'in Console'a yüklenip yüklenmediği bilinmiyordu —
 yanmış koda çarpmak yüklemeyi durdurur, atlanan kod zarar vermez.
@@ -1415,6 +1436,13 @@ köşe ışığı, ray noktaları, köşe 16). Tam kip ön 8/8 + paket 11/11; ay
 arşivden yükleme ayarlarıyla diske alınan kopya `--yalniz-denetle` 11/11;
 "Upload succeeded", aynı SDK uyarısı (26.5). İşlenme ve kurulum bu
 Mac'ten görülmedi. Sonraki iOS paketi **≥58**.
+
+→ **Beşinci iOS paketi (2026-12-21 19:06 +03, sahip yetkisiyle):** 1.20.0
+(58), `de34710` (21 Aralık hukuk metinleri, İngilizce nokta adları,
+yaşanan şehir etiketi). Tam kip ön 8/8 + paket 11/11; aynı arşivden
+yükleme ayarlarıyla diske alınan kopya 11/11; "Upload succeeded", aynı
+SDK uyarısı (26.5). İşlenme ve kurulum bu Mac'ten görülmedi. Sonraki
+iOS paketi **≥59**.
 
 **Hazırlık hükmü (2026-10-23, Mac, `ba6108b`; cihaz yarısı 2026-10-27/28):**
 gerçek cihazda geliştirme testi BAŞLADI (iPad, Profile; iPhone ve cihazda
