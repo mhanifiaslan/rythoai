@@ -185,104 +185,143 @@ Burada yalnızca konsol tarafını ilgilendiren özet var.
 - Mağaza açıklamasında **sağlık iddiası ("iyileştirir", "şifa") ve kesin
   kehanet dili kullanılmamalı.**
 
-### Mağaza metinleri (KT-turu'nda yazıldı — hazır, kopyalanabilir)
+### Mağaza metinleri — iki mağaza, tek metin (2026-12-21)
 
-**Kısa açıklama** (Play sınırı 80 karakter; bu 60):
+Sahip kararı (2026-12-21): Play ve App Store AYNI görselleri ve AYNI
+metni kullanır; dil sıcak, samimi, konuşur gibi, akademik değil. Bu
+bölüm iki eski kopyanın yerine geçti (Play: Eylül KT/KL turu; App Store:
+2026-12-20). İkisi de sahibin deyişiyle "AI kokuyordu": "hazır şablonla
+değil" karşıtlığı, uzun çizgiyle eklenen ara söz, "DÜRÜSTLÜK / Ölçülmeyen
+söylenmez" başlığı. Sonuncusu lifestyle kararıyla da çelişiyordu
+(CLAUDE.md §6: dayanağı GÖSTER, disiplini ÖVME). Yeni metin görsellerin
+başlık cümlelerini kullanır, böylece galeri ile açıklama aynı sesle
+konuşur.
+
+Açıklamada mağaza adı geçmez ("mağaza hesabın"): aynı metin iki mağazaya
+girer. Ödeme paragrafı Apple 3.1.2'nin standart bildirimidir, Play'de de
+doğrudur. Kullanım Şartları bağlantısı açıklamada çünkü EULA kararı (C5)
+açık: (a) seçilirse bu satır yeter, (b) seçilirse App Store'da EULA alanı
+ayrıca doldurulur.
+
+**Kısa açıklama** (Play, sınır 80; bu 67). Öne çıkan grafiğin alt
+satırıyla harfi harfine aynı (`infra/magaza-gorselleri.py` `ONE_CIKAN`);
+biri değişirse ikisi birlikte değişir, grafik de yeniden basılır:
 
 ```
-Gerçek gökyüzü hesabıyla çalışan kişisel astroloji rehberin.
+Doğum haritanı bilen, gökyüzünü her gün izleyen kişisel astroloğun.
 ```
 
-**Uzun açıklama:**
+**Uzun açıklama** (Play "Tam açıklama" + App Store "Açıklama", sınır
+4000; bu 2648):
 
 ```
-Rytho, doğum haritanı gerçek astronomik verilerle hesaplayan ve gökyüzünü
-her gün senin için takip eden kişisel bir rehberdir.
+Rytho, doğum haritanı bilen ve gökyüzünü her gün senin için izleyen kişisel astroloğun. Haritan, gezegenlerin doğduğun andaki gerçek konumlarından hesaplanır. Rytho her gün bugünün gökyüzüne bakar ve sana özel birkaç cümle yazar.
 
-NELER VAR
-• Doğum haritan: çark, 14 nokta, evler ve açılar — Swiss Ephemeris
-  hesabıyla, hazır şablonla değil.
-• Şu an gökyüzünde: ay evresi, retrolar, günün açıları.
-• Günlük okuma: haritanı bugünün gökyüzüyle birleştiren kişisel yorum.
-• Sohbet: haritanı bilen ve konuştuklarınızı hatırlayan bir rehber.
-• Çevren: eşini, çocuğunu, yakınlarını ekle; aranızdaki ölçülebilir bağı gör.
-• Diğer gelenekler: BaZi (Çin dört sütun), I Ching ve firaset.
+HER GÜN SANA ÖZEL
+• Bugün senin için ne var? İç dünya, ilişkiler, iş gibi konularda kısa ve sade kartlar.
+• Merak edersen nedenini de gör: her kartın hangi gezegene, hangi açıya dayandığını tek dokunuşla açabilirsin.
+• Günlük burç yorumları, hikâye görünümü ve arkadaşlarınla paylaşabileceğin kartlar.
 
-ÜCRETSİZ KULLANIM
-Günlük burç yorumları, canlı gökyüzü, doğum haritası çarkın ve
-yerleşimlerin, arkadaş listesi, seri ve hazır tepkiler, günde 5 sohbet
-mesajı ve bir kişi ekleme hakkı — hesap açman yeterli.
+DOĞUM HARİTAN
+• Çark, yerleşimler ve açılar Swiss Ephemeris ile hesaplanır.
+• Her açı önce sade bir cümleyle anlatılır, derecesi hemen altında durur.
+• Ateş, toprak, hava ve su haritanda nasıl dağılmış, bir bakışta görürsün.
+• Şu an gökyüzünde neler olduğunu da izleyebilirsin: ay evresi, retrolar, günün açıları.
+• Doğum saatini bilmiyorsan yükselen burcun ve evlerin hesaplanmaz. Bunu sana açıkça söyleriz.
 
-RYTHO+ (aylık)
-Kişiye özel günlük okuma, tam natal rapor, yıl haritası, iç takvim, BaZi,
-I Ching, yüz okuma, 10 kişilik çevre kontenjanı ve ayda 100 AI kredisi.
-Yeni hesaplar ilk 3 gün tüm Rytho+ özelliklerini kart bilgisi vermeden
-dener; deneme bitince otomatik ücretlendirme olmaz.
+RYTHO'YA SOR
+Aklındakini sor. Rytho doğum haritanı ve daha önce konuştuklarınızı bildiği için sana göre cevap verir.
 
-DÜRÜSTLÜK
-Ölçülmeyen söylenmez: doğum saatini bilmiyorsan yükselen burcun
-hesaplanmaz ve bu sana açıkça söylenir. Yorumlar eğlence ve kişisel
-içgörü amaçlıdır; tıbbi, hukuki, finansal veya psikolojik tavsiye
-niteliği taşımaz. Uygulamada reklam yoktur.
+ZAMAN VE ÇİN'İN İKİ GELENEĞİ (Rytho+)
+• Yıl haritası (güneş dönüşü) ve iç mevsim (ilerlemiş Ay ve yaşam yayı).
+• BaZi ve I Ching, doğum haritanın hemen yanında. Doğum heksagramın da burada.
+• Yüz okuma: fotoğrafın sunucuya gönderilmez, yalnız cihazında ölçülen oranlar kullanılır.
+
+ARKADAŞLARIN VE YAKINLARIN
+Arkadaşlarınla seri tut, hazır tepkilerle selamlaş. Serbest mesajlaşma yok. Eşini, çocuğunu, yakınlarını ekle; aranızdaki bağın nerede kolay aktığını, nerede emek istediğini gör. Kimseye puan verilmez.
+
+ÜCRETSİZ
+Günlük burç yorumları, günün içgörüleri, canlı gökyüzü, doğum haritanın çarkı, yerleşimleri ve açıları, arkadaş listesi, seri ve hazır tepkiler, günde 5 sohbet mesajı ve bir kişi ekleme hakkı. Hesap açman yeterli.
+
+RYTHO+ (aylık abonelik)
+Kişiye özel günlük okuma, tam natal rapor, yıl haritası, iç mevsim, BaZi, I Ching, doğum heksagramı, yüz okuma, arkadaşınla günlük ikili okuma, 10 kişilik çevre ve ayda 100 kredi. Derin okumalar kredi kullanır; satın aldığın ek krediler yanmaz.
+Yeni hesaplar Rytho+'ı ilk 3 gün kart bilgisi vermeden dener. Deneme bitince otomatik ücretlendirme olmaz.
+Ödeme, satın almayı onayladığında mağaza hesabından alınır. Abonelik, dönem bitmeden en az 24 saat önce kapatılmazsa kendiliğinden yenilenir. Aboneliğini mağaza hesap ayarlarından yönetebilir ve iptal edebilirsin.
+
+Rytho'nun yorumları eğlence ve kendini tanımak içindir; tıbbi, hukuki, finansal ya da psikolojik tavsiye yerine geçmez. Uygulamada reklam yok.
+
+Kullanım Şartları: https://rytho.app/legal/kullanim.html
+Gizlilik Politikası: https://rytho.app/legal/gizlilik.html
 ```
 
-Bu metinler yasak kelime taramasından geçti: "iyileştirir/tedavi/şifa" ve
-kesin kehanet dili YOK; deneme cümlesi sunucu-denemesi gerçeğiyle uyumlu
-(otomatik ücretlendirme İMA EDİLMİYOR); ücretsiz katman listesi koddaki
-kapılarla birebir (I Ching Plus'ta — "günde 1 çekim" YAZILMADI).
+Doğrulananlar (2026-12-21, kod okundu): ücretsiz sohbet günde 5
+(`entitlements.py` `FREE_CHAT_PER_DAY`), deneme 3 gün (`TRIAL_DAYS`),
+ayda 100 kredi (`MONTHLY_TOKEN_ALLOWANCE`, `test_belge_tarifesi`), Plus
+kapıları `require_plus` ile (`api/reports.py`, `api/face_reading.py`); günün içgörüleri `api/astrology.py`'de ve kapısız,
+yani ücretsiz. Ücretsiz/Plus ayrımı `docs/ozellikler.md` §8, yüz
+görüntüsü §10. Yazılmayanlar ve nedeni: "bedel harcamadan önce görünür"
+(`test_honesty` `TestJetonIddialari`), "NASA" ve "bilimsel" (§12b),
+"fal" (U19, 4.3(b)), "tarot" (uygulamada yok). Sağlık iddiası
+("iyileştirir/tedavi/şifa") ve kesin kehanet dili yok.
 
-### Mağaza metinleri — İngilizce (KL-turu)
+### Mağaza metinleri — İngilizce
 
-Türkçenin çevirisi DEĞİL, aynı disiplinle yeniden yazılmış hâli: sağlık
-iddiası ("heal/cure/treat") yok, kesin kehanet dili yok, deneme cümlesi
-sunucu denemesini anlatıyor (otomatik ücretlendirme ima edilmiyor),
-ücretsiz katman listesi koddaki kapılarla birebir.
+Play'in İngilizce (en-US) girişi için; App Store listesi yalnız Türkiye
+ve Türkçe (2026-11-09). Türkçenin kelime kelime çevirisi DEĞİL, aynı
+disiplinle yazılmış hâli: aynı iddialar, aynı sınırlar.
 
 > **Play'in "Yapay zeka ile çevirileri içe aktarın" düğmesini KULLANMA.**
-> Makine çevirisi "ölçülmeyen söylenmez" cümlesini ve deneme ifadesini
-> kolayca kaydırır; beyan ile kodun ayrışması kaldırılma sebebidir.
+> Makine çevirisi deneme cümlesini ve ücretsiz/Plus listesini kolayca
+> kaydırır; beyan ile kodun ayrışması kaldırılma sebebidir.
 
 **App name:** `Rytho AI` (dillerde aynı — marka tutarlılığı)
 
-**Short description** (Play sınırı 80; bu 64):
+**Short description** (Play sınırı 80; bu 73):
 
 ```
-Your personal astrology guide, powered by real sky calculations.
+A personal astrologer who knows your chart and follows the sky every day.
 ```
 
-**Full description:**
+**Full description** (bu 2856):
 
 ```
-Rytho calculates your birth chart from real astronomical data and follows
-the sky for you, every day.
+Rytho is a personal astrologer who knows your birth chart and follows the sky for you every day. Your chart is calculated from where the planets really were the moment you were born. Each day, Rytho looks at today's sky and writes a few lines just for you.
 
-WHAT'S INSIDE
-• Your birth chart: the wheel, 14 points, houses and aspects — computed
-  with Swiss Ephemeris, not filled in from a template.
-• Sky right now: moon phase, retrogrades, today's aspects.
-• Daily reading: your chart combined with today's sky, written for you.
-• Chat: a guide that knows your chart and remembers what you talked about.
-• Your circle: add your partner, your child, the people close to you, and
-  see the measurable connection between you.
-• Other traditions: BaZi (Chinese four pillars), I Ching and face reading.
+EVERY DAY, JUST FOR YOU
+• What's in the sky for you today? Short, simple cards about your inner world, relationships, work and more.
+• Curious why? Tap any card to see which planet and which aspect it's based on.
+• Daily horoscopes, a story view and cards you can share with friends.
+
+YOUR BIRTH CHART
+• The wheel, placements and aspects are calculated with Swiss Ephemeris.
+• Each aspect starts with a plain sentence, with the exact degree right below.
+• See at a glance how fire, earth, air and water are spread across your chart.
+• Follow what's happening in the sky right now: moon phase, retrogrades, today's aspects.
+• Don't know your birth time? Then your rising sign and houses aren't calculated, and Rytho tells you so.
+
+ASK RYTHO
+Ask what's on your mind. Rytho knows your birth chart and what you've talked about before, so its answers are about you.
+
+TIME, AND TWO CHINESE TRADITIONS (Rytho+)
+• Your year chart (solar return) and inner season (progressed Moon and life arc).
+• BaZi and I Ching, right next to your birth chart, along with your birth hexagram.
+• Face reading: your photo isn't sent to our servers; only the proportions measured on your device are used.
+
+FRIENDS AND FAMILY
+Keep streaks with friends and send quick reactions. There's no free-form messaging. Add your partner, your child, the people close to you, and see where things flow easily between you and where they take effort. Nobody gets a score.
 
 FREE
-Daily horoscopes, the live sky, your birth chart wheel and placements,
-your friends list, streaks and quick reactions, 5 chat messages a day and
-one person in your circle — an account is all it takes.
+Daily horoscopes, today's insights, the live sky, your birth chart wheel, placements and aspects, your friends list, streaks and quick reactions, 5 chat messages a day and one person in your circle. All you need is an account.
 
-RYTHO+ (monthly)
-Your personal daily reading, the full natal report, solar return, inner
-calendar, BaZi, I Ching, face reading, a 10-person circle and 100 AI
-credits a month. New accounts get all Rytho+ features for the first 3
-days without entering card details; when the trial ends nothing is
-charged automatically.
+RYTHO+ (monthly subscription)
+Your personal daily reading, the full natal report, year chart, inner season, BaZi, I Ching, birth hexagram, face reading, a daily reading with a friend, a 10-person circle and 100 AI credits a month. Deeper readings use credits; extra credits you buy never expire.
+New accounts try Rytho+ for the first 3 days without entering card details. When the trial ends, nothing is charged automatically.
+Payment is charged to your store account when you confirm the purchase. The subscription renews automatically unless it's turned off at least 24 hours before the current period ends. You can manage or cancel it in your store account settings.
 
-HONESTY
-What isn't measured isn't said: if you don't know your birth time, your
-rising sign is not calculated and you are told so plainly. Readings are
-for entertainment and personal insight; they are not medical, legal,
-financial or psychological advice. There are no ads in this app.
+Rytho's readings are for entertainment and self-reflection; they are not medical, legal, financial or psychological advice. There are no ads in the app.
+
+Terms of Use: https://rytho.app/en/legal/terms.html
+Privacy Policy: https://rytho.app/en/legal/privacy.html
 ```
 
 ### Yasak dil — kazanç vaadi (OP-turu)
@@ -332,9 +371,13 @@ ortak yalnız o adı okuyup abonelik fiyatından bir yüzde bekleyebilirdi.
 
 Sahip kararı (2026-12-21): App Store ve Play AYNI görsellerle çıkar. Tek
 üretici: `backend/.venv/bin/python infra/magaza-gorselleri.py --dil tr|en` (macOS; Chrome
-başsız + ffmpeg, uygulamanın kendi Sora/Manrope fontları). Ham kareler
-iPhone 17 Pro Max simülatöründen, iOS 26.5, `simctl status_bar` ile
-09:41 / tam pil, **1.20.0 (58)** tasarımı, demo hesap; git dışı
+başsız + ffmpeg). Başlık PT Serif (macOS'ta kurulu, OFL; yoksa betik
+durur), alt satır uygulamanın kendi Manrope'u, marka adı Sora. Zemin
+açık, sıcak kâğıt tonu; tasarım ve dil kuralları betiğin başında. Ham
+kareler iPhone 17 Pro Max simülatöründen, iOS 26.5, `simctl status_bar`
+ile **19:41** / tam pil (karşılama kartı saate göre "İyi akşamlar" der,
+çubuk onunla çelişmesin diye; yedi App Store karesinin hepsi aynı saat),
+**1.20.0 (58)** tasarımı, demo hesap; git dışı
 `store/app-store/raw/2026-12-21/` (TR) ve `…/2026-12-21-en/` (EN).
 
 | Çıktı | Ölçü | Nereye |
@@ -366,13 +409,19 @@ Sıra ve başlıklar (ilk üç kare arama sonucunda görünür):
 
 | # | TR kare | TR başlık | EN kare | Ham yakalama |
 |---|---|---|---|---|
-| 1 | `01-gokyuzu` | Gökyüzü bugün sana ne diyor? | `01-sky` | Gökyüzü, karşılama kartı + içgörü rayı |
-| 2 | `02-dayanak` | Bu cümle nereden geliyor? | `02-basis` | "Neye dayanıyor?" alt sayfası, ölçüm tablosu büyütülmüş |
-| 3 | `03-dogum-haritasi` | Doğduğun anın gerçek gökyüzü | `03-birth-chart` | Atlas çarkı |
-| 4 | `04-sohbet` | Haritanı bilen bir sohbet | — | Sohbet: "Bu ay beni ne bekliyor?" ve cevabı |
-| 5 | `05-acilar` | Açılar artık anlaşılır | `04-aspects` | Açılar, ilk kart büyütülmüş |
-| 6 | `06-kisilik` | Astroloji, sade dille | `05-personality` | Kişilik, Toprak satırı büyütülmüş |
-| 7 | `07-atlas` | Üç gelenek, tek uygulama | `06-atlas` | Atlas dizini (Plus karoları kilit + kredi rozetiyle) |
+| 1 | `01-gokyuzu` | Bugün senin için *ne var?* | `01-sky` | Gökyüzü, karşılama kartı + içgörü rayı |
+| 2 | `02-dayanak` | Merak edersen, *nedenini de gör* | `02-basis` | "Neye dayanıyor?" alt sayfası, ölçüm tablosu büyütülmüş |
+| 3 | `03-dogum-haritasi` | Doğduğun anın *gök haritası* | `03-birth-chart` | Atlas çarkı |
+| 4 | `04-sohbet` | Aklındakini *Rytho'ya sor* | — | Sohbet: "Bu ay beni ne bekliyor?" ve cevabı |
+| 5 | `05-acilar` | Haritandaki açılar *sana ne anlatıyor?* | `04-aspects` | Açılar, ilk kart büyütülmüş |
+| 6 | `06-kisilik` | Sende hangi element *ağır basıyor?* | `05-personality` | Kişilik, Toprak satırı büyütülmüş |
+| 7 | `07-atlas` | Batı astrolojisi *ve Çin'in iki geleneği* | `06-atlas` | Atlas dizini (Plus karoları kilit + kredi rozetiyle) |
+
+Başlıklar ve alt satırların tam metni (TR + EN) betikte (`KARELER`);
+burada kopyası yok. İki başlık sahip düzeltmesiyle değişti (2026-12-21):
+"Batı astrolojisi, BaZi ve I Ching" BaZi'yi Batı'nın bir türü gibi
+okutuyordu, başlık artık kökeni söyler; "Doğduğun anın gökyüzü" eksik
+kalıyordu, "gök haritası" oldu ("an", çünkü harita saate göre de değişir).
 
 Kural: **piksel ELLE DÜZENLENMEZ** — mağaza karesi gerçek bir yakalama;
 metni sonradan resme yazmak savunulamaz. Ham kare çerçeveye yalnız
@@ -398,8 +447,9 @@ Bilerek ALINMAYANLAR: yüz okuma (yalnız cihazda çalışır), Çevrem (başka
 kişilerin adı ve doğum verisi). Ekim yakalamaları (`raw/24-sohbet.png`
 vb.) ESKİ kredi ikonunu taşıyor. Karelerdeki ad ve doğum haritası
 simülatördeki DEMO hesaba ait: sahip kararı (2026-12-20) — ad jenerik,
-kullanılabilir. Hesapta ad "Meltem DOGAN" diye kayıtlı (Ğ yok); düzeltmek
-demo hesabın profilinde bir ad değişikliği ve yeniden yakalama ister.
+kullanılabilir. Ad 2026-12-21'de profilden "Meltem Doğan" olarak
+düzeltildi (önce "Meltem DOGAN"dı) ve adın göründüğü kareler (TR + EN
+01, 02) yeniden yakalandı.
 
 Eski Play seti (`shot-1…5`, Eylül yakalaması, İngilizce arayüz) ve
 üreticileri (`infra/store-screenshots.py`, `infra/store-graphics.py`,
@@ -415,73 +465,26 @@ için bu turda dokunulmadı.
 | Alan | Sınır | Metin |
 |---|---|---|
 | Ad | 30 | `Rytho` (kayıtlı ad, 2026-11-09) |
-| Alt başlık | 30 | `Gerçek gökyüzü, kişisel okuma` |
+| Alt başlık | 30 | `Haritanı bilen astroloğun` (25; 2026-12-21, öne çıkan grafikle aynı ses) |
 | Anahtar kelimeler | 100 | `astroloji,doğum haritası,burç,yükselen,natal,transit,bazi,i ching,ay evresi,horoskop,yıldız` |
 | Destek URL'si | — | `https://rytho.app` |
 | Gizlilik politikası URL'si | — | `https://rytho.app/legal/gizlilik.html` |
 
-Anahtar kelimelerde ad ve alt başlıktaki kelimeler (Rytho, gökyüzü,
-kişisel, okuma) TEKRARLANMAZ — Apple onları zaten dizinler. "Fal"
+Anahtar kelimelerde ad ve alt başlıktaki kelimeler (Rytho, haritanı,
+astroloğun) TEKRARLANMAZ — Apple onları zaten dizinler. "Fal"
 yazılmaz (U19, 4.3(b) savunması); "tarot" yazılmaz (uygulamada yok).
 
-**Tanıtım metni** (170; sürüm incelemesi olmadan değiştirilebilir):
+**Tanıtım metni** (170; bu 143; sürüm incelemesi olmadan değiştirilebilir):
 
 ```
-Günün içgörüleri artık kartlarda ve her biri neye dayandığını tek dokunuşla gösterir. Yeni hesaplar ilk 3 gün Rytho+'ı kartsız dener; otomatik ücretlendirme yok.
+Her gün sana özel birkaç cümle. Merak ettiğin yorumun hangi gezegene dayandığını tek dokunuşla gör. Yeni hesaplar Rytho+'ı 3 gün kartsız dener.
 ```
 
-**Açıklama:**
-
-```
-Rytho, doğum haritanı astronomik hesapla çözen ve gökyüzünü her gün senin için takip eden kişisel astroloji rehberidir.
-
-HER GÜN SANA ÖZEL
-• Bugünün içgörüleri: doğum haritan bugünün gökyüzüyle karşılaştırılır; iç dünya, ilişkiler, kariyer gibi temalarda kısa ve sade kartlar.
-• Neye dayanıyor?: her kartın altında hangi gezegenin, hangi açıyla, kaç derecelik orbla geldiği yazar.
-• Günlük burç yorumları, hikâye görünümü ve paylaşılabilir kartlar.
-
-DOĞUM HARİTAN
-• Çark, yerleşimler ve açılar Swiss Ephemeris ile hesaplanır; hazır şablonla değil.
-• Ana açılar önce sade bir cümleyle anlatılır, teknik ayrıntı altında durur.
-• Kişilik ekranı element ve nitelik dengeni "8 ana noktadan kaçı" diye gösterir.
-• Şu an gökyüzünde: ay evresi, retrolar ve günün açıları.
-
-ZAMAN VE DİĞER GELENEKLER (Rytho+)
-• Yıl haritası (güneş dönüşü) ve iç mevsim (ilerlemiş Ay ve yaşam yayı).
-• BaZi (Çin dört sütun), I Ching ve doğum heksagramı.
-• Yüz okuma: fotoğrafın sunucuya gönderilmez; cihazında ölçülen oranlar kullanılır.
-
-SOHBET
-Haritanı bilen ve konuştuklarınızı hatırlayan bir rehber.
-
-ÇEVREN
-Arkadaşlarınla seri ve hazır tepkiler; serbest mesajlaşma yok. Eşini, çocuğunu, yakınlarını ekle; aranızdaki bağın ölçümünü gör. Puan verilmez.
-
-ÜCRETSİZ KULLANIM
-Günlük burç yorumları, günün içgörüleri, canlı gökyüzü, doğum haritası çarkın, yerleşimlerin ve açıların, arkadaş listesi, seri ve hazır tepkiler, günde 5 sohbet mesajı ve bir kişi ekleme hakkı.
-
-RYTHO+ (aylık abonelik)
-Kişiye özel günlük okuma, tam natal rapor, yıl haritası, iç mevsim, BaZi, I Ching, doğum heksagramı, yüz okuma, arkadaşla günlük ikili okuma, 10 kişilik çevre ve ayda 100 kredi. Derin okumalar kredi kullanır. Satın alınan ek kredi yanmaz.
-Yeni hesaplar ilk 3 gün Rytho+ özelliklerini kart bilgisi vermeden dener; deneme bitince otomatik ücretlendirme olmaz.
-Ödeme, satın alma onaylandığında Apple Kimliği hesabından alınır. Abonelik, dönem bitiminden en az 24 saat önce kapatılmazsa otomatik yenilenir. Aboneliğini App Store hesap ayarlarından yönetebilir ve iptal edebilirsin.
-
-DÜRÜSTLÜK
-Ölçülmeyen söylenmez: doğum saatini bilmiyorsan yükselen burcun ve evlerin hesaplanmaz ve bu sana açıkça söylenir. Yorumlar eğlence ve kişisel içgörü amaçlıdır; tıbbi, hukuki, finansal veya psikolojik tavsiye niteliği taşımaz. Uygulamada reklam yoktur.
-
-Kullanım Şartları: https://rytho.app/legal/kullanim.html
-Gizlilik Politikası: https://rytho.app/legal/gizlilik.html
-```
-
-Doğrulananlar (2026-12-20): ücretsiz sohbet günde 5 (`entitlements.py`
-`FREE_CHAT_PER_DAY`), deneme 3 gün (`TRIAL_DAYS`), aylık 100
-(`MONTHLY_TOKEN_ALLOWANCE`, `test_belge_tarifesi` bekçisi), ücretsiz/Plus
-ayrımı `docs/ozellikler.md` §8, yüz görüntüsü §10, iki hukuk sayfası
-canlıda gerçek başlıklarıyla. "Bedel harcamadan önce görünür" cümlesi
-BİLEREK yok: `test_honesty` (`TestJetonIddialari`) bir tur boyunca bu
-iddianın yalnız İ Ching'de doğru olduğunu ölçtü; rozetin her yüzeyde
-olduğu yeniden ölçülmeden yazılmaz. Abonelik paragrafının son cümlesi Apple'ın 3.1.2 standart bildirimi.
-"Kullanım Şartları" bağlantısı açıklamada çünkü EULA kararı (C5) açık: (a)
-seçilirse bu satır yeter, (b) seçilirse EULA alanı ayrıca doldurulur.
+**Açıklama:** yukarıdaki "Mağaza metinleri — iki mağaza, tek metin"
+bölümünün uzun açıklaması, BİREBİR. Kopyası burada TUTULMAZ: aynı metnin
+iki kopyası ayrışır (CLAUDE.md §5, hukuk metninin beş kopyası dersi);
+2026-12-20'de burada ayrı bir App Store metni vardı ve Play'inkinden
+ayrışmıştı ("iç takvim" / "iç mevsim", "firaset" / "yüz okuma").
 
 **"Yenilikler"** alanı ilk sürümde YOKTUR (App Store yalnız güncellemede
 sorar).

@@ -54,6 +54,23 @@ Arayüz pikseli ELLE DÜZENLENMEZ. Ham kare telefon çerçevesine yalnız
 karenin DIŞINA, arka plana yazılır. "Çıkıntı" (büyütülmüş bölge) aynı
 karenin değiştirilmemiş bir parçasıdır.
 
+## Tasarım ve dil (sahip, 2026-12-21)
+
+İlk set mor gece zemini, altın→pembe degrade vurgu kelimesi, kenarlarda
+altın pırıltılar, telefonun arkasında mor hale ve harf aralıklı büyük
+harfli üst başlıklarla basılmıştı. Sahip: "metinlerin renkleri klasik
+lacivert ve turuncu, buram buram ben AI'yim diyor"; cümleler de "AI
+kokuyor, akademik". Bu set o kalıbın hiçbir parçasını taşımaz:
+
+- Zemin tek renk ailesinde, açık ve sıcak (`TEMA`); yıldız, pırıltı, hale yok.
+- Başlık serif (PT Serif, OFL; macOS'ta kurulu). Vurgu RENKLE değil
+  italikle yapılır — degrade yazı bu kalıbın en tanınır işaretiydi.
+- Üst başlık (DAYANAK, AÇILAR…) yok: ekranın kendisi ne olduğunu söylüyor.
+- Cümleler konuşur gibi ve kısa. Yasak kalıplar: "şablonla değil, … ile"
+  gibi karşıtlık cümlesi, "artık … anlaşılır" gibi önceki hâli kötüleyen
+  söz, uzun çizgiyle eklenen ara söz. İki mağaza aynı kareyi, aynı
+  cümleyi kullanır.
+
 ## Öne çıkan grafik neden burada
 
 Eskiden ayrı bir Windows betiği (Pillow + Montserrat) üretiyordu; ekran
@@ -100,80 +117,113 @@ PROFILLER = {
 
 # Metin kuralları docs/store-launch.md §4: sağlık iddiası yok, kesin kehanet
 # yok; Plus'a bağlı içerik gösteren kare bunu SÖYLER (Apple 2.3.2).
+# Dil kuralları yukarıda ("Tasarım ve dil"). `vurgu`: başlıkta italik
+# yazılan kısım `<em>` ile işaretlenir.
 # `cikinti`: ham karede (x, y, g, y) — büyütülüp telefonun üstüne taşınır.
 # Koordinatlar 2026-12-21 yakalamalarında ölçüldü (kırpılıp gözle bakıldı).
 KARELER = {
     "tr": [
         dict(ad="01-gokyuzu", kaynak="01-gokyuzu", marka=True,
-             baslik="Gökyüzü bugün<br><em>sana</em> ne diyor?",
-             alt="Doğum haritan ve bugünün gökyüzü<br>her gün kişisel bir içgörüde buluşur."),
-        dict(ad="02-dayanak", kaynak="02-dayanak", ust="DAYANAK",
-             baslik="Bu cümle<br>nereden <em>geliyor</em>?",
-             alt="Hangi gezegen, hangi açı, kaç derece:<br>dayanağı tek dokunuşla gör.",
+             baslik="Bugün senin<br>için <em>ne var?</em>",
+             alt="Rytho her gün doğum haritana ve gökyüzüne<br>bakıp sana özel birkaç cümle yazar."),
+        dict(ad="02-dayanak", kaynak="02-dayanak",
+             baslik="Merak edersen,<br><em>nedenini de gör</em>",
+             alt="Her yorumun hangi gezegene, hangi açıya<br>dayandığını tek dokunuşla görebilirsin.",
              cikinti=(14, 2080, 1292, 380)),
-        dict(ad="03-dogum-haritasi", kaynak="03-dogum-haritasi", ust="DOĞUM HARİTASI",
-             baslik="Doğduğun anın<br><em>gerçek</em> gökyüzü",
-             alt="Gezegenler, açılar ve dereceler astronomik<br>hesapla çizilir; hazır şablonla değil."),
+        # "Gerçek konumlarından": çark Swiss Ephemeris ile hesaplanıyor
+        # (backend/services/astro_service.py); ölçülen bir söz.
+        dict(ad="03-dogum-haritasi", kaynak="03-dogum-haritasi",
+             baslik="Doğduğun anın<br><em>gök haritası</em>",
+             alt="Haritan, gezegenlerin o anki gerçek<br>konumlarından hesaplanır."),
         # Sohbet karesi: soruyu sahip 2026-12-20'de simülatörde kendisi yazdı
         # (ücretsiz günlük haktan düştü). 2026-12-21 yakalaması aynı konuşmayı
-        # geçmişten AÇTI — yeni mesaj gönderilmedi, kredi 8'de. "Haritanı ve
-        # bugünün gökyüzünü" iddiasının dayanağı
+        # geçmişten AÇTI — yeni mesaj gönderilmedi, kredi 8'de. "Haritanı
+        # bildiği için" iddiasının dayanağı
         # `prompt_composer.compose_chat_message` (hafıza + harita + gökyüzü).
-        dict(ad="04-sohbet", kaynak="07-sohbet", ust="SOHBET",
-             baslik="Haritanı bilen<br>bir <em>sohbet</em>",
-             alt="Sorunu yaz; Rytho doğum haritan ve<br>bugünün gökyüzüyle cevap verir."),
-        dict(ad="05-acilar", kaynak="06-acilar", ust="AÇILAR",
-             baslik="Açılar artık<br><em>anlaşılır</em>",
-             alt="Ana açılar önce sade bir cümleyle anlatılır;<br>teknik ayrıntı hemen altında.",
+        dict(ad="04-sohbet", kaynak="07-sohbet",
+             baslik="Aklındakini<br><em>Rytho'ya sor</em>",
+             alt="Doğum haritanı bildiği için<br>sorularına sana göre cevap verir."),
+        dict(ad="05-acilar", kaynak="06-acilar",
+             baslik="Haritandaki açılar<br><em>sana ne anlatıyor?</em>",
+             alt="Her açı önce sade bir cümleyle yazılır,<br>derecesi de hemen altında.",
              cikinti=(97, 417, 1126, 461)),
-        dict(ad="06-kisilik", kaynak="05-kisilik", ust="KİŞİLİK",
-             baslik="Astroloji,<br><em>sade</em> dille",
-             alt="Element ve nitelik dengen:<br>önce ne anlama geldiği, sonra sayısı.",
+        dict(ad="06-kisilik", kaynak="05-kisilik",
+             baslik="Sende hangi element<br><em>ağır basıyor?</em>",
+             alt="Ateş, toprak, hava ve su haritanda<br>nasıl dağılmış, bir bakışta gör.",
              cikinti=(97, 1200, 1126, 210)),
-        dict(ad="07-atlas", kaynak="04-atlas-dizin", ust="ATLAS",
-             baslik="Üç gelenek,<br><em>tek uygulama</em>",
-             alt="Batı astrolojisi, BaZi ve I Ching bir arada.<br>Derin okumalar Rytho+ ile açılır."),
+        # Başlık kökeni söyler. "Batı astrolojisi, BaZi ve I Ching" virgülle
+        # açıklama gibi okunup BaZi'yi Batı'nın bir türü sandırdı; "Batı da
+        # var, Doğu da" bir şey söylemiyordu (sahip, 2026-12-21). BaZi ve
+        # I Ching ikisi de Çin geleneği.
+        dict(ad="07-atlas", kaynak="04-atlas-dizin",
+             baslik="Batı astrolojisi<br><em>ve Çin'in iki geleneği</em>",
+             alt="Doğum haritanın yanında BaZi ve I Ching de var.<br>Derin okumalar Rytho+ ile açılır."),
     ],
     # İngilizce set: arayüz uygulamanın kendi İngilizcesiyle yakalandı.
     # Sohbet karesi YOK: demo hesabın tek konuşması Türkçe; İngilizce bir
     # konuşma kurmak hesaba yeni mesaj yazdırmak demek (sahibin işi).
+    # Türkçenin çevirisi değil, aynı kurallarla yazıldı.
     "en": [
         dict(ad="01-sky", kaynak="01-gokyuzu", marka=True,
-             baslik="What is the sky<br><em>telling you</em> today?",
-             alt="Your birth chart meets today's sky<br>in a personal insight, every day."),
-        dict(ad="02-basis", kaynak="02-dayanak", ust="THE BASIS",
-             baslik="Where does this<br>line <em>come from</em>?",
-             alt="Which planet, which aspect, how many degrees:<br>see the basis with one tap.",
+             baslik="What's in the sky<br><em>for you today?</em>",
+             alt="Every day, Rytho reads your birth chart and<br>the sky, then writes a few lines just for you."),
+        dict(ad="02-basis", kaynak="02-dayanak",
+             baslik="Curious why?<br><em>Just tap.</em>",
+             alt="See which planet and which aspect<br>each reading is based on.",
              cikinti=(14, 2080, 1292, 380)),
-        dict(ad="03-birth-chart", kaynak="03-dogum-haritasi", ust="BIRTH CHART",
-             baslik="The <em>real</em> sky<br>of your birth",
-             alt="Planets, aspects and degrees come from<br>astronomical calculation, not a template."),
-        dict(ad="04-aspects", kaynak="06-acilar", ust="ASPECTS",
-             baslik="Aspects, finally<br><em>clear</em>",
-             alt="Each major aspect starts with a plain sentence;<br>the technical detail sits right below.",
+        dict(ad="03-birth-chart", kaynak="03-dogum-haritasi",
+             baslik="A map of the sky<br><em>the moment you were born</em>",
+             alt="Your chart is calculated from where<br>the planets really were at that moment."),
+        dict(ad="04-aspects", kaynak="06-acilar",
+             baslik="What are your aspects<br><em>telling you?</em>",
+             alt="Each aspect starts with a plain sentence,<br>with the exact degree right below.",
              cikinti=(97, 417, 1126, 461)),
-        dict(ad="05-personality", kaynak="05-kisilik", ust="PERSONALITY",
-             baslik="Astrology in<br><em>plain words</em>",
-             alt="Your element and modality balance:<br>what it means first, then the count.",
+        dict(ad="05-personality", kaynak="05-kisilik",
+             baslik="Which element<br><em>leads in you?</em>",
+             alt="See how fire, earth, air and water<br>are spread across your chart.",
              # İngilizce ekranda üstteki kart iki satır uzun: Earth satırı
              # Türkçedekinden ~80 px aşağıda (ham karede kırpılarak ölçüldü).
              cikinti=(97, 1282, 1126, 190)),
-        dict(ad="06-atlas", kaynak="04-atlas-dizin", ust="ATLAS",
-             baslik="Three traditions,<br><em>one app</em>",
-             alt="Western astrology, BaZi and I Ching together.<br>Deeper readings unlock with Rytho+."),
+        dict(ad="06-atlas", kaynak="04-atlas-dizin",
+             baslik="Western astrology<br><em>and two Chinese traditions</em>",
+             alt="BaZi and I Ching sit right next to your birth chart.<br>Deeper readings unlock with Rytho+."),
     ],
 }
 
 # Öne çıkan grafiğin alt satırı = Play kısa açıklaması, harfi harfine
-# (docs/store-launch.md "Mağaza metinleri"). Yeni bir pazarlama cümlesi
-# yazılmadı: mağazada zaten onaylı olan söz grafiğe taşındı.
+# (docs/store-launch.md "Mağaza metinleri"). İkisi birlikte değişir.
 ONE_CIKAN = {
-    "tr": "Gerçek gökyüzü hesabıyla çalışan<br>kişisel astroloji rehberin.",
-    "en": "Your personal astrology guide,<br>powered by real sky calculations.",
+    "tr": "Doğum haritanı bilen, gökyüzünü<br>her gün izleyen kişisel astroloğun.",
+    "en": "A personal astrologer who knows your<br>chart and follows the sky every day.",
 }
-# Play'deki uygulama adı (iki dilde aynı, docs/store-launch.md). App
-# Store'daki kayıtlı ad "Rytho"; öne çıkan grafik yalnız Play'de görünür.
+
+# Açık, sıcak kâğıt zemin (sahip, 2026-12-21). Koyu mürdüm zemin de
+# basılıp yan yana kondu; uygulamanın koyu ekranı onun üstünde zemine
+# karışıyordu, açık zeminde öne çıkıyor. Seçilmeyen tema silindi.
+# Anahtarlar `renk_` önekli: kare sözlüğünün `baslik`/`alt` METİN alanlarıyla
+# aynı şablon sözlüğüne giriyorlar; önceki adlar çakıştı ve CSS'e renk
+# yerine cümle yazıldı (2026-12-21, sohbet karesinde kesme işareti stili
+# tümden bozunca görüldü).
+TEMA = dict(
+    zemin="radial-gradient(1200px 900px at 88% 6%, #E9DDEB 0%, transparent 70%),"
+          " linear-gradient(180deg,#F6F0E8 0%,#EEE4D9 100%)",
+    renk_baslik="#2B1730", renk_alt="#5F4D62", renk_cark="#5B3E66",
+    tel_golge="0 50px 100px rgba(58,34,64,.30)", cikinti_kenar="rgba(43,23,48,.14)")
 PLAY_ADI = "Rytho AI"
+
+
+def _logo(renk):
+    """İşaret SVG'si temanın başlık rengine boyanmış hâliyle (data URI).
+
+    Kaynak beyaz çizilmiş (`fill:#fff`); açık zeminde kaybolurdu. CSS
+    maskesiyle boyamak denendi, Chrome başsız kipte boyutsuz SVG maskesini
+    hiç çizmedi (2026-12-21) — renk kaynağın içinde değiştiriliyor.
+    """
+    with open(LOGO, encoding="utf-8") as f:
+        svg = f.read()
+    assert "fill:#fff" in svg, "işaretin rengi değişmiş; _logo güncellenmeli"
+    svg = svg.replace("fill:#fff", "fill:" + renk)
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
 def _data(yol, tur):
@@ -195,45 +245,9 @@ def _zemin_rengi(ham, y):
     return "#%02X%02X%02X" % (cikti[0], cikti[1], cikti[2])
 
 
-def _yildizlar(tohum, G, Y, ust_sinir, metin_kutusu=None, parilti_kutusu=None):
-    # Tohumlu: aynı kare her üretimde aynı gökyüzünü alır (fark gürültüsü yok).
-    # `metin_kutusu` (x0, y0, x1, y1) içine yıldız DÜŞMEZ: 2026-12-20 setinde
-    # bir yıldız Atlas karesinde cümlenin noktasının dibine düştü ve kare
-    # "açılır.." diye, yazım hatası gibi okunuyordu.
-    r = random.Random(tohum)
-    parca = []
-    for _ in range(int(170 * G * Y / (1320 * 2868.0))):
-        x, y = r.uniform(0, G), r.uniform(0, Y)
-        rr = r.choice((1.2, 1.6, 2.0, 2.6, 3.2))
-        op = r.uniform(0.18, 0.75)
-        if metin_kutusu and (metin_kutusu[0] <= x <= metin_kutusu[2]
-                             and metin_kutusu[1] <= y <= metin_kutusu[3]):
-            continue
-        parca.append('<circle cx="%.0f" cy="%.0f" r="%.1f" fill="#F4EFFA" '
-                     'opacity="%.2f"/>' % (x, y, rr, op))
-    # Altın pırıltılar YALNIZ kenar şeritlerinde: ilk üretimde başlığın
-    # harflerinin üstüne düşüp okunurluğu bozdular.
-    for i in range(7):
-        x = r.uniform(40, 120) if i % 2 else r.uniform(G - 120, G - 40)
-        y = r.uniform(80, max(120, ust_sinir - 60))
-        s = r.uniform(10, 18)
-        # Öne çıkan grafikte metin sağ kenara kadar uzanıyor; sağ şeritteki
-        # pırıltı alt satırın son harfine biniyordu ("çalışan✦").
-        if parilti_kutusu and (parilti_kutusu[0] <= x <= parilti_kutusu[2]
-                               and parilti_kutusu[1] <= y <= parilti_kutusu[3]):
-            continue
-        parca.append('<path d="M%.0f %.0f l%.1f %.1f l%.1f %.1f l%.1f %.1f '
-                     'l%.1f %.1f l%.1f %.1f l%.1f %.1f l%.1f %.1f Z" '
-                     'fill="#FFD98A" opacity="0.8"/>' % (
-                         x, y - s, s * .28, s * .72, s * .72, s * .28,
-                         -s * .72, s * .28, -s * .28, s * .72, -s * .28, -s * .72,
-                         -s * .72, -s * .28, s * .72, -s * .28))
-    return "".join(parca)
-
-
-def _cark(cx, cy, olcek=1.0):
-    # Soluk burç çarkı — arka planın imzası; metnin altında kalır ve
-    # karşıtlığı bozmayacak kadar soluktur (opaklık 0,09).
+def _cark(cx, cy, renk, olcek=1.0):
+    # Soluk burç çarkı — arka planın tek süsü; metnin altında kalır ve
+    # karşıtlığı bozmayacak kadar soluktur (opaklık 0,08).
     r1, r2, r3 = 560 * olcek, 470 * olcek, 300 * olcek
     cizgi = []
     for i in range(12):
@@ -241,25 +255,23 @@ def _cark(cx, cy, olcek=1.0):
         cizgi.append('<line x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f"/>' % (
             cx + r2 * math.cos(a), cy + r2 * math.sin(a),
             cx + r1 * math.cos(a), cy + r1 * math.sin(a)))
-    return ('<g stroke="#B79CFF" stroke-width="2" fill="none" opacity="0.09">'
+    return ('<g stroke="%s" stroke-width="2" fill="none" opacity="0.08">'
             '<circle cx="%.0f" cy="%.0f" r="%.0f"/><circle cx="%.0f" cy="%.0f" r="%.0f"/>'
             '<circle cx="%.0f" cy="%.0f" r="%.0f"/>%s</g>' % (
-                cx, cy, r1, cx, cy, r2, cx, cy, r3, "".join(cizgi)))
+                renk, cx, cy, r1, cx, cy, r2, cx, cy, r3, "".join(cizgi)))
 
 
+# Başlık fontu PT Serif yerel olarak çağrılır (macOS'ta kurulu, OFL); veri
+# URI'si gerekmez — köken kuralı yalnız @font-face dosya yüklemesine takılır.
+# Font yoksa Chrome SESSİZCE başka bir serife düşer ve taşma bekçisi bunu
+# görmez (genişlik yine sığabilir); o yüzden `main` dosyayı en başta arar.
+PT_SERIF = "/System/Library/Fonts/Supplemental/PTSerif.ttc"
 _FONT_CSS = """@font-face{font-family:Sora;font-weight:700;src:url(%(sora_b)s)}
 @font-face{font-family:Sora;font-weight:600;src:url(%(sora_sb)s)}
 @font-face{font-family:Manrope;font-weight:500;src:url(%(man_m)s)}
 @font-face{font-family:Manrope;font-weight:700;src:url(%(man_b)s)}"""
 
-_ZEMIN_CSS = """background:
-  radial-gradient(%(r1)s at 15%% 4%%, rgba(123,47,247,.42), transparent 70%%),
-  radial-gradient(%(r2)s at 100%% 58%%, rgba(230,74,207,.22), transparent 70%%),
-  radial-gradient(%(r3)s at 0%% 100%%, rgba(123,47,247,.25), transparent 70%%),
-  linear-gradient(180deg,#1E1030 0%%,#14091E 45%%,#0B0710 100%%);"""
-
-
-def _html(kare, ham_dizin, fontlar, logo, p):
+def _html(kare, ham_dizin, fontlar, logo, p, t):
     G, Y = p["G"], p["Y"]
     ham = os.path.join(ham_dizin, kare["kaynak"] + ".png")
     kaynak = _data(ham, "image/png")
@@ -286,10 +298,8 @@ def _html(kare, ham_dizin, fontlar, logo, p):
                'border-radius:50%%;box-shadow:inset 0 0 0 2px #1d1924"></div>' % (
                    cap, cap, max(4, (bant_px - cap) // 2)))
 
-    if kare.get("marka"):
-        ust_blok = '<div class="marka"><img src="%s"><span>Rytho</span></div>' % logo
-    else:
-        ust_blok = '<div class="ust">%s</div>' % kare["ust"]
+    ust_blok = ('<div class="marka"><img src="%s"><span>Rytho</span></div>' % logo
+                ) if kare.get("marka") else ""
 
     cikinti = ""
     if kare.get("cikinti"):
@@ -306,6 +316,7 @@ def _html(kare, ham_dizin, fontlar, logo, p):
                        kaynak, HAM_G * s, x * s, y * s))
 
     d = dict(fontlar)
+    d.update(t)
     d.update(
         G=G, Y=Y, B=BEZEL, tel_x=tel_x, tel_ust=p["tel_ust"], tel_g=tel_g,
         tel_y=ekran_y + 2 * BEZEL, dis_r=ekran_yaricap + BEZEL, ic_r=ekran_yaricap,
@@ -316,35 +327,28 @@ def _html(kare, ham_dizin, fontlar, logo, p):
         t1=p["tel_ust"] + round(300 * k), t2=p["tel_ust"] + round(430 * k),
         t3=p["tel_ust"] + round(590 * k),
         h1=round(70 * k), h2=round(130 * k), h3=round(190 * k),
-        cark=_cark(G - 170, 330),
-        yildiz=_yildizlar(kare["ad"], G, Y, p["tel_ust"],
-                          (60, p["metin_ust"] - 30, G - 60, p["tel_ust"] - 20)),
+        cark=_cark(G - 170, 330, t["renk_cark"]),
         ust_blok=ust_blok, baslik=kare["baslik"], alt=kare["alt"], kaynak=kaynak,
-        cikinti=cikinti, ada=ada, metin_sinir=G - 180,
-        zemin=_ZEMIN_CSS % dict(r1="1100px 900px", r2="900px 1100px", r3="1000px 800px"))
+        cikinti=cikinti, ada=ada)
     d["font_css"] = _FONT_CSS % d
 
     return """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 %(font_css)s
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:%(G)dpx;height:%(Y)dpx;overflow:hidden}
-body{position:relative;%(zemin)s}
+body{position:relative;background:%(zemin)s}
 svg.gok{position:absolute;inset:0}
 .metin{position:absolute;left:90px;right:90px;top:%(metin_ust)dpx;text-align:center}
-.ust{font:700 34px Manrope;letter-spacing:.22em;color:#FFC24B;margin-bottom:34px}
-.marka{display:flex;align-items:center;justify-content:center;gap:22px;margin-bottom:30px}
-.marka img{width:64px;height:64px}
-.marka span{font:600 50px Sora;color:#F4EFFA;letter-spacing:.01em}
-h1{font:700 104px/1.1 Sora;color:#F4EFFA;letter-spacing:-.015em;white-space:nowrap}
-h1 em{font-style:normal;background:linear-gradient(95deg,#FFD98A 0%%,#FFC24B 45%%,#FF9FD6 100%%);
- -webkit-background-clip:text;background-clip:text;color:transparent}
-p{font:500 44px/1.42 Manrope;color:rgba(244,239,250,.74);margin-top:34px;white-space:nowrap}
-.hale{position:absolute;left:%(tel_x)dpx;top:%(tel_ust)dpx;width:%(tel_g)dpx;height:%(tel_y)dpx;
- border-radius:%(dis_r)dpx;box-shadow:0 0 220px 40px rgba(176,46,255,.30)}
+.marka{display:flex;align-items:center;justify-content:center;gap:20px;margin-bottom:34px}
+.marka img{display:block;width:62px;height:62px}
+.marka span{font:600 46px Sora;color:%(renk_baslik)s}
+h1{font:700 108px/1.1 'PT Serif';color:%(renk_baslik)s;letter-spacing:-.01em;white-space:nowrap}
+h1 em{font-style:italic;font-weight:400}
+p{font:500 42px/1.45 Manrope;color:%(renk_alt)s;margin-top:36px;white-space:nowrap}
 .tel{position:absolute;left:%(tel_x)dpx;top:%(tel_ust)dpx;width:%(tel_g)dpx;height:%(tel_y)dpx;
  border-radius:%(dis_r)dpx;padding:%(B)dpx;
- background:linear-gradient(150deg,#5A5068 0%%,#26202F 22%%,#17121D 55%%,#3A3246 100%%);
- box-shadow:0 70px 140px rgba(0,0,0,.65), inset 0 0 0 2px rgba(255,255,255,.16),
+ background:linear-gradient(150deg,#4A424F 0%%,#221D27 22%%,#16121A 55%%,#332C38 100%%);
+ box-shadow:%(tel_golge)s, inset 0 0 0 2px rgba(255,255,255,.14),
   inset 0 0 0 9px #07050A}
 .ekran{position:relative;width:%(ekran_g)dpx;height:%(ekran_y)dpx;border-radius:%(ic_r)dpx;overflow:hidden;background:%(serit)s}
 .goruntu{position:absolute;left:0;top:%(bant)dpx;width:%(ekran_g)dpx;height:%(ekran_y)dpx;overflow:hidden}
@@ -352,12 +356,10 @@ p{font:500 44px/1.42 Manrope;color:rgba(244,239,250,.74);margin-top:34px;white-s
 .ada{position:absolute;left:50%%;transform:translateX(-50%%);background:#000}
 .tus{position:absolute;width:7px;border-radius:4px;background:linear-gradient(90deg,#2a2431,#4d4459)}
 .cikinti{position:absolute;border-radius:40px;background-repeat:no-repeat;
- border:2px solid rgba(183,156,255,.55);
- box-shadow:0 50px 110px rgba(0,0,0,.6),0 0 80px rgba(176,46,255,.40)}
+ border:2px solid %(cikinti_kenar)s;box-shadow:0 40px 90px rgba(0,0,0,.45)}
 </style></head><body>
-<svg class="gok" width="%(G)d" height="%(Y)d" viewBox="0 0 %(G)d %(Y)d">%(cark)s%(yildiz)s</svg>
+<svg class="gok" width="%(G)d" height="%(Y)d" viewBox="0 0 %(G)d %(Y)d">%(cark)s</svg>
 <div class="metin">%(ust_blok)s<h1>%(baslik)s</h1><p>%(alt)s</p></div>
-<div class="hale"></div>
 <div class="tus" style="left:%(tus_sol)dpx;top:%(t1)dpx;height:%(h1)dpx"></div>
 <div class="tus" style="left:%(tus_sol)dpx;top:%(t2)dpx;height:%(h2)dpx"></div>
 <div class="tus" style="left:%(tus_sol)dpx;top:%(t3)dpx;height:%(h2)dpx"></div>
@@ -368,7 +370,7 @@ p{font:500 44px/1.42 Manrope;color:rgba(244,239,250,.74);margin-top:34px;white-s
 // Taşma bekçisi: başlık ya da alt satır kutuyu aşarsa punto küçülür —
 // sessizce kesilmiş bir başlık mağazada ilk görülen kusur olurdu.
 document.fonts.ready.then(function(){
-  [['h1',104,60],['p',44,30]].forEach(function(t){
+  [['h1',108,60],['p',42,30]].forEach(function(t){
     var e=document.querySelector(t[0]); var s=t[1];
     while(e.scrollWidth>e.clientWidth+1 && s>t[2]){s-=2;e.style.fontSize=s+'px';}
   });
@@ -377,34 +379,28 @@ document.fonts.ready.then(function(){
 </body></html>""" % d
 
 
-def _one_cikan_html(dil, fontlar, logo):
+def _one_cikan_html(dil, fontlar, logo, t):
     G, Y = 1024, 500
     d = dict(fontlar)
+    d.update(t)
     d.update(G=G, Y=Y, ad=PLAY_ADI, alt=ONE_CIKAN[dil], logo=logo,
-             cark=_cark(250, 250, 0.52),
-             yildiz=_yildizlar("one-cikan-" + dil, G, Y, 470, (400, 90, G - 20, 410),
-                                (400, 0, G, Y)),
-             zemin=_ZEMIN_CSS % dict(r1="700px 520px", r2="560px 600px", r3="640px 420px"))
+             cark=_cark(250, 250, t["renk_cark"], 0.52))
     d["font_css"] = _FONT_CSS % d
     return """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 %(font_css)s
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:%(G)dpx;height:%(Y)dpx;overflow:hidden}
-body{position:relative;%(zemin)s}
+body{position:relative;background:%(zemin)s}
 svg.gok{position:absolute;inset:0}
-.isaret{position:absolute;left:150px;top:150px;width:200px;height:200px;
- filter:drop-shadow(0 0 40px rgba(176,46,255,.55))}
+.isaret{position:absolute;left:160px;top:160px;width:180px;height:180px}
 .metin{position:absolute;left:420px;right:40px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center}
-h1{font:700 96px/1.05 Sora;color:#F4EFFA;letter-spacing:-.015em;white-space:nowrap}
-.cizgi{display:flex;align-items:center;gap:12px;margin:26px 0 24px}
-.cizgi i{display:block;width:56px;height:3px;border-radius:2px;background:linear-gradient(90deg,#FFD98A,#FFC24B)}
-.cizgi b{display:block;width:16px;height:16px;background:#FFC24B;
- clip-path:polygon(50%% 0,62%% 38%%,100%% 50%%,62%% 62%%,50%% 100%%,38%% 62%%,0 50%%,38%% 38%%)}
-p{font:500 30px/1.42 Manrope;color:rgba(244,239,250,.78);white-space:nowrap}
+h1{font:700 92px/1.05 'PT Serif';color:%(renk_baslik)s;letter-spacing:-.01em;white-space:nowrap}
+.cizgi{width:64px;height:3px;border-radius:2px;background:%(renk_baslik)s;opacity:.35;margin:26px 0 24px}
+p{font:500 30px/1.42 Manrope;color:%(renk_alt)s;white-space:nowrap}
 </style></head><body>
-<svg class="gok" width="%(G)d" height="%(Y)d" viewBox="0 0 %(G)d %(Y)d">%(cark)s%(yildiz)s</svg>
+<svg class="gok" width="%(G)d" height="%(Y)d" viewBox="0 0 %(G)d %(Y)d">%(cark)s</svg>
 <img class="isaret" src="%(logo)s">
-<div class="metin"><h1>%(ad)s</h1><div class="cizgi"><i></i><b></b></div><p>%(alt)s</p></div>
+<div class="metin"><h1>%(ad)s</h1><div class="cizgi"></div><p>%(alt)s</p></div>
 <script>
 document.fonts.ready.then(function(){
   var e=document.querySelector('p'); var s=30;
@@ -454,32 +450,48 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dil", choices=("tr", "en"), default="tr")
     ap.add_argument("--ham", default=None)
+    # Önizleme: yalnız Play karesi + öne çıkan grafik verilen dizine yazılır;
+    # store/ ve web/ dokunulmaz (sahip seçmeden mağaza dosyası değişmesin).
+    ap.add_argument("--onizleme", default=None)
+    ap.add_argument("--kareler", default=None, help="virgüllü ad listesi")
     a = ap.parse_args()
+    if not os.path.exists(PT_SERIF):
+        sys.exit("PT Serif yok: " + PT_SERIF + " (başlıklar başka fonta düşerdi)")
+    t = TEMA
+    logo = _logo(t["renk_baslik"])
     ham_dizin = a.ham or os.path.join(
         KOK, "store", "app-store", "raw", "2026-12-21" + ("" if a.dil == "tr" else "-en"))
 
     fontlar = {anahtar: _data(os.path.join(FONT_DIZINI, ad + ".ttf"), "font/ttf")
                for anahtar, ad in (("sora_b", "Sora-Bold"), ("sora_sb", "Sora-SemiBold"),
                                    ("man_m", "Manrope-Medium"), ("man_b", "Manrope-Bold"))}
-    logo = _data(LOGO, "image/svg+xml")
     # App Store listesi yalnız Türkiye ve Türkçe (2026-11-09); İngilizce set
     # yalnız Play'in İngilizce listesi için.
     profiller = ("apple", "play") if a.dil == "tr" else ("play",)
+    kareler = KARELER[a.dil]
+    if a.kareler:
+        kareler = [k for k in kareler if k["ad"] in a.kareler.split(",")]
+    if a.onizleme:
+        profiller = ("play",)
+        os.makedirs(a.onizleme, exist_ok=True)
 
     gecici = tempfile.mkdtemp(prefix="rytho-magaza-")
     try:
-        for kare in KARELER[a.dil]:
+        for kare in kareler:
             if not os.path.exists(os.path.join(ham_dizin, kare["kaynak"] + ".png")):
                 sys.exit("ham kare yok: " + os.path.join(ham_dizin, kare["kaynak"] + ".png"))
         for ad in profiller:
             p = PROFILLER[ad]
-            for kare in KARELER[a.dil]:
+            for kare in kareler:
                 html = os.path.join(gecici, "%s-%s.html" % (ad, kare["ad"]))
                 with open(html, "w", encoding="utf-8") as f:
-                    f.write(_html(kare, ham_dizin, fontlar, logo, p))
+                    f.write(_html(kare, ham_dizin, fontlar, logo, p, t))
                 png = os.path.join(gecici, "%s-%s.png" % (ad, kare["ad"]))
                 _bas(html, png, p["G"], p["Y"])
                 for parcalar, boy in p["ciktilar"]:
+                    if a.onizleme:
+                        _alfasiz(png, os.path.join(a.onizleme, kare["ad"] + ".png"), boy)
+                        continue
                     hedef = os.path.join(KOK, "store", *[x.format(dil=a.dil) for x in parcalar])
                     os.makedirs(hedef, exist_ok=True)
                     _alfasiz(png, os.path.join(hedef, kare["ad"] + ".png"), boy)
@@ -487,9 +499,12 @@ def main():
 
         html = os.path.join(gecici, "one-cikan.html")
         with open(html, "w", encoding="utf-8") as f:
-            f.write(_one_cikan_html(a.dil, fontlar, logo))
+            f.write(_one_cikan_html(a.dil, fontlar, logo, t))
         png = os.path.join(gecici, "one-cikan.png")
         _bas(html, png, 1024, 500)
+        if a.onizleme:
+            _alfasiz(png, os.path.join(a.onizleme, "one-cikan-%s.png" % a.dil))
+            return
         grafik = os.path.join(KOK, "store", "play", "feature-graphic-%s.png" % a.dil)
         _alfasiz(png, grafik)
         _kumlanmayi_yumusat(grafik)

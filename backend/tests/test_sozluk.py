@@ -377,7 +377,9 @@ def test_magaza_metni_bloklarinda_eski_sozluk_yok():
     bloklar = _magaza_bloklari()
     govde = "\n".join(s for _, s in bloklar)
     # Taban: iki dilin Rytho+ paragrafı kapsamda — kredi iddiası orada.
-    for capa in ("RYTHO+ (aylık)", "RYTHO+ (monthly)"):
+    # Çapalar 2026-12-21'de "(aylık)" → "(aylık abonelik)" oldu: iki mağaza
+    # tek metne geçti ve Apple 3.1.2 için türü açık yazıldı.
+    for capa in ("RYTHO+ (aylık abonelik)", "RYTHO+ (monthly subscription)"):
         assert capa in govde, (
             f"{_MAGAZA}: {capa!r} paragrafı etiketsiz çit bloğunda değil — "
             f"mağaza metni taşındıysa `_magaza_bloklari` yeniden nişanlanır")
