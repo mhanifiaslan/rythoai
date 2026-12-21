@@ -465,6 +465,25 @@ class TestKullanimSartlariKopyalari:
                     f"Dört kopya da güncellenmeli: docs/legal, iki web "
                     f"sayfası ve apps/mobile/.../legal_texts.dart")
 
+    #: Davranış maddesi (C4, 2026-12-21; App Store 1.2 dayanağı). Beş
+    #: kopyaya bağlayıcı yeni bir söz girdi ve kopyaları eşleyen tek bekçi
+    #: yalnız ortaklık maddesini görüyordu — doğrulama turu bulgusu.
+    #: "askıya" EK ALMADAN önce kesildi ("askıya alabilir/alabiliriz").
+    _SIFIR_TOLERANS = {
+        "tr": ("sıfır tolerans", "askıya", "engelleyebilir"),
+        "en": ("zero tolerance", "suspend", "block"),
+    }
+
+    def test_bes_kopya_da_sifir_tolerans_maddesini_tasir(self):
+        for yol, dil, bicim in self._KOPYALAR:
+            duz = self._duzlestir(yol, bicim, dil)
+            for capa in self._SIFIR_TOLERANS[dil]:
+                kalip = rf"(?<![{self._HARF}]){re.escape(capa)}"
+                assert re.search(kalip, duz), (
+                    f"{yol} ({dil}): sıfır tolerans maddesi eksik ya da "
+                    f"anlamı kaymış — {capa!r} bulunamadı. Beş kopya "
+                    f"birlikte güncellenir.")
+
     def test_metindeki_15_gun_koddaki_pencereyle_ayni(self):
         """Şartlar "15 gün" diyor; kapı gerçekten 15 günde mi açılıyor?
 

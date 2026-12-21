@@ -9,10 +9,12 @@ kullanıcıların dokümanlarına (karşılıklı arkadaşlık kayıtları, gön
 tepkiler) ve kişiye özel yapay zeka üretimlerine dağılmış durumda. Bunlardan
 biri atlanırsa "hesabımı sildim" diyen kullanıcının verisi sistemde kalır.
 
-**Bilinçli istisna: şikayet kayıtları (`reports`).** Bunlar başka kullanıcılar
-hakkında güvenlik kayıtlarıdır; silinmeleri kötü niyetli bir kullanıcının
-hesabını silerek kanıtı ortadan kaldırmasına izin verirdi. Gizlilik metninde
-açıkça yazılıdır.
+**Bilinçli istisna: şikayet kayıtları (`reports`) ve inceleme notları
+(`reportReviews`).** Bunlar kullanıcılar hakkında güvenlik kayıtlarıdır —
+silinen kişinin gönderdikleri de, onun hakkında gönderilenler de; silinmeleri
+kötü niyetli bir kullanıcının hesabını silerek kanıtı ortadan kaldırmasına
+izin verirdi. Gizlilik metninde ve silme onayında açıkça yazılıdır (her iki
+yön, 2026-12-21'den beri; önceki metin yalnız "gönderdiğin" diyordu).
 
 Sıra önemlidir: önce veriler, en son kimlik. Kimliği önce silseydik ve veri
 silme yarıda kalsaydı, kullanıcı geri dönüp tekrar deneyemezdi.
@@ -61,14 +63,26 @@ _UID_KOLEKSIYONLARI = (
 )
 
 #: BİLEREK SAKLANANLAR — silinmez, çünkü silmek başka bir yükümlülüğü
-#: çiğner. İkisi de hukuk metninde ve silme onayında AÇIKÇA yazılı;
-#: yazılı olmayan istisna, istisna değil ihlaldir.
+#: çiğner. Hepsi hukuk metninde ve silme onayında AÇIKÇA yazılı; yazılı
+#: olmayan istisna, istisna değil ihlaldir. Liste yalnız belge: silme kodu
+#: bu koleksiyonlara hiç dokunmadığı için saklanıyorlar, bu sabit yüzünden
+#: değil. Yeni bir kalıcı koleksiyon eklenirse buraya VE hukuk metnine
+#: birlikte girer (2026-12-21'e kadar son üçü burada yoktu ve metin yalnız
+#: "gönderdiğin şikayet kayıtları" diyordu).
 #:
 #: - `revenueEvents`: satın alma ve iade kaydı. Mali kayıt saklama
 #:   yükümlülüğü (VUK 5 yıl) silmeye izin vermiyor.
 #: - `adminAudit`: yönetici eylemlerinin izi. Kimin neyi neden yaptığının
 #:   kanıtı; silinebilir olsaydı denetim izi olmazdı.
-_SAKLANAN_KOLEKSIYONLAR = ("revenueEvents", "adminAudit")
+#: - `reports` + `reportReviews`: şikayetler ve panelin inceleme notları,
+#:   iki yönde (bkz. modül notu).
+#: - `partnerQualifications`: ortağa ödenecek ödülün kaydı (kimlik = uid).
+#:   Ortağa ödeme mali kayıttır; silinseydi olgunlaşmamış hakediş de
+#:   giderdi ve ortak getirdiği abonenin hesabını silmesiyle parasını
+#:   kaybederdi. Bağlantıyı kullandığının izi (`private/attribution`)
+#:   ise kullanıcı verisiyle birlikte SİLİNİR.
+_SAKLANAN_KOLEKSIYONLAR = ("revenueEvents", "adminAudit", "reports",
+                           "reportReviews", "partnerQualifications")
 
 #: Tek seferde silinecek doküman sayısı.
 _BATCH = 200
@@ -192,6 +206,18 @@ def _delete_friend_edges(client, uid: str, sayac: DeletionReport) -> None:
             circle_context.invalidate(arkadas_uid)
         except Exception as exc:
             logger.warning("Arkadasin cevre onbellegi dusurulemedi (%s): %s",
+                           arkadas_uid, exc)
+
+        # İkimizin ÇİFT önbelleği (eksenler, ilişki/ikili okuma, çift
+        # transiti): okumayı arkadaş açtıysa kaydın sahibi o, yani
+        # `_delete_owned_cache` ona girmez. Kenar silindikten SONRA, aynı
+        # gerekçeyle. Best-effort.
+        try:
+            from services import synastry_service
+            sayac["pairCache"] = sayac.get("pairCache", 0) + (
+                synastry_service.cift_onbellegini_dusur(uid, arkadas_uid))
+        except Exception as exc:
+            logger.warning("Cift onbellegi dusurulemedi (%s): %s",
                            arkadas_uid, exc)
 
         # Bu kişiye gönderdiğim, henüz okunmamış tepkiler.

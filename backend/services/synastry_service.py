@@ -296,7 +296,7 @@ def axes_for(uid: str, other: Counterpart) -> dict[str, Any] | None:
     if not me or not chart_context.has_birth_data(me):
         return None
 
-    anahtar = f"rel-axes-{SYNASTRY_CALC_VERSION}-{other.key}"
+    anahtar = _rel_axes_key(other.key)
     eksenler = cache.get(anahtar)
     if eksenler is None:
         ham = astro_service.get_synastry(
@@ -343,6 +343,92 @@ PAIR_TRANSIT_CAP = 4
 PAIR_TTL_SECONDS = 36 * 3600
 
 
+def _rel_axes_key(pair_key: str) -> str:
+    # Anahtar biçimi TEK yerde: hesap silmede çift önbelleğini düşüren
+    # `cift_onbellegini_dusur` aynı dizeyi kurmak zorunda; iki kopya
+    # ayrışırsa silme sessizce boşa yazar.
+    return f"rel-axes-{SYNASTRY_CALC_VERSION}-{pair_key}"
+
+
+def _pair_transits_key(pair_key: str, gun: str) -> str:
+    return f"pair-transits-{SYNASTRY_CALC_VERSION}-{pair_key}-{gun}"
+
+
+def cift_onbellegini_dusur(uid: str, arkadas_uid: str, bugun=None) -> int:
+    """Hesabı silinen kişiyle bir arkadaşı arasındaki ÇİFT önbelleğini düşürür.
+
+    NEDEN (doğrulama turu, 2026-12-21): ikili kayıtların sahibi İSTEYEN
+    taraf (`owner_uid=uid`). Okumayı arkadaş açtıysa kaydın sahibi
+    arkadaştır ve `account_service._delete_owned_cache` (yalnız
+    `ownerUid == silinen`) ona hiç girmiyordu: silinen kişinin haritasından
+    türetilmiş eksenler ve adını taşıyan ilişki okuması arkadaşın
+    önbelleğinde 30 güne kadar kalıyordu. Hukuk metni silmede kalanları
+    tek tek sayıyor ve bunu saymıyor — metin değil kod düzeltildi.
+
+    ⚠️ SINIR: yalnız silme ANINDA arkadaş olanlar kapsanır (çağıran,
+    silinen kişinin `friends` listesini geziyor). Silmeden önce engellenen
+    ya da arkadaşlıktan çıkarılan kişi o listede yok — iki akış da iki
+    kenarı istemcide siliyor — ve onun sahibi olduğu çift kaydı TTL'ine
+    (en çok 30 gün) kadar kalır. Ona ulaşan yol yok (`are_friends`), ama
+    kayıt durur. Kapatmak çift kaydına sorgulanabilir iki uid alanı ya da
+    engelle/çıkar akışını sunucuya almak ister; açık iş
+    (`docs/sahip-kararlari-2026-12-20.md`, doğrulama turu).
+
+    Anahtarlar deterministik (sıralı ikili + sürüm + dil / gün). Gün
+    anahtarlılarda (ikili okuma 24 sa, çift transiti 36 sa) T−2…T+1
+    düşürülür: aralık OKUNAN değil YAŞAYAN anahtarları kapsamalı. Uçlar
+    kullanıcının yerel gününü, sohbet fısıltısı sunucu (UTC) gününü
+    geçiriyor; en geniş TTL 36 sa ile UTC−12'de dünden önceki günün kaydı
+    silme anında hâlâ geçerli olabilir (T−2), UTC+14'te yarının (T+1).
+    Doğrulama turu üç senaryoda T−2'nin yaşadığını ölçtü; ilk sürüm −1…+1
+    idi. Yalnız GÜNCEL sürüm anahtarları:
+    `SYNASTRY_CALC_VERSION` "4" 2026-08-29'dan, `rel-reading-v2`
+    2026-08-17'den beri — eski sürüm kayıtları 30 günlük ömürleriyle çoktan
+    düştü.
+
+    Silme yerine 1 saniyelik `None` yazılır (`circle_context.invalidate`
+    emsali; `core.cache`'te silme API'si yok). `None` okuyan her yol onu
+    "kayıt yok" sayar, yani yer tutucu hiçbir çağırana değer olarak
+    sızmaz. Yer tutucunun sahibi SİLİNEN kişi yazılır: `_firestore_set`
+    dokümanı birleştirmeden yazdığı için `ownerUid` ne yazılırsa o olur, ve
+    `account_service` bu çağrıdan SONRA `_delete_owned_cache` ile
+    `ownerUid == silinen` kayıtları fiziksel siler — yer tutucular da,
+    iki uid'i `keyHint`'te taşıyan kalıntı bırakmadan gider. (İlk sürüm
+    arkadaşı yazıyordu: kayıtları o sorgudan kaçırıyor ve olmayan anahtarlar
+    için arkadaş adına yeni doküman doğuruyordu — doğrulama turu ölçtü.) Sınır aynı: başka bir instance'ın BELLEK kopyası kendi bitiş
+    anına kadar yaşar — ama iki uç da (`/dyad`, `/relationship`) ve sohbet
+    fısıltısı `are_friends` kapısından geçiyor ve kenar bu çağrıdan önce
+    silindi, yani o kopyayı isteyebilecek yol kalmıyor.
+
+    Dönen: kalıcı katmana YAZILAN anahtar sayısı (silme raporu için).
+    `cache.set` fail-open'dır ve kalıcı yazım düşünce fırlatmaz, `False`
+    döner; deneme sayılsaydı rapor yazılamayanı da düşürülmüş gösterirdi.
+    """
+    import datetime as dt
+
+    from core import cache
+    from services import report_service
+
+    pair_key = "-".join(sorted((uid, arkadas_uid)))
+    gun0 = bugun or dt.date.today()
+    gunler = [gun0 + dt.timedelta(days=k) for k in (-2, -1, 0, 1)]
+    anahtarlar = [_rel_axes_key(pair_key)]
+    anahtarlar += [report_service.relationship_reading_key(
+        SYNASTRY_CALC_VERSION, pair_key, dil) for dil in ("tr", "en")]
+    for gun in gunler:
+        anahtarlar.append(_pair_transits_key(pair_key, gun.isoformat()))
+        anahtarlar.append(report_service.dyad_key_for(pair_key, gun))
+    yazilan = 0
+    for anahtar in anahtarlar:
+        # Sahip SİLİNEN kişi — gerekçe docstring'de (adım 3 fiziksel siler).
+        if cache.set(anahtar, None, ttl_seconds=1, owner_uid=uid):
+            yazilan += 1
+    if yazilan < len(anahtarlar):
+        logger.warning("Çift önbelleği kısmen düşürüldü (%d/%d)",
+                       yazilan, len(anahtarlar))
+    return yazilan
+
+
 def pair_transits(uid: str, other: Counterpart,
                   today=None) -> dict[str, Any] | None:
     """Bugün ÇİFTE dokunan gökyüzü — LLM'siz, gün-anahtarlı önbellekli.
@@ -369,7 +455,7 @@ def pair_transits(uid: str, other: Counterpart,
         return None
 
     gun = (today or dt.date.today()).isoformat()
-    anahtar = f"pair-transits-{SYNASTRY_CALC_VERSION}-{other.key}-{gun}"
+    anahtar = _pair_transits_key(other.key, gun)
     mevcut = cache.get(anahtar)
     if mevcut is not None:
         return mevcut
@@ -456,7 +542,7 @@ def pair_transits_cached(uid: str, other: Counterpart,
     from core import cache
 
     gun = (today or dt.date.today()).isoformat()
-    anahtar = f"pair-transits-{SYNASTRY_CALC_VERSION}-{other.key}-{gun}"
+    anahtar = _pair_transits_key(other.key, gun)
     return cache.get(anahtar)
 
 

@@ -360,6 +360,18 @@ def horoscope_reading(sign: str, period: str, sky: dict[str, Any],
     return result
 
 
+def relationship_reading_key(calc_version: Any, pair_key: str,
+                             lang: str) -> str:
+    """İlişki okuması önbellek anahtarı.
+
+    Ayrı işlev, çünkü hesap silme (`synastry_service.
+    cift_onbellegini_dusur`) aynı anahtarı kurup kaydı düşürmek zorunda;
+    biçim iki yerde yazılsaydı biri değiştiğinde silme sessizce yanlış
+    belgeye yazardı.
+    """
+    return f"rel-reading-v2-{calc_version}-{pair_key}-{lang}"
+
+
 def dyad_key_for(pair_key: str, today: dt.date) -> str:
     """İkili okuma önbellek anahtarı — hazır ikili kimliğinden (P-turu).
 
@@ -508,7 +520,8 @@ def relationship_reading(uid: str, pair_key: str, me_name: str,
     # Sürüm artırıldı ki eski kayıtlar — kartları boş bırakanlar —
     # kendiliğinden düşsün. Bu okuma jetonsuz; tazelenmesi kimseye
     # ücret yazmaz.
-    cache_key = (f"rel-reading-v2-{axes.get('calc_version')}-{pair_key}-{lang}")
+    cache_key = relationship_reading_key(axes.get('calc_version'), pair_key,
+                                         lang)
     cached = cache.get(cache_key)
     if cached is not None:
         # ÖNBELLEK YOLU DA AYRIŞTIRIR.

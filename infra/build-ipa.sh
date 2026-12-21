@@ -66,7 +66,8 @@ export RYTHO_KIMLIK="ai.rytho"
 #     platformda farklı içerikli iki paketi gösterir ve eşik ikisini birden
 #     açar ya da kapatır: Android 53'te AI onay kutusu yok, HEAD'den derlenen
 #     iOS paketinde var.
-#  2. Gizlilik metni (aşağıda, taban) kutuyu 1.20.0+54'e bağlıyor.
+#  2. Gizlilik metni kutuyu 1.20.0+53'ten SONRAKİ sürümlere bağlıyor
+#     (aşağıda, taban).
 #
 # Android'de KULLANILMIŞ kodlar — CLAUDE.md'den ölçüldü (2026-10-24): 17
 # (§4, mağazaya çıktı), 41 (§6 dahili test, AD_ID'li), 43 (§6 App Check'in
@@ -86,13 +87,16 @@ export RYTHO_YANMIS_KODLAR="17 41 43 44 46 48 50 52 53"
 # çekildi). Bilinmeyen kod kullanılmış sayılır ama mesaj onu "yanmış" diye
 # beyan etmez — ölçülmeyen söylenmez.
 export RYTHO_BELIRSIZ_KODLAR="51"
-# Taban 54 bugünkü gizlilik metninin gereği: web/legal/gizlilik.html:224 ve
-# lib/features/profile/legal_texts.dart:282 "Bu ayrı kutu 1.20.0+54
-# sürümüyle eklendi" diyor. Kutuyu taşıyan bir iOS paketi 54'ün altında
-# numaralanırsa o cümle bu paket için yanlış olur. Bu bir ALT SINIR, başlangıç
-# kararı değil: iOS'un ilk paketinin hangi sayıyı alacağı sahip kararı ve
-# henüz verilmedi (öneri: Android 54 ile AYNI commit'ten çıkmayacaksa iOS,
-# Android'in o gün kullanacağı koddan farklı bir sayı almalı — madde 1).
+# Taban 54 gizlilik metninin gereği: web/legal/gizlilik.html ve
+# lib/features/profile/legal_texts.dart "Bu ayrı kutu 1.20.0+53'ten sonraki
+# sürümlerle eklendi" diyor (2026-12-21'e kadar "1.20.0+54 sürümüyle"
+# diyordu; B3 iki platformda da doğru kalsın diye değiştirdi, taban aynı
+# kaldı). Kutuyu taşıyan bir paket 54'ün altında numaralanırsa o cümle bu
+# paket için yanlış olur. Bu bir ALT SINIR, başlangıç kararı değil. (iOS'un
+# ilk paketi 54 oldu, 2026-12-07; sonraki numara kararları docs/mac-devir.md
+# §4 B8 ve CLAUDE.md §6 devir notunda. Burada "henüz verilmedi" yazıyordu,
+# bayattı.) Tabanın metne bağlılığını test_build_ipa.py
+# `test_taban_gizlilik_metnindeki_gecis_surumuyle_ayni` tutar.
 export RYTHO_EN_DUSUK_KOD=54
 
 # Pakette BEKLENEN izin metinleri — küme EŞİTLİĞİYLE denetlenir: fazlası
@@ -226,7 +230,8 @@ def derleme_numarasi_karari(ham, kaynak):
     if n < taban:
         sonuc(False, kaynak + " derleme numarası " + str(n) + " < " + str(taban) + ". Gizlilik "
               "metni (web/legal/gizlilik.html, legal_texts.dart) AI onay kutusunun "
-              "1.20.0+" + str(taban) + " ile geldiğini söylüyor; kutuyu taşıyan bu paket "
+              "1.20.0+" + str(taban - 1) + " sonrasındaki sürümlerle geldiğini söylüyor; "
+              "kutuyu taşıyan bu paket "
               "daha küçük numarayla o cümleyi yalanlar. pubspec.yaml'da +" + str(taban) +
               " ya da üstünü kullan.")
     sonuc(True, kaynak + " derleme numarası " + str(n))

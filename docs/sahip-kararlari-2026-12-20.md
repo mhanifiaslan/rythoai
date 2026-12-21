@@ -16,6 +16,8 @@ kilitli, bütün `web/` klasörünü birlikte taşır). *Sunucu dağıtımı*:
 Windows'tan `infra/deploy-backend.ps1`. *58*: mobilin bir sonraki paket
 numarası. Mobil kod Android 57 derlenene kadar dondurulmuş (Android 57 ile
 iOS 57 aynı içerik olmalı), yani uygulama içi metin en erken 58'de değişir.
+*(2026-12-21, B1 kararıyla: Android 57 `645c6b2`'den derlenir, depo
+ilerleyebilir; uygulama içi metin yine en erken 58'le canlı olur.)*
 
 **Kimlikler.** `U` ile başlayan kimlikler (U17, U32, U35…) uyum kaydının
 (`docs/ios-uyum-denetimi.md`) kayıtlarıdır ve orada izlenebilir. Öteki
@@ -99,6 +101,203 @@ E10 (b)) dört kopyanın tarihi bekçiyle birlikte ilerlemek zorunda olduğu
 için (B1) ayrıca bir mobil paket (59) ister; A4c ve E9'un kutu metinleri
 zaten yalnız pakettir; C5 yayımlanmaz.
 
+### Verilen kararlar — 2026-12-21 (sahip yetkisiyle)
+
+Sahip 2026-12-21'de "Herkese açık TestFlight'tan önce" listesinin "uygun
+olan şekilde" çözülmesini istedi. Uygulanan kural: öneri olan her yerde
+öneri seçildi; öneri olmayan ya da önerinin sahibin kendi bilgisini
+istediği yerde (A3, A4a'nın ortaklık kaydı) yeni söz doğurmayan ve
+davranış değiştirmeyen yol seçildi; E4'te ölçülemeyen önerinin yerine bu
+turda ölçülen yol seçildi. Metinler bu değişiklikte depoya işlendi;
+**hiçbiri canlı değil** (site kopyaları site yayınıyla, uygulama
+kopyaları 58'le).
+
+1. **B1 → (a).** Android 57, `645c6b2`'den derlenir: o commit'in
+   `apps/mobile`'ı iOS 57'nin `13ac059`'u ile aynı (`git diff --stat
+   13ac059 645c6b2 -- apps/mobile` boş, ölçüldü 2026-12-21). (a)'nın şartı
+   ("57, bu değişiklik depoya girmeden derlenir") böylece değişiklik
+   depoya girdikten sonra da tutuyor. Windows'un adımları CLAUDE.md §6
+   devir notunda (adım 6). Tarihler birlikte ilerledi, hepsi 21 Aralık
+   2026: gizlilik dört kopyada, Koşullar beş kopyada, silme sayfası iki
+   kopyada.
+2. **E12 → (1) evet, (2) (a), (3) (a).** Herkese açık TestFlight ve App
+   Store gönderimi site yayınından sonra; kilit erken kırılmaz; herkese
+   açık dış test iOS 58 ile açılır (iOS 58 ve Android 58 aynı commit'ten).
+3. **B4 → evet**, taslaklar olduğu gibi: web 1a, 1d, §3 ("dosya
+   depolama"); uygulamada "Doğum verisi"nin görünürlük cümlesi. Taslakta
+   olmayan bir ek: uygulama içi alt işleyici satırına "Cloud Storage" girdi
+   — web §3'teki "dosya depolama"nın karşılığı, iki kopya aynı şeyi
+   saysın diye. "(açtıysan serin de)" E10'a kadar korundu; doğrulama
+   turunda web 1d'ye de girdi (web listesi seriyi saymıyordu, iki kopya
+   farklı beyan veriyordu).
+4. **B5 → evet; istek kaydı (b), süre ölçüldü: 30 gün.** Ölçüm (salt
+   okuma, 2026-12-21): `gcloud logging buckets list --project rhytoai` →
+   `_Default` 30 gün (`_Required` 400 gün, kilitli); projede yalnız bu iki
+   yönlendirici var ve kimlik sisteminin istek kaydı
+   (`identitytoolkit.googleapis.com/requests`) `_Default`'a düşüyor.
+   ⚠️ **Taslaktan geniş:** aynı ölçüm, son 30 günün 60 kaydında
+   (değerler yazdırılmadan, yalnız alan adları sayılarak) telefon
+   numarasının yalnız doğrulama isteğinde değil, telefonu bağlı hesabın
+   hesap bilgisi isteklerinde de durduğunu, giriş e-postasının da giriş,
+   kayıt ve hesap bilgisi isteklerinde durduğunu gösterdi. Taslağın
+   "Doğrulama isteklerinin teknik kayıtları, numara dahil" cümlesi bu
+   yüzden "Kimlik doğrulama isteklerinin teknik kayıtları" oldu ve aynı
+   cümle e-posta için "Hesap bilgileri" bölümüne de girdi (web TR/EN 1a,
+   uygulama TR/EN). Yalnız ölçüleni yazar; günlük kaydı açık kalıyor, hiçbir
+   davranış değişmedi. Uygulama içi telefon bölümünde "Sunucularımızda" →
+   "Kendi veritabanımızda" ve deneme öneki cümlesi. Koşullar §6 ÜÇ
+   kopyada değişti (web TR/EN, md) — uygulama Koşullar'ında telefon
+   cümlesi yok. Taslağın "yalnız özeti durur" sözü doğrulama turunda
+   "numaranın özeti ve doğrulama denemelerinde ülke kodu ile operatör öneki
+   durur" oldu: aynı gün yazılan gizlilik 1e ve `phone_service._maske_kirp`
+   öneki de tutuyor, "yalnız" iki hukuk metnini çelişkiye sokuyordu.
+5. **B3 → (a)** "1.20.0+53'ten sonraki sürümlerle eklendi", dört kopyada
+   ve bekçide (`_GECIS`).
+6. **B2 → evet**, web "l) Teknik veriler"e de (siz diliyle).
+7. **A2 → evet**, iki silme sayfasında adımların altına. **A3 → (b)**,
+   metin değişmez: (a) sizin kendi doğrulama yönteminizi istiyor ve yeni
+   bir söz (dönüş) doğuruyor — yetkiyle yazılamaz. Yöntemi söylediğiniz
+   gün (a) iki sayfaya ve gizlilik §5'e girer.
+8. **C4 → evet; yeniden onay (a)**: istenmez, yeni metin tarihle yürürlüğe
+   girer; onay sürümleri artırılmadı. Uygulama kopyası "sen" diliyle.
+   Yasaklar listesi (web ve md §3) korundu, eski yaptırım cümlesinin yerine
+   taslak paragraf girdi.
+9. **E1 (1. aşama) → onay** (çalışma ağacındaki iPhone dalı `645c6b2`'de).
+   İsteğe bağlı `web/r/` ayrımı YAPILMADI: "Uygulamada aç"ı App Store
+   kimliğinden ayırmak kurulu iPhone'da kodu saydırır — bu D1'in ikinci,
+   henüz ölçülmemiş cümlesi. **E2 → (a)**: bağlantı doğunca uygulanır
+   (`docs/mac-devir.md` §4 dış test maddesi).
+10. **D1 → (a)**, ilk cümle şimdi: `web/ortaklik.html`, `web/en/partners.html`,
+    `web/affiliate/ortak.js` dipnotları (önbellek `?v=4`, doğrulama turundan
+    sonra `?v=5`); paneldeki
+    App Links notuna iPhone yolu "site yayınında açılır, cihazda
+    ölçülmedi" diye girdi (`ortaklar.js` `?v=5`). İkinci cümle 4.10
+    cihaz ölçümünden sonra (`mac-devir.md` §4.10 yayın günü listesi 2.
+    madde). `web/r/`'nin "şimdilik yalnız Android kurulumlarında
+    sayılıyor" notu değişmedi: o sayfayı yalnız uygulaması açılmayan
+    ziyaretçi görür ve onun için cümle doğru. Panelin dönüşüm notu
+    ("atıf yalnız Android kurulumlarında yazılıyor") da kurulum için doğru,
+    değişmedi.
+11. **E4 → (a) sandbox satın alma** (+ yeni hesabın 3 günlük erişimi
+    tabanı). Gerekçe ölçüm (üretim Firestore, salt okuma, 2026-12-21): App
+    Store sandbox'ındaki tek abonelik zinciri 2026-12-11 06:52Z ilk alım,
+    ardından **24 saat arayla 9 yenileme** (12-12 → 12-20), 12-13'teki
+    TRANSFER'den sonra da sürdü; hedef hesabın `private/subscription`'ı
+    `active`, `expiresAt` 2026-12-21 06:52Z, `lastEvent RENEWAL`. Yani
+    kontrol listesinin istediği "`active` ve `expiresAt` yazdığı ölçüldü"
+    bu yol için karşılandı; Apple'ın "birkaç yenilemeden sonra kapanır"
+    sözü bu zincirde 9. yenilemeye dek gerçekleşmedi, kaçıncıda kapandığı
+    yine bilinmiyor. (b) ölçülmedi, ölçmek RevenueCat panelinde sizin elinizi
+    istiyor ve sunucuda promosyona özgü bir olay dalı yok. Notlara "active
+    Rytho+" yazılmaz (zincir inceleme sırasında kapanabilir); onun yerine
+    `docs/store-review-notes.md`'deki cümle. Tek cihaz kilidi "son giriş
+    kazanır" (`backend/core/device.py`): inceleyici girince cihazı
+    kendiliğinden devralır; inceleme boyunca demo hesaba başka cihazdan
+    girilmez (kontrol listesindeki madde).
+12. **E7 → (1) evet; (3) (a), ölçüldü.** Firestore emülatöründe (v1.22.0,
+    `tools/sikayet_kural_deneme.py`, uygulamanın `safety.dart` yazımının
+    birebir taklidi): **yeni kural 11/11** — uygulamanın gerçek yazımı
+    kabul; altıncı alan, istemci saati, başkasının `reporterId`'si, `/`
+    içeren ve 129 karakterlik hedef, `post` türü, oturumsuz yazım red;
+    şikayet okuma ve `reportReviews` okuma/yazma red. **Canlıdaki eski
+    kural (`2d0bfeb`) 7/11**: yeni kuralın reddettiği dört bozuk belgeyi
+    (altıncı alan, istemci saati, `/`, 129 karakter) kabul ediyor. Gerçek
+    yazımı ikisi de kabul ediyor → kural dağıtımından sonra 53 ve 57
+    şikayet göndermeye devam eder. Emülatör üretim değil: dağıtımdan sonra
+    cihazda bir "Şikayet et" denemesi yine yapılır. **A4a → evet; ortaklık
+    kaydı (a)**: saklanır, "mali kayıt" diye yazıldı. (a) davranış
+    değiştirmiyor (kayıt bugün de silinmiyor, artık yazılı); (b) ortağa
+    ödemeyi keserdi — para kararı, yetkiyle verilmedi. Sunucu:
+    `account_service.py` baş notu ve `_SAKLANAN_KOLEKSIYONLAR` (`reports`,
+    `reportReviews`, `partnerQualifications`). **A4c da girdi — ama A4c
+    yetki listesinde DEĞİLDİ** (yukarıda "acelesi olmayanlar" arasında).
+    Gerekçe: A4a şikayetin iki yönünü ve ortaklık kaydını silme sayfasına
+    yazdırınca uygulamanın silme ekranı (`deleteAccountKeeps` TR/EN) aynı
+    kayıtları eksik sayacaktı; kopya kuralı onu da birlikte değiştirmeyi
+    istiyordu ve denetim izi de o metne girdi. **Sahip onayı bekliyor**;
+    onay gelmezse 58 derlenmeden geri alınır (aynı paket, ek bedeli yok).
+
+**Doğrulama turu (2026-12-21, bağımsız 8 ajan, bulgular ayrıca
+çürütülmeye çalışıldı; 36 bulgudan 30'u doğrulandı).** Yukarıdaki
+kararların metninde yapılan düzeltmeler — hepsi aynı kararların içinde,
+yeni bir söz doğurmadan ya da fazla olan bir sözü geri çekerek:
+
+- **Kod (silme açığı):** okumayı ARKADAŞ açtıysa çift önbelleğinin
+  (eksenler, ilişki/ikili okuma, çift transiti) sahibi arkadaştı ve hesap
+  silme ona girmiyordu — silinen kişinin haritasından türetilmiş veri ve
+  adını taşıyan okuma 30 güne kadar kalıyordu, metin ise silmede kalanları
+  tek tek sayıp bunu saymıyordu. Metin değil kod düzeltildi
+  (`synastry_service.cift_onbellegini_dusur`, bekçisi
+  `test_arkadasin_cift_onbellegi_silinen_kisiyi_tasimaz`, mutasyonla
+  kızardığı ölçüldü). Backend deploy'uyla canlı. İkinci doğrulama turu
+  ilk sürümde üç açık buldu ve üçü de kapandı (her biri mutasyonla
+  kızarıyor): gün aralığı −1…+1 yaşayan T−2 kaydını kaçırıyordu (artık
+  −2…+1); yer tutucunun sahibi arkadaş yazılıyordu ve kayıtları silmenin
+  fiziksel silme adımından kaçırıyordu (artık silinen kişi); rapor
+  yazılamayanı da "düşürüldü" sayıyordu.
+- **A2:** taslağın "Bu onayı kapatırsanız hesabınız silinmez" cümlesi
+  düştü: Apple sayfası kapatma'yı `unknown` (1000) olarak da döndürebiliyor
+  ve kod o durumda silmeyi sürdürüyor (`delete_account.dart`; uygulamanın
+  kendi uyarısı bu yüzden bilerek söz vermiyor). "iPhone'da" → "iPhone ya
+  da iPad'de".
+- **B4:** görünürlük cümlesine üçüncü yol girdi: arkadaş sohbette Rytho'ya
+  sizinle ilgili soru sorduğunda da (`chat.py` arkadaş fısıltısı) haritadan
+  hesaplanan eksenler yapay zekaya gidiyor ve cevap ona gösteriliyor.
+  Dört kopyada.
+- **B5:** (1) "geri döndürülemez özet" sıfatı dört kopyada düştü — özet
+  tuzsuz SHA-256 ve telefon numarası uzayı küçük, yani taranabilir; söz
+  fazlaydı. Rehber özetlerinin cümlesi de aynı sıfatı taşıyordu, o da
+  düştü. (2) Web 1e "Ne" satırı numaranın kendisini ve deneme önekini de
+  sayıyor. (3) Günlüklerin hesap silindikten sonra da 30 gün kaldığı
+  gizlilik §4/§5'e, iki silme sayfasına ve uygulamanın Saklama süresi
+  bölümüne girdi — 1a/1e'de 30 gün yazarken silme bölümleri "kalıcı olarak
+  kaldırılır" diyordu. (4) Telefon doğrulama ekranındaki "numaran hiçbir
+  zaman açık şekilde saklanmaz ve kimseyle paylaşılmaz" (`phoneVerifyBody`,
+  B5'in düzelttiği mutlak cümlenin aynı sınıfı) "kendi veritabanımızda
+  numaranın kendisi değil özeti tutulur; numaran başka kullanıcılara
+  gösterilmez" oldu. (5) Koşullar §6 yukarıda (madde 4).
+- **A4a:** satın alma kaydının "ürün, tutar ve tarihten ibarettir" sözü
+  `billing.py`'nin yazdığı alanlarla çelişiyordu (hesap kimliği, mağaza,
+  para birimi, ülke, işlem türü, iptal nedeni, ortak kimliği…); dört
+  kopyada "işlem bilgileridir (… gibi)" oldu.
+- **D1:** pano dipnotu bilgisayarı da "App Store'da yok" gerekçesine
+  bağlıyordu; bilgisayar ayrı cümleye, kendi gerekçesine (kurulum
+  yönlendirmesi taşımaz) taşındı (`ortak.js` `?v=5`).
+- **Bekçiler:** saklanan beş koleksiyonun metin kopyalarında adıyla
+  geçmesi, Koşullar'ın sıfır tolerans maddesi ve beş Koşullar / iki silme
+  sayfası tarihinin eşitliği, mutlak telefon cümlesinin geri gelmemesi,
+  deneme önekinin kırpılması ve `build-ipa.sh` tabanının geçiş cümlesine
+  bağlılığı artık testli (`test_gizlilik_kopyalari.py`,
+  `test_honesty.py`, `test_account_deletion.py`, `test_build_ipa.py`).
+
+Doğrulama turunun bulduğu ama bu yetkiye girmeyen, açık kalan: uygulama
+Koşullar'ının "Davranış kuralları" bölümü web/md §3'teki iki yasağı
+(tepki bombardımanıyla taciz, başkalarının kişisel verisini izinsiz
+kullanmak) saymıyor — eski ayrışma, C4 taslağı yalnız sıfır tolerans
+paragrafını ekliyordu. Eklemek hukuk metni değişikliği; sizin kararınız.
+
+İkinci doğrulama turunun bulduğu, bu değişikliğe girmeyen iki kod işi:
+
+- **Eski arkadaşın çift kaydı silmede kalır.** Düzeltme yalnız silme
+  ANINDA arkadaş olanları kapsıyor. Silmeden önce engellenen ya da
+  arkadaşlıktan çıkarılan kişinin sahibi olduğu çift kaydı (silinen kişinin
+  adını taşıyan ilişki okuması dahil) 30 güne kadar durur. Ona ulaşan
+  yol yok, ama kayıt silinmiyor. Kapatmak önbellek kaydına iki uid'i
+  taşıyan bir alan ya da engelle/çıkar akışını sunucuya almak demek.
+- **Çift transitinde "sende" etiketi ikinci açana ters düşüyor
+  (önceden var).** Anahtar iki arkadaş için ortak, içerik ise ilk açana
+  göre: aynı gün ikinci açan arkadaş, ilk açanın gezegenini "sende" diye
+  görüyor (sahte profillerle ölçüldü). Ölçülen şey yanlış adla sunuluyor.
+
+**Dördüncü soru** (tanıtım satış ekranı kaydın ilk günü açılmıyor,
+`a4ca44d`'nin yan etkisi): sahip 2026-12-21 "Kalsın böyle. Şimdilik." —
+davranış değişmedi.
+
+**Bu kararların dışında kalan her şey açık:** "App Store'a göndermeden
+önce" listesinin on maddesi ve acelesi olmayanlar (A4b, B6–B11, C5,
+E8–E10). Bu değişikliğe girmedikleri için gizlilik metnine dokunanlar 59
+ister (B1 eki).
+
 ---
 
 ## A) Hesap silme sayfası
@@ -128,6 +327,8 @@ bakılır.
 ### A2 · iPhone'da Apple onay adımı sayfada yok
 *(H06 · U35 isteğe bağlı kısım)*
 
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** evet (madde 7) — "Verilen kararlar". Taslağın "Bu onayı kapatırsanız hesabınız silinmez" cümlesi doğrulama turunda düştü (kod 1000'de silmeyi sürdürüyor).
+
 **Sorun.** Apple ile giriş yapmış hesapta uygulama silmeden önce Apple'ın
 kendi onay sayfasını açıyor; sayfa kapatılırsa silme durur
 (`core/auth_service.dart:216-317`, `delete_account.dart:123`; uygulamadaki
@@ -144,6 +345,8 @@ uyarı `app_tr.arb:701`). Web sayfası Apple ile Giriş'i hiç anmıyor
 
 ### A3 · E-postasını gizleyen kullanıcı için "erişemiyorum" yolu
 *(PP11 · H06)*
+
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** (b), metin değişmez (madde 7) — "Verilen kararlar".
 
 **Sorun.** Sayfa "uygulamaya erişemiyorsanız kayıtlı e-posta adresinizden
 yazın" diyor (`hesap-silme.html:71-76`). Apple ile girişte e-postasını
@@ -168,6 +371,8 @@ silmeye yönlendirilir.
 Üç ayrı konu; her biri ayrı onaylanır (A4a, A4b, A4c).
 
 #### A4a · Saklanan şikayet kayıtları, inceleme notları ve ortaklık ödülü kaydı
+
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** evet; ortaklık kaydı (a) (madde 12) — "Verilen kararlar".
 
 **Sorun.** (1) Silme sayfası "üç kayıt saklanır" diye kapalı bir liste
 veriyor ve yalnız *gönderdiğiniz* şikayetleri sayıyor
@@ -254,6 +459,8 @@ gizlilik tarihi → B1.
 
 #### A4c · Uygulamanın silme ekranı denetim izini saymıyor
 
+> ⏳ **2026-12-21: uygulandı ama yetki listesinde DEĞİLDİ — sahip onayı bekliyor** (madde 12). Onay gelmezse 58'den önce geri alınır.
+
 **Sorun.** Uygulamanın silme ekranı "İkisi bilerek kalır" deyip denetim
 izini saymıyor (`app_tr.arb:694`, EN `app_en.arb:683`); web silme sayfası
 ve uygulama içi politika denetim izini sayıyor (`hesap-silme.html:59-69`;
@@ -273,6 +480,8 @@ reddedilirse taslak yalnız denetim izini ekler. **Canlı:** 58.
 
 ### B1 · Düzeltmelerin sırası: 57'yi bozmadan nasıl?
 *(H04)*
+
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** (a); Android 57 `645c6b2`'den (madde 1) — "Verilen kararlar".
 
 **Sorun.** Gizlilik politikasının dört kopyasının tarihi bir bekçiyle
 birbirine bağlı (`backend/tests/test_gizlilik_kopyalari.py:244-261`): web
@@ -299,6 +508,8 @@ ise zaten bir paket ister.
 ### B2 · Uygulama içi politika Apple ile Giriş'i ve iPhone'un reklam kimliğini anmıyor
 *(H07 · PP5 · U28)*
 
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** evet, web "l)" dahil (madde 6) — "Verilen kararlar".
+
 **Sorun.** Uygulama içi "Hesap bilgileri" yalnız "Google ile veya e-posta
 ile giriş" diyor (`legal_texts.dart:59`; EN `:465`); web kopyası Apple'ı
 anıyor (`gizlilik.html:51-52`). Reklam kimliği güvencesi yalnız Android
@@ -320,6 +531,8 @@ girsin **[öneri: evet]**.
 ### B3 · "1.20.0+54 sürümüyle eklendi" cümlesi
 *(H10 · PP10)*
 
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** (a) (madde 5) — "Verilen kararlar".
+
 **Sorun.** Dört kopya "Bu ayrı kutu 1.20.0+54 sürümüyle eklendi" diyor
 (`gizlilik.html:223-226`, `privacy.html:231-233`, `legal_texts.dart:282-284`
 ve `:694-696`). iOS'ta doğru (kutulu ilk iOS paketi 54); Android'de 54 hiç
@@ -339,6 +552,8 @@ yeniden bayatlayabilir.
 
 ### B4 · Başkalarına görünen bilgiler eksik ve "yalnızca" diye kesin
 *(H02)*
+
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** evet (madde 3) — "Verilen kararlar". Doğrulama turunda düzeltildi — "Verilen kararlar" sonundaki liste.
 
 **Sorun.** Web 1d "diğer kullanıcılara yalnızca yukarıdaki sınırlı bilgiler
 görünür" diyor; görünen adı, profil fotoğrafını, güneş burcunu saymıyor
@@ -378,6 +593,8 @@ bağlı). **Canlı:** site yayını + 58.
 
 ### B5 · "Ham telefon numaraları saklanmaz" mutlak cümlesi
 *(H03)*
+
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** evet; (b), 30 gün ölçüldü, cümle ölçülen içeriğe genişletildi (madde 4) — "Verilen kararlar". Doğrulama turunda düzeltildi — "Verilen kararlar" sonundaki liste.
 
 **Sorun.** Web politikası ve Koşullar "ham telefon numaraları saklanmaz"
 diyor (`gizlilik.html:100`; `kullanim.html:101`; `terms.html:99`;
@@ -715,6 +932,8 @@ kopyası. **Canlı:** konsol gönderim günü; cümle site yayını + 58.
 ### C4 · Uygunsuz ad/fotoğraf ve sıfır tolerans maddesi yok
 *(H13 · U37 okuma turu kararları)*
 
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** evet; yeniden onay (a) (madde 8) — "Verilen kararlar".
+
 **Sorun.** Görünen ad, kullanıcı adı ve profil fotoğrafı başka
 kullanıcılara görünüyor (B4). Web Koşullar'ın yasaklar listesi yalnız
 taklit eden kullanıcı adı/profil, tepkiyle taciz ve kişisel veriyi izinsiz
@@ -778,6 +997,8 @@ Yayımlanmıyor; risk iç karışıklık (hukukçuya bu dosya gönderilirse).
 ### D1 · "iPhone'dan gelen hiç sayılmaz" beyanı
 *(PP4 · IOS-10 ve PP7 hükümlerindeki atlanan kopyalar)*
 
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** (a), ilk cümle şimdi (madde 10) — "Verilen kararlar".
+
 **Sorun.** Ortaklık sayfası ve ortak panosu iPhone'dan gelenin sayılmadığını
 söylüyor (`web/ortaklik.html:265-276`; `web/affiliate/ortak.js:161-164`;
 `web/r/index.html:84`). Kod artık iPhone yolunu taşıyor: uygulaması kurulu
@@ -814,6 +1035,8 @@ bedeli: site yayınından sonra iç testçi için metin ölçülenden sapar.
 ### E1 · iPhone ziyaretçisinin sitedeki yolu; App Store günü listesi
 *(IOS-07 · IOS-10 · doğrulayıcı eki: iPad algılama)*
 
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** 1. aşama onay; `web/r/` ayrımı yapılmadı (madde 9) — "Verilen kararlar".
+
 **Sorun.** Sitedeki bütün indirme düğmeleri Play'e gidiyor; App Store
 bağlantısız bir "yakında" hapı (`web/index.html:101`, `:344`). HEAD'de davet
 sayfası iPhone'luya yalnız Play düğmesi gösterip "uygulama zaten kuruluysa
@@ -848,6 +1071,8 @@ kaydı U34'e tarihli ek. **Canlı:** (1) site yayını; (2) App Store yayın gü
 
 ### E2 · Herkese açık TestFlight bağlantısı sitede olsun mu
 *(PP7)*
+
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** (a), bağlantı doğunca (madde 9) — "Verilen kararlar".
 
 **Sorun.** Herkese açık TestFlight dönemi için sitede yol yok; iPhone
 ziyaretçisi yalnız "yakında" görür (`web/index.html:101`). Bağlantıyı
@@ -930,6 +1155,8 @@ dağıtımıyla; metin site yayını + 58.
 
 ### E4 · Demo hesaba Rytho+ nasıl verilecek
 *(U18 okuma turu karar 2)*
+
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** (a) sandbox satın alma, ölçüldü (madde 11) — "Verilen kararlar".
 
 **Sorun.** İnceleme ve (Apple belgesine göre, ölçülmedi) dış test bilgi
 formu demo hesap istiyor (`mac-devir.md:995-998`, C9 `:1202-1206`). Hesap
@@ -1022,6 +1249,8 @@ Veri güvenliği ve içerik derecelendirmesi. **Canlı:** konsolda.
 
 ### E7 · Paneldeki şikayet ekranı: tasarım onayı
 *(PANEL-1 · U37 okuma turu kararları 8, 10)*
+
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** (1) evet; (3) (a), emülatörde 11/11 (madde 12) — "Verilen kararlar".
 
 **Sorun.** Şikayet gönderme mobil kodda 2026-07-24 tarihli `a8a2deb`
 commit'inden beri var (Dart, iki platformda aynı yol:
@@ -1180,6 +1409,8 @@ notları. **Canlı:** gönderim günü.
 ### E12 · Site yayını kilidi ve gönderim günü
 *(U35 okuma turu karar 3 · U37 okuma turu karar 7 · U18 okuma turu karar 8)*
 
+> ✅ **Karar 2026-12-21 (sahip yetkisiyle):** (1) evet, (2) (a), (3) (a) (madde 2) — "Verilen kararlar".
+
 **Sorun.** Canlı site (`e8cc253`) eski: gizlilik metni yapay zeka kutusunu
 anlatmıyor. Site yayını bütün `web/` klasörünü taşıyor (`firebase.json`
 `public: web`), yani tek bir sayfayı olağan yolla göndermek mümkün değil;
@@ -1239,17 +1470,20 @@ Store Connect App Privacy formu; Play Console Veri güvenliği formu.
 
 Her satıra kısa cevap yeterli; "Evet" taslağın olduğu gibi onayı demek.
 
+"→ 2026-12-21" taşıyan satırlar sahibin yetkisiyle karara bağlandı
+("Verilen kararlar"); ötekiler açık.
+
 - **A1** — Taslak + tarih ilerlemesi: Evet / Hayır
-- **A2** — Evet / Hayır
-- **A3** — a / b (a ise doğrulama yönteminiz bir cümleyle)
-- **A4a** — Evet / Hayır · ortaklık ödülü kaydı: a / b (silinmeyen kayıtlara süre isterseniz yazın)
+- **A2** — Evet / Hayır → 2026-12-21: **Evet**
+- **A3** — a / b (a ise doğrulama yönteminiz bir cümleyle) → 2026-12-21: **b** (a için yönteminiz gerekiyor)
+- **A4a** — Evet / Hayır · ortaklık ödülü kaydı: a / b (silinmeyen kayıtlara süre isterseniz yazın) → 2026-12-21: **Evet · a**, süre yok
 - **A4b** — a / b
-- **A4c** — Evet / Hayır
-- **B1** — a / b / c
-- **B2** — Uygulama içi: Evet / Hayır · web'e reklam kimliği cümlesi: Evet / Hayır
-- **B3** — a / b
-- **B4** — Evet / Hayır
-- **B5** — Evet / Hayır · istek kaydı: a / b
+- **A4c** — Evet / Hayır → 2026-12-21: uygulandı, **onayınız bekleniyor** (yetki listesinde değildi, madde 12)
+- **B1** — a / b / c → 2026-12-21: **a**
+- **B2** — Uygulama içi: Evet / Hayır · web'e reklam kimliği cümlesi: Evet / Hayır → 2026-12-21: **Evet · Evet**
+- **B3** — a / b → 2026-12-21: **a**
+- **B4** — Evet / Hayır → 2026-12-21: **Evet**
+- **B5** — Evet / Hayır · istek kaydı: a / b → 2026-12-21: **Evet · b** (30 gün)
 - **B6** — Evet / Hayır (yüz okuma oranları cümlesinin düzeltmesi dahil)
 - **B7** — Evet / Hayır
 - **B8** — Evet / Hayır · "solely": İngilizceden çıkar / Türkçeye ekle · (5) Koşullar'ın iki yönde tamamlanması: Evet / Hayır
@@ -1259,19 +1493,19 @@ Her satıra kısa cevap yeterli; "Evet" taslağın olduğu gibi onayı demek.
 - **C1** — Evet / Hayır
 - **C2** — a / b
 - **C3** — a / b · (a)'da netleştirme cümlesi: Evet / Hayır
-- **C4** — Evet / Hayır · mevcut kullanıcılardan yeniden onay: a / b
+- **C4** — Evet / Hayır · mevcut kullanıcılardan yeniden onay: a / b → 2026-12-21: **Evet · a**
 - **C5** — a / b
-- **D1** — a / b
-- **E1** — 1. aşama: Evet / Hayır · iPad'e App Store düğmesi: Evet / Hayır
-- **E2** — a / b
+- **D1** — a / b → 2026-12-21: **a**
+- **E1** — 1. aşama: Evet / Hayır · iPad'e App Store düğmesi: Evet / Hayır → 2026-12-21: 1. aşama **Evet**; iPad sorusu App Store gününe açık
+- **E2** — a / b → 2026-12-21: **a**
 - **E3** — 1) Evet / Hayır · 2) Evet / Hayır · 3) Evet / Hayır · 4) kabul / sayısız cümle · 5) Evet / Hayır · 6) Evet / Hayır · 7) Evet / Hayır
-- **E4** — a / b / c
+- **E4** — a / b / c → 2026-12-21: **a** (ölçüldü)
 - **E5** — a / b
 - **E6** — a / b · Play'deki iki UGC cevabı: a / b
-- **E7** — 1) Evet / Hayır · 3) a / b
+- **E7** — 1) Evet / Hayır · 3) a / b → 2026-12-21: **1) Evet · 3) a** (11/11)
 - **E8** — 1) a / b / c · 2) Evet / Hayır · 3) Evet / Hayır · 4) a / b / c · 5) Evet / Hayır
 - **E9** — Evet / Hayır
 - **E10** — a / b / c
 - **E11** — 1) paragraf / önizleme · 2) Evet / Hayır · 3) Evet / Hayır · 4) Evet / Hayır · 5) Evet / Hayır · 6) Evet / Hayır · 7) Evet / Hayır
-- **E12** — 1) Evet / Hayır · 2) a / b · 3) a (58) / b (57)
+- **E12** — 1) Evet / Hayır · 2) a / b · 3) a (58) / b (57) → 2026-12-21: **1) Evet · 2) a · 3) a**
 - **E13** — 1) a / b · 2) a / b

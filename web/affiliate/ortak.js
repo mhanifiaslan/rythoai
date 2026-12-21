@@ -159,9 +159,10 @@
       kirilim: 'kesinleşen {kesin} · beklemede {bekleyen}',
       kirilimIptal: ' · iptal {n}',
       dipnotAndroid: 'Atıf yalnız Android kurulumlarında yazılabiliyor ' +
-        '(iOS’ta Play Install Referrer dengi yok), yani iPhone ya da ' +
-        'bilgisayardan gelen biri uygulamayı kursa bile “Bağlantıyı ' +
-        'kullanan” sayısına girmez.',
+        '(iOS’ta Play Install Referrer dengi yok); bilgisayardan başlayan ' +
+        'kurulum da bu yönlendirmeyi taşımadığı için sayılmaz. iPhone’da ' +
+        'uygulama henüz App Store’da yok; bu yüzden iPhone’dan başlayan ' +
+        'kurulum da “Bağlantıyı kullanan” sayısına girmez.',
       dipnotTiklama: 'Tıklama kişi değil: aynı kişinin iki cihazı iki ' +
         'tıklamadır (aynı sekmede yenilemek ikinci kez sayılmaz, tarayıcı ' +
         'depolaması kapalıysa sayılır). {android} Bu yüzden düşük oran ' +
@@ -315,9 +316,11 @@
       kirilim: 'settled {kesin} · pending {bekleyen}',
       kirilimIptal: ' · void {n}',
       dipnotAndroid: 'Attribution can only be written on Android installs ' +
-        '(iOS has no equivalent of the Play Install Referrer), so someone ' +
-        'coming from an iPhone or a computer does not enter the “Used ' +
-        'the link” count even if they install the app.',
+        '(iOS has no equivalent of the Play Install Referrer); an install ' +
+        'that starts on a computer does not carry that referrer either, ' +
+        'so it is not counted. On iPhone the app is not on the App Store ' +
+        'yet, so an install that starts on an iPhone does not enter the ' +
+        '“Used the link” count either.',
       dipnotTiklama: 'A click is not a person: one person on two devices ' +
         'is two clicks (refreshing in the same tab does not count twice; ' +
         'it does if browser storage is off). {android} So a low rate does ' +

@@ -321,7 +321,10 @@ def set(key: str, value: Any, ttl_seconds: int = 24 * 3600,
     geçersiz kılma, ``signal_service`` sentinel'i ya da ``sky_service``
     mesafe önbelleği yazılamadığında yapılacak bir şey yok — "yazıldı
     mı" yalnız ısıtma yolu için bir ÖLÇÜMDÜR. Dönüşü OKUYAN yeni bir
-    çağıran eklenirse gerekçe de yenilenmeli.
+    çağıran eklenirse gerekçe de yenilenmeli. (2026-12-21: ikinci okuyan
+    ``synastry_service.cift_onbellegini_dusur`` — silme raporu "düşürüldü"
+    sayısını denemeden değil yazımdan alıyor; yine fail-open, silmeyi
+    durdurmuyor.)
     """
     expires_at = time.time() + ttl_seconds
     _memory_set(key, value, expires_at)

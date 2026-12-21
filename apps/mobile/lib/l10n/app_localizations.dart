@@ -2519,7 +2519,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountKeeps.
   ///
   /// In tr, this message translates to:
-  /// **'İkisi bilerek kalır: satın alma ve iade kayıtların (mali belge, beş yıl saklanması zorunlu) ve gönderdiğin şikayet kayıtları (başkalarının güvenliğiyle ilgili).'**
+  /// **'Şunlar bilerek kalır: satın alma ve iade kayıtların (mali belge, beş yıl saklanması zorunlu), yöneticinin hesabın üzerindeki işlemlerinin denetim izi, gönderdiğin ya da hakkında yapılmış şikayet kayıtları ile bunların inceleme notları (başkalarının güvenliğiyle ilgili) ve bir ortak bağlantısıyla abone olduysan ortağa ödenecek ödülün kaydı (mali kayıt).'**
   String get deleteAccountKeeps;
 
   /// No description provided for @deleteAccountSubscription.
@@ -3167,7 +3167,7 @@ abstract class AppLocalizations {
   /// No description provided for @phoneVerifyBody.
   ///
   /// In tr, this message translates to:
-  /// **'Numaran SMS ile doğrulanır ve hesabına bağlanır. Rehber eşleşmesini açarsan arkadaşların seni bu numarayla bulabilir; numaran hiçbir zaman açık şekilde saklanmaz ve kimseyle paylaşılmaz.'**
+  /// **'Numaran SMS ile doğrulanır ve hesabına bağlanır. Rehber eşleşmesini açarsan arkadaşların seni bu numarayla bulabilir. Kendi veritabanımızda numaranın kendisi değil özeti tutulur; numaran başka kullanıcılara gösterilmez.'**
   String get phoneVerifyBody;
 
   /// No description provided for @phoneFieldLabel.

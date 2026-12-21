@@ -1424,7 +1424,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountKeeps =>
-      'Two things stay on purpose: your purchase and refund records (financial documents we must keep for five years) and any reports you filed (they concern other people\'s safety).';
+      'These stay on purpose: your purchase and refund records (financial documents we must keep for five years), the audit trail of admin actions on your account, reports you filed or that were filed about you with their review notes (they concern other people\'s safety), and, if you subscribed through a partner link, the record of the reward owed to that partner (a financial record).';
 
   @override
   String get deleteAccountSubscription =>
@@ -1795,7 +1795,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phoneVerifyBody =>
-      'Your number is verified via SMS and linked to your account. If you enable contact matching, friends can find you by this number; it\'s never stored in the clear or shared with anyone.';
+      'Your number is verified via SMS and linked to your account. If you enable contact matching, friends can find you by this number. Our own database keeps a digest of your number, not the number itself, and your number is never shown to other users.';
 
   @override
   String get phoneFieldLabel => 'Phone number';

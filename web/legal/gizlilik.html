@@ -35,7 +35,7 @@
     <header>
       <a href="/"><img src="/assets/rytho_logo.svg" alt="RythoAI"></a>
       <h1>Rytho Gizlilik Politikası</h1>
-      <p class="tarih">Son güncelleme: 23 Ekim 2026 · <a href="/en/legal/privacy.html">English</a></p>
+      <p class="tarih">Son güncelleme: 21 Aralık 2026 · <a href="/en/legal/privacy.html">English</a></p>
     </header>
 
     <p>Rytho ("Uygulama"), kişisel kozmik içgörü deneyimi sunan bir mobil
@@ -49,9 +49,15 @@
     <h3>a) Hesap bilgileri</h3>
     <ul>
       <li><strong>Ne:</strong> Ad, e-posta adresi ve varsa profil fotoğrafı
-      (e-posta, Google veya Apple ile giriş üzerinden).</li>
+      (e-posta, Google veya Apple ile giriş üzerinden). Profil fotoğrafınızı
+      uygulamada değiştirirseniz seçtiğiniz fotoğraf bulut depolamamıza
+      (Google Cloud Storage) yüklenir ve profil kartınızda görünür;
+      fotoğrafı istediğiniz an değiştirebilir, hesabınızı silerek
+      kaldırabilirsiniz.</li>
       <li><strong>Neden:</strong> Hesabınızı oluşturmak, oturumunuzu
-      doğrulamak ve profilinizi göstermek için.</li>
+      doğrulamak ve profilinizi göstermek için. Kimlik doğrulama
+      isteklerinin teknik kayıtları, e-posta adresiniz dahil, Google Cloud
+      günlüklerinde 30 gün tutulur.</li>
     </ul>
 
     <h3>b) Doğum verisi</h3>
@@ -82,23 +88,36 @@
 
     <h3>d) Sosyal veriler</h3>
     <ul>
-      <li><strong>Ne:</strong> Kullanıcı adınız, arkadaşlık ilişkileriniz,
-      kapalı bir kümeden seçilen hazır tepkiler ve (açarsanız) günlük seri
-      görünürlüğünüz.</li>
+      <li><strong>Ne:</strong> Görünen adınız, kullanıcı adınız, profil
+      fotoğrafınız, güneş burcunuz, günlük seri sayınız, arkadaşlık
+      ilişkileriniz ve kapalı bir kümeden seçilen hazır tepkiler.</li>
       <li><strong>Neden:</strong> Arkadaş listesi, günlük ikili okuma ve
       tepki özelliklerinin çalışması için. Uygulamada serbest metinli
-      gönderi, yorum veya birebir mesajlaşma <strong>yoktur</strong>; diğer
-      kullanıcılara yalnızca yukarıdaki sınırlı bilgiler görünür.</li>
+      gönderi, yorum veya birebir mesajlaşma <strong>yoktur</strong>.
+      Görünen adınız, kullanıcı adınız, profil fotoğrafınız ve güneş
+      burcunuz (açtıysanız günlük seriniz de); sizi kullanıcı adınızla bulan, arkadaş listesinde gören ya
+      da rehber eşleşmesinde karşısına çıktığınız kullanıcılara görünür.
+      Doğum tarihiniz, saatiniz ve yeriniz hiçbir kullanıcıya görünmez; bir
+      arkadaşınız sizinle ilişki ya da ikili okuması açarsa ya da sohbette
+      Rytho'ya sizinle ilgili bir soru sorarsa, haritanızdan
+      hesaplanan bilgiler (örneğin iki harita arasındaki açılar) ve
+      bunlardan üretilen yorum ona gösterilir.</li>
     </ul>
 
     <h3>e) Telefon numarası ve rehber eşleşmesi (isteğe bağlı)</h3>
     <ul>
-      <li><strong>Ne:</strong> Telefonunuzu doğrularsanız numaranızın geri
-      döndürülemez özeti (SHA-256); rehber eşleşmesini AÇARSANIZ
-      rehberinizdeki numaraların aynı yöntemle özetleri.</li>
+      <li><strong>Ne:</strong> Telefonunuzu doğrularsanız numaranız, onun
+      SHA-256 özeti ve doğrulama denemelerinde ülke kodu ile operatör
+      öneki; rehber eşleşmesini AÇARSANIZ rehberinizdeki numaraların aynı
+      yöntemle özetleri.</li>
       <li><strong>Neden:</strong> Arkadaşlarınızı bulabilmeniz için.
-      <strong>Ham telefon numaraları sunucuda saklanmaz</strong>; rehber
+      Telefonunuzu doğrularsanız numaranız kimlik sağlayıcımızda (Firebase
+      Authentication) hesabınıza bağlanır. Kendi veritabanımızda numaranın
+      kendisi değil, SHA-256 özeti ve doğrulama
+      denemelerinde yalnız ülke kodu ile operatör öneki tutulur; rehber
       özetleri yalnızca eşleşme anında geçici olarak işlenir, kaydedilmez.
+      Kimlik doğrulama isteklerinin teknik kayıtları, numara dahil, Google
+      Cloud günlüklerinde 30 gün tutulur.
       Kişilerin adları listeyi size gösterebilmek için CİHAZINIZDA okunur, sunucularımıza GÖNDERİLMEZ.</li>
     </ul>
 
@@ -203,7 +222,12 @@
       anonim kullanım olayları (Firebase Analytics), satın alma durumu
       (RevenueCat).</li>
       <li><strong>Neden:</strong> Uygulama kararlılığını iyileştirmek ve
-      aboneliğinizi tanıyabilmek için.</li>
+      aboneliğinizi tanıyabilmek için. Uygulama reklam göstermez ve
+      cihazınızın reklam kimliğini (Android'de Advertising ID, iPhone ve
+      iPad'de IDFA) <strong>kullanmaz</strong>: Android'de bu izin uygulama
+      paketinden çıkarıldı, iPhone ve iPad sürümü reklam kimliği desteği
+      olmadan derlenir ve izleme izni istemez; olaylar yalnızca uygulama
+      kurulumuna özel bir kimlikle eşlenir.</li>
     </ul>
 
     <h2>2. Yapay zeka ile işleme (Google Gemini)</h2>
@@ -221,7 +245,8 @@
     uygulamanın ilk kurulum adımında alırız: Kullanım Şartları ve Gizlilik
     Politikası kutusunun altında, ondan <strong>ayrı ve zorunlu</strong> bir
     kutuyla. İki kutu da işaretlenmeden kurulum tamamlanmaz. Bu ayrı kutu
-    1.20.0+54 sürümüyle eklendi. Daha önce kurulumu tamamlayan hesaplar,
+    1.20.0+53'ten sonraki sürümlerle eklendi. Daha önce kurulumu
+    tamamlayan hesaplar,
     Gemini aktarımını anlatan önceki Gizlilik Politikası'nı kabul ederek
     devam etti.</p>
     <p>Kullandığınız özelliğe göre şunlar Google'a gönderilir:</p>
@@ -263,7 +288,7 @@
     <h2>3. Alt işleyiciler</h2>
     <ul>
       <li><strong>Google Firebase</strong> (kimlik doğrulama, veritabanı,
-      bildirim, analitik, çökme raporları) — Google LLC</li>
+      dosya depolama, bildirim, analitik, çökme raporları) — Google LLC</li>
       <li><strong>Google Cloud Platform / Cloud Run</strong> (hesaplama,
       us-central1 bölgesi) — Google LLC</li>
       <li><strong>Google Gemini API</strong> (yapay zeka ile okuma ve sohbet
@@ -291,13 +316,23 @@
       <li>Sosyal veriler: siz kaldırana veya hesabınız silinene kadar.</li>
       <li>Çökme/analitik kayıtları: Firebase'in standart saklama süreleri
       (en fazla 90 gün ham veri).</li>
+      <li>Kimlik doğrulama isteklerinin teknik günlükleri (e-posta adresi
+      ve varsa telefon numarası dahil): Google Cloud'da 30 gün; hesap
+      silinse de bu süre dolunca kendiliğinden silinir.</li>
       <li>Yapay zeka kullanım kaydı, telefon doğrulama denemeleri ve bize
       gönderdiğiniz geri bildirimler: hesabınız silinene kadar.</li>
       <li><strong>Satın alma ve iade kayıtları: beş yıl.</strong> Bunlar
       mali belgedir; vergi mevzuatı saklamamızı zorunlu kılar ve hesap
-      silmede kalırlar. İçerikleri ürün, tutar ve tarihten ibarettir.</li>
+      silmede kalırlar. İçerikleri işlem bilgileridir (hesap kimliği,
+      ürün, mağaza, tutar ve para birimi, ülke, işlem türü, tarihler;
+      varsa iptal nedeni ve ortak kimliği gibi).</li>
       <li><strong>Yönetici işlemlerinin denetim izi:</strong> hesap silmede
       kalır — silinebilir olsaydı denetim izi olmazdı.</li>
+      <li><strong>Gönderdiğiniz ve hakkınızda yapılmış şikayet kayıtları ile
+      bunların inceleme notları:</strong> hesap silmede kalır —
+      başkalarının güvenliğiyle ilgilidir.</li>
+      <li><strong>Bir ortak bağlantısıyla abone olduysanız ortağa ödenecek
+      ödülün kaydı:</strong> hesap silmede kalır — mali kayıttır.</li>
     </ul>
 
     <h2>5. Haklarınız ve veri silme</h2>
@@ -305,8 +340,10 @@
     işlemeye itiraz etme ve taşınabilirlik haklarına sahipsiniz.</p>
     <p><strong>Veri silme:</strong> Hesabınızı uygulama içinden
     (Profil → Hesap → Hesabı sil) anında silebilirsiniz; verileriniz bu
-    işlemle kalıcı olarak kaldırılır. Yukarıda sayılan iki istisna
-    (mali kayıtlar ve denetim izi) ile şikayet kayıtları saklanır.
+    işlemle kalıcı olarak kaldırılır. 4. bölümde hesap silmede kaldığı
+    yazılan kayıtlar (mali kayıtlar, denetim izi, şikayet kayıtları ve
+    inceleme notları, ortaklık ödülü kaydı) saklanır; kimlik doğrulama
+    günlükleri 30 günlük süreleri dolunca kendiliğinden silinir.
     Dilerseniz
     <strong><a href="mailto:aslan.mh@gmail.com">aslan.mh@gmail.com</a></strong> adresine kayıtlı e-posta adresinizden
     yazabilirsiniz; talebiniz en geç 30 gün içinde sonuçlandırılır.</p>

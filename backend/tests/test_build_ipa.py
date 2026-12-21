@@ -24,6 +24,7 @@ import json
 import os
 import pathlib
 import plistlib
+import re
 import shutil
 import stat
 import subprocess
@@ -426,7 +427,10 @@ def test_derleme_numarasi_54_altinda_kalir_gerekce_gizlilik_metni(agac):
     agac.pubspec("1.20.0+49")
     satir = _satir(agac.kos("--kuru").stdout, "derleme-numarasi")
     assert satir.startswith("[KALDI]")
-    assert "1.20.0+54" in satir and "YANMIŞ" not in satir
+    # Gerekçe gizlilik metninin BUGÜNKÜ cümlesini anmalı ("53'ten sonraki
+    # sürümler", B3 2026-12-21); düzeltme önerisi tabanı (+54) söyler.
+    assert "1.20.0+53 sonrasındaki" in satir and "+54" in satir
+    assert "YANMIŞ" not in satir
     assert "BİLİNMİYOR" not in satir
 
 
@@ -743,3 +747,31 @@ def test_tam_kip_flutter_dusunce_durur(agac):
 
 def test_depodaki_betik_calistirilabilir():
     assert os.access(_BETIK, os.X_OK), "infra/build-ipa.sh çalıştırılabilir değil"
+
+
+def test_taban_gizlilik_metnindeki_gecis_surumuyle_ayni():
+    """Taban 54'ün tek gerekçesi gizlilik metninin geçiş cümlesi: "Bu ayrı
+    kutu 1.20.0+N'ten sonraki sürümlerle eklendi" → taban N+1 olmalı.
+
+    Doğrulama turu (2026-12-21) bulgusu: kapının KALDI mesajı `taban - 1`'den
+    üretiliyor ve test yalnız sabit dizeye bakıyordu; metin ya da taban tek
+    başına değişse mesaj, gizlilik metninde OLMAYAN bir cümleyi metnin
+    söylediği şey diye beyan ederdi. İki web kopyası birlikte okunur
+    (uygulama kopyalarının aynı cümleyi taşıdığını
+    `test_gizlilik_kopyalari._GECIS` tutuyor).
+    """
+    betik = (_KOK / "infra" / "build-ipa.sh").read_text(encoding="utf-8")
+    taban = int(re.search(r"(?m)^export RYTHO_EN_DUSUK_KOD=(\d+)$",
+                          betik).group(1))
+    for yol, kalip in (
+            ("web/legal/gizlilik.html",
+             r"Bu ayrı kutu\s+1\.20\.0\+(\d+)'[a-z]+\s+sonraki"),
+            ("web/en/legal/privacy.html",
+             r"This separate checkbox was added in the versions after\s+"
+             r"1\.20\.0\+(\d+)")):
+        metin = (_KOK / yol).read_text(encoding="utf-8")
+        eslesme = re.search(kalip, metin)
+        assert eslesme, f"{yol}: geçiş cümlesi bulunamadı — biçimi değişti mi?"
+        assert int(eslesme.group(1)) == taban - 1, (
+            f"{yol} kutuyu 1.20.0+{eslesme.group(1)}'ten sonrasına bağlıyor, "
+            f"build-ipa.sh tabanı {taban}: ikisi birlikte değişir.")

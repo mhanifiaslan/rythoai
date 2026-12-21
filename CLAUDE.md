@@ -248,9 +248,9 @@ Ondan beri her şey Mac'te yapıldı ve bu dalda. Ölçüm: reflog +
 | Kaynak | Canlı | Depoda bekleyen |
 |---|---|---|
 | Cloud Run | `00112-dtj` = `439af06` | 23 backend dosyası: U06 `POST /api/v1/account/ai-consent` (canlıda **404**), U16 iade/geri alma + ortak hakedişi (`partner_service.hakedisi_dusurur_mu`: paket iadesi artık ortak ödülünü düşürmez), U17 engelleme, U29 platform başına eşik, TRANSFER yedeği, U37 şikayet uçları (`/api/v1/admin/reports`) + dikkat zilinde açık şikayet ve iOS eşik altı |
-| Firestore kuralları | 2026-10-03 (`2d0bfeb`) | U17 `blocked` kontrolleri + U29 `platform` sunucu alanı + U37 `reports` create alan kilidi ve `reportReviews` kapalı bloğu (deploy sonrası cihazda bir "Şikayet et" dene) |
+| Firestore kuralları | 2026-10-03 (`2d0bfeb`) | U17 `blocked` kontrolleri + U29 `platform` sunucu alanı + U37 `reports` create alan kilidi ve `reportReviews` kapalı bloğu (emülatörde 11/11, eski kural 7/11 — uygulamanın gerçek yazımını ikisi de kabul ediyor; 2026-12-21, `tools/sikayet_kural_deneme.py`. Deploy sonrası cihazda bir "Şikayet et" yine dene) |
 | Firestore dizinleri | 28 READY | eksik tek dizin `users(platform, appBuild)`. Canlıda depoda OLMAYAN 4 dizin var (`posts`×3, `chats`): CLI silmeyi sorarsa **hayır**, `--force` yok — silme ayrı karar |
-| Hosting | `e8cc253` (10-19) | yeni gizlilik TR/EN, AASA Team ID + `/r/*`, panel U16/U29 + şikayet ekranı, site onarımları (davet iPhone dalı, kademeli giriş kapısı, başlıklar) — **kilitli** (A + C): Android paketinin yayın günü |
+| Hosting | `e8cc253` (10-19) | yeni gizlilik TR/EN (21 Aralık metni), Koşullar ve silme sayfası (21 Aralık), ortaklık sayfası iPhone cümlesi, AASA Team ID + `/r/*`, panel U16/U29 + şikayet ekranı, site onarımları (davet iPhone dalı, kademeli giriş kapısı, başlıklar) — **kilitli** (A + C): Android paketinin yayın günü |
 | Scheduler | 10 iş, betikle birebir | yok (aşağıdaki "create-scheduler KOŞMALI" notu bayattı, 10-17'de koşmuş) |
 | Secret Manager | `GEMINI_API_KEY`, `NOTIFY_SCHEDULER_SECRET`, `REVENUECAT_WEBHOOK_SECRET` | `REVENUECAT_API_KEY` + `REVENUECAT_PROJECT_ID` YOK → TRANSFER yedeği deploy'da KAPALI çıkar |
 
@@ -266,8 +266,10 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
 **Windows'ta sıra** (her deploy sahip onayıyla; `pwsh` YOK, §2):
 0. Önce yerel iş: `git status` ve `git log
    origin/yuz-okuma-cihaz-usti-olcum..HEAD` (Mac bunu göremez). Sonra
-   `git pull`; pubspec `1.20.0+57` gelmeli (gelmezse pull eksik — `+56`
-   ile derlenen Android, iOS 56'dan BAŞKA içerikle aynı numarayı taşır).
+   `git pull`; HEAD'de pubspec `1.20.0+58` gelmeli (2026-12-21'den beri;
+   gelmezse pull eksik). Android 57 HEAD'den DEĞİL, `645c6b2`'den
+   derlenir (adım 6) — orada pubspec `+57` ve `apps/mobile` iOS 57 ile
+   birebir.
 1. Deploy'dan HEMEN önce iki SALT OKUMA sayım (§7 adım 3): U17 çiftleri
    ve U16 `CANCELLATION` + `CUSTOMER_SUPPORT`. 2026-12-20'de Mac'ten
    ikisi de **0** ölçüldü; deploy günü yeniden say.
@@ -275,6 +277,14 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
    `gcloud firestore indexes composite list --project rhytoai` ile READY
    bekle. Dizin yokken iOS VE Android eşik sayımı "—" olur.
 3. `firebase deploy --only firestore:rules --project rhytoai`.
+   İsteğe bağlı, deploy'dan önce: şikayet kuralı emülatör denemesi
+   (Mac'te 11/11 geçti) — `firebase emulators:exec --only firestore
+   --project demo-rytho "backend\.venv\Scripts\python.exe -I
+   tools\sikayet_kural_deneme.py"` (tek satır). Mac'te firebase CLI yok;
+   ölçüm emülatör jar'ı (v1.22.0) JDK 21 ile doğrudan açılarak yapıldı,
+   yani bu `emulators:exec` satırı hiç koşturulmadı. Emülatör açılmazsa
+   (JDK sürümü vb.) adım atlanır, zorunlu değil. Çıkış 1 verirse deploy
+   etme, Mac'e sor.
 4. (sahip, TRANSFER için) RevenueCat V2 gizli anahtar → iki sır;
    tarif `docs/konsol-gorevleri.md` §3a ve betiğin uyarı çıktısında. PS
    5.1'de `>` UTF-16 yazar: değer `[System.IO.File]::WriteAllText` ile.
@@ -286,24 +296,38 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
    ESKİ panel yeni dikkat anahtarlarını (`openReports`, `belowMinIos`)
    ve iz eylemlerini (`report.update`, `billing.*`) ham adla gösterir —
    kusur değil, beklenen ara hâl.
-6. `.\infra\build-aab.ps1` (düz `flutter build appbundle` ASLA).
-   Önerilen numara **57**: iOS 57 `13ac059`'dan çıktı; derlemeden önce
-   `git diff --stat 13ac059 HEAD -- apps/mobile` BOŞ olmalı, yani içerik
-   iOS 57 ile aynı (B8: aynı numara = aynı içerik). Boş değilse içerik
-   ayrışmıştır, numara kararı yeniden sahibin. **54, 55 ve 56
-   kullanılmaz** — iOS'ta başka içerikle yandılar (56 = `768d719`, kart
-   görselliğinden önce). *(2026-12-20 öğlen burada "56" öneriliyordu;
-   aynı gün `50b2aed` kart görselliği `apps/mobile`'ı değiştirdi.)*
-   Karar sahibin. Kapı çıktısında "Birlesmis manifest bulunamadi"
+6. **Android 57, `645c6b2`'den** (sahip 2026-12-21: numara 57; karar
+   B1 (a), `docs/sahip-kararlari-2026-12-20.md`):
+   `git switch --detach 645c6b2` → `git diff --stat 13ac059 HEAD --
+   apps/mobile` BOŞ olmalı (Mac'te ölçüldü 2026-12-21), `git status
+   --porcelain --untracked-files=all -- apps/mobile` de BOŞ olmalı (yerel
+   değişiklik ya da izlenmeyen dosya pakete girer; git'in yok saydığı
+   `dart_defines.local.json`/`key.properties` burada görünmez, doğru) ve
+   pubspec `+57` → `.\infra\build-aab.ps1` (düz `flutter build
+   appbundle` ASLA) → `git switch yuz-okuma-cihaz-usti-olcum` —
+   betik DÜŞSE de dala dönülür, yoksa sonraki her adım `645c6b2`'de
+   koşar. Git'in taşımadığı dosyalar dal değişince yerinde kalır. **HEAD'den 57 DERLENMEZ:** HEAD'in hukuk metni 21 Aralık metnine
+   geçti, içerik iOS 57'den ayrıştı (B8: aynı numara = aynı içerik);
+   HEAD'in numarası 58 ve iOS 58 ile Android 58 oradan birlikte çıkar.
+   **54, 55 ve 56 kullanılmaz** — iOS'ta başka içerikle yandılar (56 =
+   `768d719`, kart görselliğinden önce). *(2026-12-20 öğlen burada "56"
+   öneriliyordu; aynı gün `50b2aed` kart görselliği `apps/mobile`'ı
+   değiştirdi.)* Kapı çıktısında "Birlesmis manifest bulunamadi"
    ÇIKMAMALI (çıkarsa izin VE kamera kapısı birlikte atlanır).
    `app_settings` 7.0.0 + AGP 9.0.1 ilk kez burada derleniyor. r8.json
    10-10 ölçümüne (%37,53) yakın beklenir; 53'ünki kayıtlı değil.
 7. Play: dahili teste yükle → cihazda bak (aşağıda) → yukarı yükselt
    (§6 "Play Console tuzakları").
-8. Android paketi yayına çıktığı GÜN: `firebase deploy --only hosting
-   --project rhytoai` (yalnız `--only`: `firebase.json`'da `auth`
-   bölümü de var). Panelde Sistem > Zorunlu güncelleme'de Android ve iOS
+8. Android paketi yayına çıktığı GÜN: önce `git rev-parse --abbrev-ref
+   HEAD` → `yuz-okuma-cihaz-usti-olcum` olmalı (`HEAD` yazarsa ağaç hâlâ
+   `645c6b2`'de ve deploy 23 Ekim'in eski `web/`'ini yayımlar), sonra
+   `firebase deploy --only hosting --project rhytoai` (yalnız `--only`:
+   `firebase.json`'da `auth` bölümü de var). Panelde Sistem > Zorunlu güncelleme'de Android ve iOS
    formları ayrı görünmeli. Bu deploy iOS dış testinin kilidini de açar.
+   21 Aralık hukuk metinlerini de yayımlar: o günden 58'e kadar site
+   kopyası uygulamadakinden (23 Ekim) yeni durur — B1 (a)'nın bilinen
+   bedeli. Herkese açık dış test bu deploy'dan SONRA ve iOS 58 ile açılır
+   (E12).
 9. ⚠️ **Android zorunlu güncelleme eşiğine Play'de yayında olmayan bir
    numara YAZMA.** U29 platformsuz profili Android sayar (`app_gate.py`)
    ve üretimde platformsuz 54/55 profilleri var (iOS geliştirme
@@ -329,17 +353,19 @@ profil, hikâye dokunuşu; geri tuşuyla çıkış/silme sonrası köke iniş
 Google girişi, satın alma/geri yükleme, yüz okuma, sohbet. Bilinen açık:
 kamera izni reddi Crashlytics'e sahte kayıt yazar (B11).
 
-**Sahip kararı bekleyenler:** (1) Android numarası 57 mi. (2) Gizlilik
-metninin dört kopyası (web TR/EN, `legal_texts.dart` TR/EN) "Bu ayrı kutu
-**1.20.0+54** sürümüyle eklendi" diyor; Android'de 54 hiç yayınlanmadı,
-kutulu ilk Android paketi 57 olacak. Hukuk metni: değişirse içerik
-iOS 57'den ayrışır ve Android ile sonraki iOS **58** aynı commit'ten
-çıkar. (3) Tanıtım paywall'ının kaydın ilk günü artık açılmaması
-(`a4ca44d`'nin yan etkisi, §6 sonu).
+**Sahip kararları (2026-12-21, üçü de kapandı):** (1) Android numarası
+**57** (sahip), `645c6b2`'den. (2) "1.20.0+54 sürümüyle eklendi" cümlesi
+dört kopyada "1.20.0+53'ten sonraki sürümlerle eklendi" oldu (B3 (a),
+sahip yetkisiyle) — site yayınıyla ve 58'le canlı; Android 57 ve iOS 57
+eski cümleyi taşır. (3) Tanıtım paywall'ının kaydın ilk günü açılmaması
+(`a4ca44d`'nin yan etkisi, §6 sonu): "Kalsın böyle. Şimdilik." Aynı gün
+"Herkese açık TestFlight'tan önce" listesinin on iki maddesi sahip
+yetkisiyle karara bağlandı ve metinleri depoya işlendi —
+`docs/sahip-kararlari-2026-12-20.md` "Verilen kararlar".
 
 ---
 
-Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+57** (pubspec, 2026-12-20; iOS 54/55/56/57 App Store Connect'te kullanıldı — yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
+Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+58** (pubspec, 2026-12-21; iOS 54/55/56/57 App Store Connect'te kullanıldı, Android 57 `645c6b2`'den — yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
 D0–D8 + S1 + cihaz turu 1 + cihaz turu 2 (paylaşım) kodda ve commit'li.
 52'ye çekildi çünkü 51'in Console'a yüklenip yüklenmediği bilinmiyordu —
 yanmış koda çarpmak yüklemeyi durdurur, atlanan kod zarar vermez.
@@ -1225,10 +1251,11 @@ ya da hukuk metnini değiştiren her şey — mağaza uyumu gerekçesiyle bile �
 
 ⚠️ **Android 54'e giden sıra** (2026-10-23, Mac'ten yazıldı; adımlar Windows'un;
 2026-11-09'da U16 + U29 eklendi). **2026-12-20: güncel ve ölçülmüş sıra
-§6 başındaki "Windows'a devir" notunda — numara artık 56, aşağıdaki
-liste gerekçeler için duruyor.**
+§6 başındaki "Windows'a devir" notunda — Android 57 `645c6b2`'den, HEAD
+pubspec 1.20.0+58 (devir notu adım 0 ve 6); aşağıdaki liste gerekçeler
+için duruyor.**
 1. `git pull`.
-2. *(BAYAT: pubspec artık `1.20.0+57`, devir notu adım 6.)* pubspec ZATEN `1.20.0+54` (`847c76e`, 2026-11-09 — iOS'un ilk paketiyle
+2. *(BAYAT: Android 57 `645c6b2`'den, HEAD pubspec 1.20.0+58 — devir notu adım 0 ve 6.)* pubspec ZATEN `1.20.0+54` (`847c76e`, 2026-11-09 — iOS'un ilk paketiyle
    aynı numara, B8); yalnız `infra/build-aab.ps1`. `app_settings` 7.0.0
    ile Android derlemesi henüz ÖLÇÜLMEDİ.
 3. Deploy'dan ÖNCE üretimde SALT OKUMA sayım: `users/X/blocked/Y` kaydı

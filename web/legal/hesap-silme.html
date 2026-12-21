@@ -34,7 +34,7 @@
     <header>
       <a href="/"><img src="/assets/rytho_logo.svg" alt="RythoAI"></a>
       <h1>Hesap ve Veri Silme</h1>
-      <p class="tarih">Son güncelleme: 10 Ekim 2026 · Geliştirici: Rytho (ai.rytho) · <a href="/en/legal/delete-account.html">English</a></p>
+      <p class="tarih">Son güncelleme: 21 Aralık 2026 · Geliştirici: Rytho (ai.rytho) · <a href="/en/legal/delete-account.html">English</a></p>
     </header>
 
     <h2>Uygulama içinden silme (önerilen)</h2>
@@ -44,6 +44,10 @@
       <li>En alttaki <strong>"Hesabı sil"</strong> satırına dokunun ve
       yazılı onayı tamamlayın.</li>
     </ol>
+    <p>iPhone ya da iPad'de Apple ile giriş yaptıysanız, silmeden önce
+    Apple kendi sayfasında bir onay ister; bu, Rytho'nun Apple ile Giriş
+    yetkisini kaldırmak içindir. Silmeden sonra Rytho, Ayarlar → [adınız] → Oturum Açma ve Güvenlik → Apple ile
+    Giriş listesinde hâlâ görünüyorsa oradan kaldırabilirsiniz.</p>
     <p>Silme işlemi <strong>anında ve kalıcıdır</strong>: hesabınız,
     doğum verileriniz, sohbet geçmişiniz, günlük notlarınız, eklediğiniz
     kişiler, arkadaşlıklarınız, cüzdan/kredi kaydınız, yüklediğiniz profil
@@ -52,20 +56,28 @@
     denemeleriniz ve bize gönderdiğiniz geri bildirimler sunucularımızdan
     silinir; kimlik kaydınız (Firebase) kaldırılır. Çökme kayıtları gibi
     kimliksizleştirilmiş teknik veriler ilgili sağlayıcının standart
-    saklama süresi sonunda kendiliğinden düşer. Mağaza aboneliğiniz varsa
+    saklama süresi sonunda kendiliğinden düşer. Kimlik doğrulama
+    isteklerinin teknik günlükleri (e-posta adresiniz ve varsa telefon
+    numaranız dahil) Google Cloud'da 30 gün tutulur ve bu süre dolunca
+    kendiliğinden silinir. Mağaza aboneliğiniz varsa
     onu ayrıca Google Play aboneliklerinden iptal etmelisiniz — hesap
     silmek mağaza tahsilatını durdurmaz.</p>
 
     <h2>Silinmeyenler</h2>
-    <p>Üç kayıt bilerek saklanır ve bunu burada açıkça yazıyoruz:</p>
+    <p>Şu kayıtlar bilerek saklanır ve bunu burada açıkça yazıyoruz:</p>
     <ul>
       <li><strong>Satın alma ve iade kayıtlarınız</strong> — mali belgedir,
-      vergi mevzuatı beş yıl saklamamızı zorunlu kılar. İçeriği ürün, tutar
-      ve tarihten ibarettir.</li>
+      vergi mevzuatı beş yıl saklamamızı zorunlu kılar. İçeriği işlem
+      bilgileridir (hesap kimliği, ürün, mağaza, tutar ve para birimi,
+      ülke, işlem türü, tarihler; varsa iptal nedeni ve ortak kimliği
+      gibi).</li>
       <li><strong>Yönetici işlemlerinin denetim izi</strong> — kimin neyi
       neden yaptığının kanıtı; silinebilir olsaydı denetim izi olmazdı.</li>
-      <li><strong>Gönderdiğiniz şikayet kayıtları</strong> — başkalarının
-      güvenliğiyle ilgilidir.</li>
+      <li><strong>Gönderdiğiniz ve hakkınızda yapılmış şikayet kayıtları ile
+      bunların inceleme notları</strong> — başkalarının güvenliğiyle
+      ilgilidir.</li>
+      <li><strong>Bir ortak bağlantısıyla abone olduysanız ortağa ödenecek
+      ödülün kaydı</strong> — mali kayıttır.</li>
     </ul>
 
     <h2>Uygulamaya erişemiyorsanız</h2>

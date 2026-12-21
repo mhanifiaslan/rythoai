@@ -1,6 +1,6 @@
 # Rytho Kullanım Şartları
 
-Son güncelleme: 27 Eylül 2026
+Son güncelleme: 21 Aralık 2026
 
 Rytho'yu ("Uygulama") kullanarak aşağıdaki şartları kabul etmiş olursunuz.
 
@@ -35,8 +35,14 @@ Yine de şunlar yasaktır:
 - Tepki bombardımanı yoluyla taciz
 - Başkalarının kişisel verilerini izinsiz kullanmak
 
-Kurallara aykırı hesaplar; şikayet mekanizması, engelleme ve gerekirse
-hesabın kapatılması yoluyla yaptırıma tabidir.
+Görünen adınız, kullanıcı adınız ve profil fotoğrafınız başka kullanıcılara
+görünür. Rytho uygunsuz içeriğe ve kötüye kullanıma **sıfır tolerans**
+uygular: adda, kullanıcı adında ya da fotoğrafta hakaret, nefret söylemi,
+cinsel ya da şiddet içeren içerik ve başka birini taklit etmek yasaktır. Böyle
+bir kullanıcıyı arkadaş listenizden ya da size gönderdiği arkadaşlık
+isteğinden engelleyebilir ve şikayet edebilirsiniz. Kuralları ihlal eden
+hesapları askıya alabilir ya da kapatabiliriz; ağır ihlallerde bunu önceden
+bildirmeden yaparız.
 
 ## 4. Abonelik ve satın almalar
 
@@ -60,8 +66,10 @@ hesaplamalarında Swiss Ephemeris (© Astrodienst AG) kullanılır.
 
 Kişisel verilerin işlenmesi Gizlilik Politikası'nda açıklanır. Özetle: yüz
 görüntünüz cihazınızdan **hiç çıkmaz** (ölçüm telefonda yapılır); doğum
-verisi yalnızca hesaplama ve yorum üretimi için işlenir; ham telefon
-numaraları saklanmaz; verileriniz reklam amacıyla üçüncü taraflara satılmaz.
+verisi yalnızca hesaplama ve yorum üretimi için işlenir; telefon numaranız
+kendi veritabanımızda saklanmaz, orada numaranın özeti ve doğrulama
+denemelerinde ülke kodu ile operatör öneki durur (ayrıntı Gizlilik
+Politikası'nda); verileriniz reklam amacıyla üçüncü taraflara satılmaz.
 
 ## 7. Hizmet değişiklikleri ve sorumluluk sınırı
 

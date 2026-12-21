@@ -275,6 +275,16 @@ yalnız iPhone dalında); `/i/` o gün bu cümleyi bastırıyor. İki sayfanın
 masaüstü metni App Store günü birlikte değişir. Bu sayfa iPhone'da hâlâ
 Play düğmesini gösteriyor (`/i/` gizliyor) — aynı gün.
 
+**"Şimdilik yalnız Android kurulumlarında sayılıyor" bilerek kaldı
+(2026-12-21, D1).** Site yayınında AASA `/r/*`'yi taşır ve kurulu,
+oturumu açık iPhone'da bağlantı uygulamayı açıp kodu yazabilir (cihazda
+ölçülmedi, `mac-devir.md` §4.10). Ama o kişi bu sayfayı hiç görmez: sayfa
+yalnız uygulama açılmadığında görünür ve o ziyaretçi için cümle doğru.
+"Uygulamada aç" düğmesi `APPSTORE_ID`'ye kapılı kalır — kimlikten
+ayırmak kurulu iPhone'da kodu saydırırdı, bu D1'in ölçülmemiş ikinci
+cümlesi. Ortaklık sayfaları ve pano dipnotu aynı gün "iPhone'da uygulama
+henüz App Store'da yok" cümlesine çekildi.
+
 **Mağaza düğmesi JS'siz de gerçek adrese gider.** `href="#"` idi ve JS
 koşmazsa ölü kalıyordu; artık statik Play adresi, JS yalnız `referrer`
 ekler.

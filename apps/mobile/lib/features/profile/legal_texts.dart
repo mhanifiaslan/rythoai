@@ -31,16 +31,38 @@ typedef LegalSections = List<(String?, String)>;
 /// eski hesaplar için geçiş cümlesi eklendi; ölçülerek düzeltilenler:
 /// arkadaşın haritasından türeyen veri, Yıl Haritası'nın 90 günlük
 /// önbelleği, I Ching soru kapısı, yaşadığın şehir, yurt dışı aktarım
-/// cümlesi. Yani yayımlanmış 1.20.0+53'ün metninden farklı bir politika.)
-const String kLegalLastUpdatedTr = '23 Ekim 2026';
-const String kLegalLastUpdatedEn = '23 October 2026';
+/// cümlesi. Yani yayımlanmış 1.20.0+53'ün metninden farklı bir politika.
+/// 21 Aralık: başka kullanıcılara görünen kart (ad, kullanıcı adı, profil
+/// fotoğrafı, güneş burcu) ve fotoğrafın Cloud Storage'a gitmesi yazıldı;
+/// telefon numarasının Firebase Authentication'da ve 30 günlük Google
+/// Cloud günlüklerinde durduğu, kendi veritabanımızda yalnız özetin ve
+/// deneme önekinin kaldığı yazıldı ("sunucuda saklanmaz" yanlıştı; aynı
+/// günlükler giriş e-postasını da taşıyor — kimlik sisteminin istek kaydı,
+/// `_Default` kovası 30 gün, ikisi de 2026-12-21'de ölçüldü); reklam
+/// kimliği cümlesi iOS'u da kapsadı; hesap silmede kalan kayıtlara şikayet
+/// inceleme notları ve ortaklık ödülü kaydı eklendi; geçiş cümlesinin
+/// sürümü "53'ten sonraki sürümler" oldu (Android'de 54 yayınlanmadı).
+/// Aynı gün doğrulama turunda: özetten "geri döndürülemez" sıfatı düştü
+/// (tuzsuz SHA-256, telefon numarası uzayında taranabilir); görünürlüğe
+/// sohbette arkadaşın sorduğu yol eklendi (`chat.py` arkadaş fısıltısı);
+/// satın alma kaydının içeriği koddaki alanlarla yazıldı ("ürün, tutar,
+/// tarihten ibaret" `billing.py`'ye aykırıydı); kimlik doğrulama
+/// günlüklerinin silmeden sonra da 30 gün kaldığı Saklama süresi'ne girdi.
+/// Android 57 ve iOS 54–57 23 Ekim metnini taşır; bu metin 58 ile gelir —
+/// web kopyası Android 57'nin yayın günü canlıya çıkar ve o gün uygulama
+/// kopyasından ileride durur, tersi değil.)
+const String kLegalLastUpdatedTr = '21 Aralık 2026';
+const String kLegalLastUpdatedEn = '21 December 2026';
 
 /// Kullanım şartlarının tarihi gizlilik politikasından AYRI tutulur: ortaklık
 /// programı maddesi yalnız şartlara eklendi, politika metni değişmedi. Tek
 /// ortak sabit kullanılsaydı bu ekleme, değişmemiş bir politikayı da
-/// "güncellenmiş" diye gösterirdi — ölçülmeyen bir beyan.
-const String kTermsLastUpdatedTr = '27 Eylül 2026';
-const String kTermsLastUpdatedEn = '27 September 2026';
+/// "güncellenmiş" diye gösterirdi — ölçülmeyen bir beyan. (21 Aralık:
+/// davranış kuralları sıfır tolerans, engelleme/şikayet yeri ve yaptırım
+/// sözüyle yeniden yazıldı — App Store 1.2. Telefon cümlesi uygulama
+/// kopyasında YOK; o değişiklik yalnız web ve md kopyalarında.)
+const String kTermsLastUpdatedTr = '21 Aralık 2026';
+const String kTermsLastUpdatedEn = '21 December 2026';
 const String kLegalContact = 'aslan.mh@gmail.com';
 
 // ---------------------------------------------------------------------------
@@ -56,9 +78,11 @@ const LegalSections kPrivacyPolicyTr = [
   ),
   (
     'Hesap bilgileri',
-    'Google ile veya e-posta ile giriş yaptığında adın, e-posta adresin ve '
-        'varsa profil fotoğrafın işlenir. Amaç: hesabını oluşturmak ve '
-        'oturumunu doğrulamak. Hukuki dayanak: sözleşmenin ifası.\n\n'
+    'Google, Apple ya da e-posta ile giriş yaptığında adın, e-posta adresin '
+        've varsa profil fotoğrafın işlenir. Amaç: hesabını oluşturmak ve '
+        'oturumunu doğrulamak. Hukuki dayanak: sözleşmenin ifası. Kimlik '
+        'doğrulama isteklerinin teknik kayıtları, e-posta adresin dahil, '
+        'Google Cloud günlüklerinde 30 gün tutulur.\n\n'
         'Profil fotoğrafını DEĞİŞTİRİRSEN: seçtiğin fotoğraf galerinden '
         'alınır, kırpılır ve bulut depolamamıza (Google Cloud Storage) '
         'YÜKLENİR. Yani bu fotoğraf telefonunda kalmaz — sunucuda saklanır '
@@ -71,11 +95,15 @@ const LegalSections kPrivacyPolicyTr = [
     'Telefon numarası (isteğe bağlı)',
     'Telefonunu doğrularsan numaran SMS ile doğrulanır ve kimlik '
         'sağlayıcımızda (Firebase Authentication) hesabına bağlanır. '
-        'Sunucularımızda numaranın kendisi DEĞİL, geri döndürülemez bir '
-        'özeti (SHA-256) tutulur; bu özet yalnızca bir numaranın tek hesaba '
-        'bağlı kalmasını sağlamak ve — açarsan — rehber eşleşmesinde '
-        'kullanılır. Numaranı doğrulamak zorunlu değildir; doğrulamazsan '
-        'uygulamanın geri kalanı aynen çalışır.'
+        'Kendi veritabanımızda numaranın kendisi DEĞİL, SHA-256 özeti '
+        'tutulur; bu özet yalnızca bir numaranın tek '
+        'hesaba bağlı kalmasını sağlamak ve — açarsan — rehber eşleşmesinde '
+        'kullanılır. Doğrulama denemelerinde numaranın yalnız ülke kodu ile '
+        'operatör öneki kaydedilir. Kimlik doğrulama isteklerinin teknik '
+        'kayıtları ise, numara dahil, Google Cloud günlüklerinde 30 gün '
+        'tutulur. '
+        'Numaranı doğrulamak zorunlu değildir; doğrulamazsan uygulamanın '
+        'geri kalanı aynen çalışır.'
   ),
   (
     'Abonelik ve tek cihaz',
@@ -93,8 +121,14 @@ const LegalSections kPrivacyPolicyTr = [
         'Profil\'de yaşadığın şehri girersen (isteğe bağlı) o da hesabında '
         'saklanır, başka kullanıcılara görünmez ve yalnızca Yıl Haritası\'nı '
         'o şehre kurmak için kullanılır. '
-        'Arkadaşların yalnızca senin görünür kıldığın türetilmiş bilgileri '
-        '(adın, kullanıcı adın, güneş burcun, açtıysan serin) görebilir. '
+        'Adın, kullanıcı adın, profil fotoğrafın ve güneş burcun (açtıysan '
+        'serin de) seni kullanıcı adınla bulan, arkadaş listesinde gören ya '
+        'da rehber eşleşmesinde karşısına çıktığın kullanıcılara görünür. '
+        'Doğum tarihin, saatin ve yerin hiçbir kullanıcıya görünmez; bir '
+        'arkadaşın seninle ilişki ya da ikili okuması açarsa ya da sohbette '
+        'Rytho\'ya seninle ilgili bir soru sorarsa, haritandan '
+        'hesaplanan bilgiler (örneğin iki harita arasındaki açılar) ve '
+        'bunlardan üretilen yorum ona gösterilir. '
         'Doğum verisi reklam veya profilleme amacıyla üçüncü taraflarla '
         'paylaşılmaz ve satılmaz.'
   ),
@@ -164,10 +198,12 @@ const LegalSections kPrivacyPolicyTr = [
         'Uygulamanın hangi ekranlarının kullanıldığını görmek için Firebase '
         'Analytics kullanılır. Olaylar dar kategorilerdir (hangi rapor '
         'üretildi, satın alma akışı nerede kaldı, bildirim izni verildi mi); '
-        'kişisel veri taşımazlar. Uygulama reklam göstermez ve Android\'in '
-        'reklam kimliğini (Advertising ID) KULLANMAZ: bu izin uygulama '
-        'paketinden çıkarıldı, olaylar yalnızca uygulama kurulumuna özel '
-        'bir kimlikle eşlenir.\n\n'
+        'kişisel veri taşımazlar. Uygulama reklam göstermez ve cihazının '
+        'reklam kimliğini (Android\'de Advertising ID, iPhone ve iPad\'de '
+        'IDFA) KULLANMAZ: Android\'de bu izin uygulama paketinden çıkarıldı, '
+        'iPhone ve iPad sürümü reklam kimliği desteği olmadan derlenir ve '
+        'izleme izni istemez; olaylar yalnızca uygulama kurulumuna özel bir '
+        'kimlikle eşlenir.\n\n'
         'Ayrıca yapay zeka çağrılarının maliyetini takip edebilmek için '
         'sunucuda teknik bir kullanım kaydı tutulur: hangi özellik, hangi '
         'model, kaç kelime birimi, ne kadar sürdü. Bu kayıtta sorunun ya da '
@@ -220,8 +256,8 @@ const LegalSections kPrivacyPolicyTr = [
         'gönderemez; yalnızca önceden tanımlı bir tepki kümesinden seçim '
         'yapılabilir.\n\n'
         'Rehberine varsayılan olarak ERİŞİLMEZ. "Rehberimden arkadaş öner" '
-        'ayarını açarsan rehberindeki telefon numaraları CİHAZINDA geri '
-        'döndürülemez özetlere (SHA-256) çevrilir ve yalnızca bu özetler '
+        'ayarını açarsan rehberindeki telefon numaraları CİHAZINDA '
+        'SHA-256 özetlerine çevrilir ve yalnızca bu özetler '
         'eşleştirme için sunucuya gönderilir. Kişilerin adları CİHAZINDA '
         'okunur — listede kimin Rytho\'da olduğunu gösterebilmek için — ama '
         'ad, soyad ve başka hiçbir rehber alanı sunucuya GÖNDERİLMEZ. '
@@ -279,8 +315,9 @@ const LegalSections kPrivacyPolicyTr = [
         'açık onayını uygulamanın ilk kurulum adımında alırız: Kullanım '
         'Şartları ve Gizlilik Politikası kutusunun altında, ondan AYRI ve '
         'ZORUNLU bir kutuyla. İki kutu da işaretlenmeden kurulum '
-        'tamamlanmaz. Bu ayrı kutu 1.20.0+54 sürümüyle eklendi. Daha önce '
-        'kurulumu tamamlayan hesaplar, Gemini aktarımını anlatan önceki '
+        'tamamlanmaz. Bu ayrı kutu 1.20.0+53\'ten sonraki sürümlerle '
+        'eklendi. Daha önce kurulumu tamamlayan hesaplar, Gemini aktarımını '
+        'anlatan önceki '
         'Gizlilik Politikası\'nı kabul ederek devam etti.\n\n'
         'Kullandığın özelliğe göre şunlar Google\'a gönderilir: doğum '
         'haritandan hesaplanan bilgiler (gezegen konumları, evler, açılar, '
@@ -314,8 +351,9 @@ const LegalSections kPrivacyPolicyTr = [
   ),
   (
     'Alt işleyiciler',
-    'Google LLC (Firebase Authentication, Cloud Firestore, Cloud Run, '
-        'Gemini API) ve RevenueCat, Inc. (abonelik yönetimi). Sunucumuz '
+    'Google LLC (Firebase Authentication, Cloud Firestore, Cloud Storage, '
+        'Cloud Run, Gemini API) ve RevenueCat, Inc. (abonelik yönetimi). '
+        'Sunucumuz '
         '(Cloud Run) Google Cloud\'un us-central1 (ABD) bölgesinde çalışır; '
         'verilerinin orada işlenmesi, Türkiye, Avrupa Birliği ve Birleşik '
         'Krallık dışına aktarılması anlamına gelir.'
@@ -331,12 +369,19 @@ const LegalSections kPrivacyPolicyTr = [
         'arkadaşlıkların, kullanıcı adın, sana özel üretilmiş okumalar, '
         'yapay zeka kullanım kaydın, telefon doğrulama denemelerin ve bize '
         'gönderdiğin geri bildirimler.\n\n'
-        'İki kayıt bilerek kalır. Satın alma ve iade kayıtların mali '
+        'Şu kayıtlar bilerek kalır. Satın alma ve iade kayıtların mali '
         'belgedir; vergi mevzuatı bunları beş yıl saklamamızı zorunlu '
-        'kılar ve bu kayıtlar ürün, tutar ve tarihten ibarettir. '
+        'kılar; bu kayıtlar işlem bilgileridir (hesap kimliği, ürün, '
+        'mağaza, tutar ve para birimi, ülke, işlem türü, tarihler; varsa '
+        'iptal nedeni ve ortak kimliği gibi). '
         'Yöneticinin hesabın üzerinde yaptığı işlemlerin denetim izi de '
-        'kalır; silinebilir olsaydı denetim izi olmazdı. Gönderdiğin '
-        'şikayet kayıtları da başkalarının güvenliği için saklanır.'
+        'kalır; silinebilir olsaydı denetim izi olmazdı. Gönderdiğin ve '
+        'hakkında yapılmış şikayet kayıtları ile bunların inceleme notları '
+        'başkalarının güvenliği için saklanır. Bir ortak bağlantısıyla abone '
+        'olduysan ortağa ödenecek ödülün kaydı da kalır; mali kayıttır. '
+        'Kimlik doğrulama isteklerinin teknik günlükleri ise (e-posta '
+        'adresin ve varsa telefon numaran dahil) hesabını silsen de 30 '
+        'günlük süreleri dolunca kendiliğinden silinir.'
   ),
   (
     'Haklarının kullanımı',
@@ -396,9 +441,15 @@ const LegalSections kTermsOfUseTr = [
   (
     'Davranış kuralları',
     'Uygulamada kullanıcılar birbirine serbest metin gönderemez; etkileşim '
-        'önceden tanımlı tepkilerle sınırlıdır. Buna rağmen rahatsız edici '
-        'davranışla karşılaşırsan kullanıcıyı engelleyebilir ve şikayet '
-        'edebilirsin. Hizmeti kötüye kullanan hesaplar kapatılabilir.'
+        'önceden tanımlı tepkilerle sınırlıdır. Görünen adın, kullanıcı adın '
+        've profil fotoğrafın başka kullanıcılara görünür. Rytho uygunsuz '
+        'içeriğe ve kötüye kullanıma sıfır tolerans uygular: adda, kullanıcı '
+        'adında ya da fotoğrafta hakaret, nefret söylemi, cinsel ya da şiddet '
+        'içeren içerik ve başka birini taklit etmek yasaktır. Böyle bir '
+        'kullanıcıyı arkadaş listenden ya da sana gönderdiği arkadaşlık '
+        'isteğinden engelleyebilir ve şikayet edebilirsin. Kuralları ihlal '
+        'eden hesapları askıya alabilir ya da kapatabiliriz; ağır ihlallerde '
+        'bunu önceden bildirmeden yaparız.'
   ),
   (
     'Fikri mülkiyet',
@@ -462,10 +513,12 @@ const LegalSections kPrivacyPolicyEn = [
   ),
   (
     'Account information',
-    'When you sign in with Google or e-mail we process your name, e-mail '
-        'address and profile photo if you have one. Purpose: to create your '
+    'When you sign in with Google, Apple or e-mail we process your name, '
+        'e-mail address and profile photo if you have one. Purpose: to '
+        'create your '
         'account and verify your session. Legal basis: performance of a '
-        'contract.\n\n'
+        'contract. Technical logs of authentication requests, including '
+        'your e-mail address, are kept in Google Cloud logs for 30 days.\n\n'
         'If you CHANGE your profile photo: the photo you pick is taken from '
         'your gallery, cropped and UPLOADED to our cloud storage (Google '
         'Cloud Storage). That photo does not stay on your phone — it is '
@@ -478,11 +531,14 @@ const LegalSections kPrivacyPolicyEn = [
     'Phone number (optional)',
     'If you verify your phone, the number is confirmed via SMS and linked '
         'to your account by our identity provider (Firebase Authentication). '
-        'Our servers store an irreversible digest (SHA-256) of the number, '
-        'NOT the number itself; the digest is used only to keep one number '
-        'bound to one account and — if you enable it — for contact '
-        'matching. Verification is optional; without it, the rest of the '
-        'app works unchanged.'
+        'Our own database stores a SHA-256 digest of the number, NOT the '
+        'number itself; the digest is used only to keep one '
+        'number bound to one account and — if you enable it — for contact '
+        'matching. For verification attempts only the country code and '
+        'carrier prefix of the number are recorded. Technical logs of '
+        'authentication requests, including the number, are kept in Google '
+        'Cloud logs for 30 days. Verification is optional; without it, the '
+        'rest of the app works unchanged.'
   ),
   (
     'Subscription and single device',
@@ -499,8 +555,14 @@ const LegalSections kPrivacyPolicyEn = [
         'If you enter the city you live in under Profile (optional), it is '
         'stored on your account too, is not visible to other users and is '
         'used only to cast your Year Chart for that city. '
-        'Friends only see derived information you have chosen to make visible '
-        '(your name, username, sun sign, and your streak if you enable it). '
+        'Your name, username, profile photo and sun sign (and your streak, if '
+        'you enable it) are visible to users who find you by username, see '
+        'you in a friends list or are shown you in a contact match. Your '
+        'birth date, time and place are never visible to other users; if a '
+        'friend opens a relationship or pair reading with you, or asks '
+        'Rytho about you in chat, information '
+        'calculated from your chart (for example the aspects between the two '
+        'charts) and the reading produced from it are shown to them. '
         'Birth data is never shared with third parties for advertising or '
         'profiling, and is never sold.'
   ),
@@ -550,7 +612,7 @@ const LegalSections kPrivacyPolicyEn = [
         'this app; interaction is limited to a fixed set of reactions.\n\n'
         'By default we do NOT access your contacts. If you enable "Suggest '
         'friends from my contacts", the phone numbers in your address book '
-        'are converted to irreversible digests (SHA-256) ON YOUR DEVICE and '
+        'are converted to SHA-256 digests ON YOUR DEVICE and '
         'only those digests are sent for matching. Contact names are read ON '
         'YOUR DEVICE — so the list can show you who is on Rytho — but names '
         'and every other contact field are never TRANSMITTED. The digest '
@@ -588,10 +650,13 @@ const LegalSections kPrivacyPolicyEn = [
         'Firebase Analytics is used to see which screens are used. Events '
         'are narrow categories (which report was generated, where a purchase '
         'flow stopped, whether notification permission was granted); they '
-        'carry no personal data. The app shows no ads and does NOT use '
-        'Android\'s Advertising ID: that permission was removed from the '
-        'app package, and events are tied only to an identifier specific '
-        'to your app installation.\n\n'
+        'carry no personal data. The app shows no ads and does NOT use your '
+        'device\'s advertising identifier (Advertising ID on Android, IDFA '
+        'on iPhone and iPad): on Android that permission was removed from '
+        'the app package; the iPhone and iPad version is built without '
+        'advertising-identifier support and never asks for tracking '
+        'permission; events are tied only to an identifier specific to '
+        'your app installation.\n\n'
         'We also keep a technical usage record on the server so we can track '
         'the cost of AI calls: which feature, which model, how many token '
         'units, how long it took. That record contains no TEXT of your '
@@ -691,8 +756,9 @@ const LegalSections kPrivacyPolicyEn = [
         'services for these purposes in the first step of the app\'s initial '
         'setup, with a SEPARATE, MANDATORY checkbox below the Terms of Use '
         'and Privacy Policy box. Setup cannot be completed unless both boxes '
-        'are ticked. This separate checkbox was added in version 1.20.0+54. '
-        'Accounts that completed setup earlier continued by accepting the '
+        'are ticked. This separate checkbox was added in the versions after '
+        '1.20.0+53. Accounts that completed setup earlier continued by '
+        'accepting the '
         'previous Privacy Policy, which described the transfer to Gemini.\n\n'
         'Depending on the feature you use, the following is sent to Google: '
         'information calculated from your birth chart (planet positions, '
@@ -727,8 +793,9 @@ const LegalSections kPrivacyPolicyEn = [
   ),
   (
     'Sub-processors',
-    'Google LLC (Firebase Authentication, Cloud Firestore, Cloud Run, Gemini '
-        'API) and RevenueCat, Inc. (subscription management). Our server '
+    'Google LLC (Firebase Authentication, Cloud Firestore, Cloud Storage, '
+        'Cloud Run, Gemini API) and RevenueCat, Inc. (subscription '
+        'management). Our server '
         '(Cloud Run) runs in Google Cloud\'s us-central1 (United States) '
         'region; processing your data there means it is transferred outside '
         'Turkey, the European Union and the United Kingdom.'
@@ -744,12 +811,20 @@ const LegalSections kPrivacyPolicyEn = [
         'people you added, your friendships, your username, the readings '
         'generated for you, your AI usage records, your phone verification '
         'attempts and the feedback you sent us.\n\n'
-        'Two records are kept on purpose. Your purchase and refund records '
-        'are financial documents; tax law requires us to keep them for five '
-        'years, and they contain only the product, the amount and the date. '
-        'The audit trail of administrator actions on your account is also '
-        'kept; if it could be deleted it would not be an audit trail. '
-        'Reports you filed are likewise kept, for the safety of others.'
+        'The following records are kept on purpose. Your purchase and refund '
+        'records are financial documents; tax law requires us to keep them '
+        'for five years; they contain transaction details (such as the '
+        'account identifier, product, store, amount and currency, country, '
+        'transaction type, dates and, where present, the cancellation '
+        'reason and partner identifier). The audit trail of administrator actions on your account '
+        'is also kept; if it could be deleted it would not be an audit '
+        'trail. Reports you filed or that were filed about you, and their '
+        'review notes, are likewise kept, for the safety of others. If you '
+        'subscribed through a partner link, the record of the reward owed '
+        'to that partner is also kept; it is a financial record. Technical '
+        'logs of authentication requests (including your e-mail address '
+        'and, if any, your phone number) are deleted automatically when '
+        'their 30-day period ends, even after you delete your account.'
   ),
   (
     'Your rights',
@@ -809,9 +884,14 @@ const LegalSections kTermsOfUseEn = [
   (
     'Conduct',
     'Users cannot send each other free text in this app; interaction is '
-        'limited to preset reactions. Even so, if someone behaves in a way '
-        'that troubles you, you can block and report them. Accounts that '
-        'abuse the service may be closed.'
+        'limited to preset reactions. Your display name, username and '
+        'profile photo are visible to other users. Rytho has zero tolerance '
+        'for objectionable content and abusive users: insults, hate speech, '
+        'sexual or violent content and impersonating someone else are '
+        'prohibited in names, usernames and photos. You can block and report '
+        'such a user from your friends list or from a friend request they '
+        'sent you. We may suspend or close accounts that break these rules, '
+        'without prior notice for serious violations.'
   ),
   (
     'Intellectual property',

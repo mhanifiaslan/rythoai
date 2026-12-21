@@ -50,11 +50,17 @@ verinin nerede toplandığı yazıyor; beyanı değiştirmeden önce o dosyaya b
 > Sunucu-operasyon koleksiyonları `notifyRuns` (bildirim koşu sayıları)
 > ve `adminAudit` (yönetici eylem izi) kullanıcı İÇERİĞİ taşımaz; audit
 > kayıtları hedef uid + eylem parametresi tutar (destek/denetim amacı).
-> Hesap silmede bilerek KALANLAR (`account_service.py`): `revenueEvents`
-> (satın alma/iade olayları, uid'li), `adminAudit` ve kullanıcının
-> gönderdiği şikâyetler (`reports`). Uygulamadaki silme ekranı
-> (`deleteAccountKeeps`) satın alma/iade kayıtlarını ve şikâyetleri anıyor,
-> `adminAudit`'i anmıyor.
+> Hesap silmede bilerek KALANLAR (`account_service.py`
+> `_SAKLANAN_KOLEKSIYONLAR`, 2026-12-21'den beri beş): `revenueEvents`
+> (satın alma/iade olayları, uid'li), `adminAudit`, şikâyetler (`reports`,
+> kullanıcının gönderdiği VE onun hakkında yapılan), inceleme notları
+> (`reportReviews`) ve ortaklık ödülü kaydı (`partnerQualifications`).
+> Uygulamadaki silme ekranı (`deleteAccountKeeps`) artık beşini de anıyor
+> (A4c, sahip onayı bekliyor — `docs/sahip-kararlari-2026-12-20.md` madde
+> 12); bekçi `test_gizlilik_kopyalari.py`
+> `test_silmede_kalan_kayit_her_yuzeyde_adiyla_yazili`. Kimlik doğrulama
+> istek günlükleri (e-posta, varsa telefon) silmeden sonra da 30 gün
+> Google Cloud'da kalır (B5).
 
 > ⚠️ SAHİP KARARI (2026-12-20): Hukuk metni sohbet arşivini kodla çelişen iki sözle anlatıyor. (1) Süre: kodda `expireAt` yalnız yeni mesaj YAZILINCA 30 gün ileri itilir (`chat_history.py` `write_turn`; konuyu açmak/okumak uzatmaz), metin ise açılışa bağlıyor — `legal_texts.dart` TR "30 gün boyunca hiç açılmayan konular", EN "topics untouched for 30 days" (belirsiz); `web/legal/gizlilik.html` "30 gün boyunca açılmayan" ve "son açılıştan 30 gün sonra"; `web/en/legal/privacy.html` "not opened for 30 days" ve "30 days after last open"; hesap silme sayfaları `web/legal/hesap-silme.html` "30 gün açılmayan", `web/en/legal/delete-account.html` "not opened for 30 days" (sözler HEAD `1d517cb`'den okundu; o web dosyaları çalışma ağacında başka bir işte değişiyor). (2) Görünürlük: "yalnızca sana görünür" / "visible only to you" (`legal_texts.dart` TR+EN); işletme Admin SDK ile okuyabiliyor (`tools/sohbet_olc.py`). Metin mi kod mu değişecek, sahibin; `docs/store-review-notes.md` §3 madde 2'nin altındaki işaret ve iki taslağı aynı karara bağlı.
 

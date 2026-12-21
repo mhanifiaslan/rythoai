@@ -292,6 +292,17 @@ yalnız Android kurulumlarında sayılıyor". Panolardaki iPhone dipnotları da
 yayın gününe kadar doğru; o gün GÜNCELLENİR, kaldırılmaz (ikinci dokunuşu
 yapmayan hâlâ sayılmaz).
 
+**Ek (2026-12-21, D1 (a), sahip yetkisiyle):** ortaklık sayfası (TR/EN) ve
+pano dipnotu "iPhone'da uygulama henüz App Store'da yok; bu yüzden
+iPhone'dan başlayan kurulum sana atfedilmez" cümlesine çekildi. Eski iki
+cümlenin gerekçeleri ayrı: "kurulumu başlatabilir" uygulama App Store'da
+olmadığı için yanlıştı; "kod oradan hiçbir yere taşınamıyor" ise kod artık
+iPhone derin bağlantı yolunu taşıdığı için (`31ee208`,
+`core/deep_links.dart`) — o yol cihazda ölçülene dek sayfa bunu söz olarak
+vermiyor. Site yayınıyla canlı olur.
+Kurulu iPhone'da dokunuşun sayılması (kod hazır, `31ee208`) ancak
+`mac-devir.md` §4.10 cihaz ölçümünden sonra yazılır.
+
 **`/r/` yalnız `rytho.app` ana makinesinde yakalanıyor.** `/i/` iki ana
 makineye birden bağlı (`rytho.app` **ve** `rhytoai.web.app`,
 `AndroidManifest.xml:144-153`) ama `/r/` yalnız birine

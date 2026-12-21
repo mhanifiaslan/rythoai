@@ -888,14 +888,21 @@ def test_onay_cumlesi_saglayicidan_bagimsiz(kopya):
 #: K2 (sahip kararı 2026-10-23): TR sahibin metni birebir, EN anlamca
 #: birebir. Uygulama ve web AYNI dizeyi taşır — ayrışırsa hangisinin
 #: bağlayıcı olduğu belirsizleşir.
+#:
+#: Sürüm kısmı B3 ile değişti (sahip yetkisiyle 2026-12-21): "1.20.0+54
+#: sürümüyle eklendi" diyordu, ama Android'de 54 hiç yayınlanmadı (kutulu
+#: ilk Android paketi 57) ve iOS'ta 54/55/56/57'nin hepsi kutuyu taşıyor.
+#: Tek bir numara iki platformdan birinde yanlış olurdu; "53'ten sonraki
+#: sürümler" ikisinde de doğru: Android'in kutusuz son paketi 53 (canlıda),
+#: iOS'un ilk paketi 54 ve kutuyu taşıyordu (iOS'ta 53 hiç çıkmadı).
 _GECIS = {
-    "tr": ("Bu ayrı kutu 1.20.0+54 sürümüyle eklendi. Daha önce kurulumu "
-           "tamamlayan hesaplar, Gemini aktarımını anlatan önceki Gizlilik "
-           "Politikası'nı kabul ederek devam etti."),
-    "en": ("This separate checkbox was added in version 1.20.0+54. "
-           "Accounts that completed setup earlier continued by accepting "
-           "the previous Privacy Policy, which described the transfer to "
-           "Gemini."),
+    "tr": ("Bu ayrı kutu 1.20.0+53'ten sonraki sürümlerle eklendi. Daha "
+           "önce kurulumu tamamlayan hesaplar, Gemini aktarımını anlatan "
+           "önceki Gizlilik Politikası'nı kabul ederek devam etti."),
+    "en": ("This separate checkbox was added in the versions after "
+           "1.20.0+53. Accounts that completed setup earlier continued by "
+           "accepting the previous Privacy Policy, which described the "
+           "transfer to Gemini."),
 }
 
 
@@ -1248,3 +1255,156 @@ def test_hesap_silme_sonrasi_cumlesi_saglayicidan_bagimsiz(kopya):
     assert hedef in cumle, f"{kopya}: {hedef!r} yok: {cumle!r}"
     adlar = [ad for ad in _SAGLAYICI_ADLARI if ad in cumle]
     assert not adlar, f"{kopya}: cümle sağlayıcı adı taşıyor {adlar!r}"
+
+
+# ---------------------------------------------------------------------------
+# Doğrulama turu (2026-12-21): silmede KALAN kayıtlar, kimlik doğrulama
+# günlükleri, telefon cümlesi ve silme sayfası tarihleri
+# ---------------------------------------------------------------------------
+#
+# Bulgu: saklanan koleksiyonlar 2'den 5'e çıktı ama metin bekçisi yalnız ilk
+# ikisini (satın alma, denetim izi) ve yalnız uygulama kopyasında arıyordu;
+# silme sayfaları ve uygulamanın silme ekranı (`deleteAccountKeeps`) hiç
+# bekçili değildi. Uygulama silme ekranının denetim izini aylarca saymaması
+# (A4c) tam bu sınıftan bir ayrışmaydı.
+
+_SILME_TR = "web/legal/hesap-silme.html"
+_SILME_EN = "web/en/legal/delete-account.html"
+
+#: Saklanan her koleksiyonun metindeki ÇAPASI. Anahtar kümesi
+#: `account_service._SAKLANAN_KOLEKSIYONLAR` ile TAM eşit olmak zorunda
+#: (aşağıdaki test): listeye yeni bir kalıcı koleksiyon girerse çapası
+#: yazılana dek bekçi kızarır — "yazılı olmayan istisna, istisna değil
+#: ihlaldir". Türkçe "hakkında" (sen) ile "hakkınızda" (siz) iki kopyada
+#: farklı; kalıp ikisini de, ama yalnız ikisini kabul eder.
+_SAKLANAN_CAPALARI = {
+    "revenueEvents": {"tr": r"satın alma ve iade", "en": r"purchase and refund"},
+    "adminAudit": {"tr": r"denetim izi", "en": r"audit trail"},
+    "reports": {"tr": r"hakkı(?:n|nız)da yapılmış şikayet",
+                "en": r"filed about you"},
+    "reportReviews": {"tr": r"inceleme notları", "en": r"review notes"},
+    "partnerQualifications": {"tr": r"ortağa ödenecek ödülün kaydı",
+                              "en": r"reward owed to that partner"},
+}
+
+
+def _silme_sayfasi(yol: str) -> str:
+    ham = _yorumsuz(yol, _oku(yol))
+    govde = ham[ham.index("<main"):ham.index("</main>")]
+    return html.unescape(_sadelestir(yol, govde))
+
+
+def _saklanan_yuzeyleri() -> list[tuple[str, str, str]]:
+    """(ad, dil, OKUNAN metin): silmede kalanı söyleyen her yüzey.
+
+    Gizlilikte yalnız saklama bölümü okunur: aynı kayıt başka bir bölümde
+    anılsa (ör. ortaklık tıklamaları) saklandığı beyanının yerini tutmaz.
+    """
+    yuzeyler = [(f"{k} / saklama", _dil(k), _govde(k, "saklama"))
+                for k in _KOPYA_ADLARI]
+    for yol, dil in ((_SILME_TR, "tr"), (_SILME_EN, "en")):
+        yuzeyler.append((yol, dil, _silme_sayfasi(yol)))
+    for dil in ("tr", "en"):
+        yuzeyler.append((f"app_{dil}.arb deleteAccountKeeps", dil,
+                         _arb(dil)["deleteAccountKeeps"]))
+    return yuzeyler
+
+
+def test_saklanan_capalari_sunucu_listesiyle_ayni():
+    from services import account_service
+    assert set(_SAKLANAN_CAPALARI) == set(
+        account_service._SAKLANAN_KOLEKSIYONLAR), (
+        "Silmede bilerek saklanan koleksiyon listesi değişti; yeni kaydın "
+        "metindeki çapası buraya, adı DÖRT gizlilik kopyasına, iki silme "
+        "sayfasına ve deleteAccountKeeps TR/EN'e birlikte girer.")
+
+
+@pytest.mark.parametrize("koleksiyon", sorted(_SAKLANAN_CAPALARI))
+def test_silmede_kalan_kayit_her_yuzeyde_adiyla_yazili(koleksiyon):
+    eksik = [ad for ad, dil, metin in _saklanan_yuzeyleri()
+             if not re.search(_SAKLANAN_CAPALARI[koleksiyon][dil],
+                              metin.lower())]
+    assert not eksik, (
+        f"`{koleksiyon}` hesap silmede KALIYOR ama şu yüzeyler bunu "
+        f"söylemiyor: {eksik}")
+
+
+#: Kimlik doğrulama günlükleri: 1a/1e onları 30 gün tutulur diye anlatıyor;
+#: silme bölümleri ise "kalıcı olarak kaldırılır" diyordu ve günlükleri
+#: saymıyordu (doğrulama turu bulgusu). Çapa ile "30" aynı yakınlıkta
+#: aranır: süreyi düşüren bir düzenleme de kızarsın.
+_GUNLUK_CAPASI = {
+    "tr": r"kimlik doğrulama isteklerinin teknik günlükleri.{0,200}?30 gün",
+    "en": r"technical logs of authentication requests.{0,200}?30",
+}
+
+
+def test_kimlik_dogrulama_gunlugu_silme_anlatiminda_yazili():
+    yuzeyler = [(f"{k} / saklama", _dil(k), _govde(k, "saklama"))
+                for k in _KOPYA_ADLARI]
+    yuzeyler += [(yol, dil, _silme_sayfasi(yol))
+                 for yol, dil in ((_SILME_TR, "tr"), (_SILME_EN, "en"))]
+    eksik = [ad for ad, dil, metin in yuzeyler
+             if not re.search(_GUNLUK_CAPASI[dil], metin.lower(), re.S)]
+    assert not eksik, (
+        f"Kimlik doğrulama günlükleri silmeden sonra da 30 gün kalıyor; "
+        f"şu yüzeyler söylemiyor: {eksik}")
+
+
+#: Geri gelmemesi gereken telefon/özet sözleri. Hepsi bir kez yazıldı ve
+#: ölçümle çürüdü: "ham telefon … saklanmaz" (numara Firebase
+#: Authentication'da ve 30 günlük günlüklerde), "geri döndürülemez" (tuzsuz
+#: SHA-256, telefon numarası uzayı taranabilir), "yalnız özeti durur"
+#: (deneme kaydı ülke kodu + operatör önekini de tutuyor; kırpmanın
+#: davranış bekçisi `test_phone.py::test_maskenin_son_haneleri_kaydedilmez`).
+#: Yorumlar atıldıktan sonra aranır: düzeltmeyi anlatan not bekçiyi
+#: kızartmamalı (CLAUDE.md §5).
+_TELEFON_YASAK = ("ham telefon", "raw phone", "geri döndürülemez",
+                  "irreversible", "açık şekilde saklanmaz",
+                  "stored in the clear", "yalnız özeti durur",
+                  "only its digest is kept")
+
+
+def test_telefon_cumlesi_curuyen_sozleri_tasimaz():
+    metinler = {k: " ".join(g for _, g in _politika_bolumleri(k))
+                for k in _KOPYA_ADLARI}
+    for dil in ("tr", "en"):
+        metinler[f"app_{dil}.arb phoneVerifyBody"] = (
+            _arb(dil)["phoneVerifyBody"])
+    for yol in ("web/legal/kullanim.html", "web/en/legal/terms.html",
+                "docs/legal/kullanim-sartlari.md"):
+        metinler[yol] = _sadelestir(yol, _yorumsuz(yol, _oku(yol)))
+    bulunan = [(ad, s) for ad, metin in metinler.items()
+               for s in _TELEFON_YASAK if s in metin.lower()]
+    assert not bulunan, f"Çürümüş telefon sözü geri geldi: {bulunan}"
+
+
+def test_silme_sayfalari_ayni_gunu_gosterir():
+    gunler = {yol: _tarih(_web_tarih_satiri(yol))
+              for yol in (_SILME_TR, _SILME_EN)}
+    assert len(set(gunler.values())) == 1, (
+        f"Silme sayfasının iki kopyası farklı tarih gösteriyor: {gunler}")
+
+
+def test_kosullar_bes_kopyada_ayni_gunu_gosterir():
+    """Koşullar'ın beş kopyası (iki web, md, uygulama TR/EN) aynı gün.
+
+    Gizlilik tarihinin dört kopyalık bekçisi vardı, Koşullar'ın yoktu; 21
+    Aralık turunda beş kopyaya bağlayıcı yeni bir madde (sıfır tolerans)
+    girdi ve tarihi koruyan hiçbir şey yoktu.
+    """
+    dart = _oku(_DART)
+    md = _oku("docs/legal/kullanim-sartlari.md")
+    md_satir = re.search(r"Son güncelleme:\s*(.+)", md)
+    assert md_satir, "md kopyasında 'Son güncelleme' satırı yok"
+    gunler = {
+        f"{_DART} (tr)": _tarih(_dart_sabiti(dart, "kTermsLastUpdatedTr")),
+        f"{_DART} (en)": _tarih(_dart_sabiti(dart, "kTermsLastUpdatedEn")),
+        "web/legal/kullanim.html": _tarih(
+            _web_tarih_satiri("web/legal/kullanim.html")),
+        "web/en/legal/terms.html": _tarih(
+            _web_tarih_satiri("web/en/legal/terms.html")),
+        "docs/legal/kullanim-sartlari.md": _tarih(md_satir.group(1)),
+    }
+    assert len(set(gunler.values())) == 1, (
+        f"Koşullar'ın kopyaları farklı tarih gösteriyor: {gunler}")

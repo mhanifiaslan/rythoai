@@ -233,13 +233,12 @@ okundu (2026-12-20, HEAD `1d517cb`; iOS 57 `13ac059` aynı düzende).
 > **Test account:** the demo account's credentials are in the Sign-In
 > Information fields of this submission. The account has already completed
 > setup, so the first-run setup is not shown again; it appears for any
-> newly created account.
+> newly created account. Rytho+ can be purchased from within the app.
 
 > ⚠️ SAHİP KARARI (2026-12-20): Test hesabı paragrafı kurulumdaki iki zorunlu kutuyu (Şartlar/Gizlilik + yapay zekâ işleme; `onboarding_wizard.dart`, `app_en.arb` `wizardConsentLabel` / `wizardAiConsentLabel`) anacak mı — yapay zekâ kutusunu inceleyiciye anlatmak §3 sonundaki U06 kararının parçası; U06 "anlatılmasın" derse bu cümle de girmez.
 > Taslak: "The account has already completed setup, so the first-run setup — including its two required checkboxes (Terms/Privacy, and AI processing) — is not shown again; it appears for any newly created account."
 
-> ⚠️ SAHİP KARARI (2026-12-20): Demo hesaba Rytho+ nasıl verilecek (sandbox satın alma, RevenueCat promosyonu ya da yalnız yeni hesabın 3 günlük erişimi — hiçbirinin `users/{uid}/private/subscription` üzerindeki etkisi ölçülmedi; panelde Plus verme ucu yok) ve notta "active Rytho+ … every screen is reachable" iddiası geri gelecek mi.
-> Taslak: "The account has an active Rytho+ subscription, so every Rytho+ screen is reachable."
+> ✅ KARAR (2026-12-21, sahip yetkisiyle — `docs/sahip-kararlari-2026-12-20.md` E4, "Verilen kararlar" madde 11): demo hesap gönderimden hemen önce iOS'ta açılır ve kurulumdan geçirilir (yeni hesabın 3 günlük erişimi taban), ardından aynı hesapta TestFlight paketinden sandbox satın alma yapılır. Ölçüldü (üretim Firestore, salt okuma, 2026-12-21): App Store sandbox'ındaki abonelik zinciri 2026-12-11 ilk alım + 24 saat arayla 9 yenileme, hedef hesapta `private/subscription` `active` ve `expiresAt` 2026-12-21 06:52Z (son yenilemeden 24 saat sonra). Kaçıncı yenilemede kapandığı bilinmediği için "active Rytho+ … every screen is reachable" cümlesi GERİ GELMEZ; yerine test hesabı paragrafının sonuna "Rytho+ can be purchased from within the app." girdi. "Sandbox'ta ücret alınmaz" gibi bir cümle bilerek yok: ölçülmedi (E2'nin kuralı). Bu satır da notla yapıştırılmaz.
 
 > **Suggested walkthrough**
 > - *Sky tab* — the daily reading is generated from today's actual sky.
@@ -385,9 +384,10 @@ gibi kelimeler kullanılmamalıdır.**
 ## 5. Yayın öncesi kontrol
 
 - [ ] Test hesabı oluşturuldu, onboarding tamamlandı, Rytho+ yetkisi verildi
-      (yol §3'teki sahip kararına bağlı; seçilen yolun
+      (yol: sandbox satın alma, §3 E4 kararı 2026-12-21; yolun
       `users/{uid}/private/subscription` üzerinde `active` ve `expiresAt`
-      yazdığı ölçüldü)
+      yazdığı 2026-12-21'de ölçüldü — gönderim günü demo hesabın kendi
+      kaydında yeniden bakılır)
 - [ ] Demo hesap ücretli abonelik taşıyorsa inceleme boyunca başka bir
       cihazda oturum açılmadı (tek cihaz kilidi, §4.5; nota girip girmeyeceği
       §3 sonundaki işarette)

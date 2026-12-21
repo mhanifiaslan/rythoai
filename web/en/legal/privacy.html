@@ -35,7 +35,7 @@
     <header>
       <a href="/en/"><img src="/assets/rytho_logo.svg" alt="RythoAI"></a>
       <h1>Rytho Privacy Policy</h1>
-      <p class="tarih">Last updated: October 23, 2026 · <a href="/legal/gizlilik.html">Türkçe</a></p>
+      <p class="tarih">Last updated: December 21, 2026 · <a href="/legal/gizlilik.html">Türkçe</a></p>
     </header>
 
     <p>Rytho ("the App") is a mobile application offering a personal cosmic
@@ -49,9 +49,15 @@
     <h3>a) Account information</h3>
     <ul>
       <li><strong>What:</strong> Name, e-mail address and, if present, a
-      profile photo (via e-mail, Google or Apple sign-in).</li>
+      profile photo (via e-mail, Google or Apple sign-in). If you change
+      your profile photo in the app, the photo you pick is uploaded to our
+      cloud storage (Google Cloud Storage) and appears on your profile
+      card; you can change it at any time or remove it by deleting your
+      account.</li>
       <li><strong>Why:</strong> To create your account, authenticate your
-      session and display your profile.</li>
+      session and display your profile. Technical logs of authentication
+      requests, including your e-mail address, are kept in Google Cloud
+      logs for 30 days.</li>
     </ul>
 
     <h3>b) Birth data</h3>
@@ -83,23 +89,36 @@
 
     <h3>d) Social data</h3>
     <ul>
-      <li><strong>What:</strong> Your username, friend relationships,
-      reactions chosen from a fixed closed set, and (if you enable it) your
-      daily streak visibility.</li>
+      <li><strong>What:</strong> Your display name, username, profile photo,
+      sun sign, daily streak count, friend relationships, and reactions
+      chosen from a fixed closed set.</li>
       <li><strong>Why:</strong> To run the friends list, daily dyad reading
       and reactions. The App has <strong>no free-text posts, comments or
-      direct messages</strong>; other users only ever see the limited fields
-      above.</li>
+      direct messages</strong>. Your display name, username, profile photo
+      and sun sign (and your streak, if you enable it) are visible to
+      users who find you by username, see you
+      in a friends list or are shown you in a contact match. Your birth
+      date, time and place are never visible to other users; if a friend
+      opens a relationship or pair reading with you, or asks Rytho about
+      you in chat, information calculated
+      from your chart (for example the aspects between the two charts) and
+      the reading produced from it are shown to them.</li>
     </ul>
 
     <h3>e) Phone number and contact matching (optional)</h3>
     <ul>
-      <li><strong>What:</strong> If you verify your phone, an irreversible
-      digest (SHA-256) of your number; if you ENABLE contact matching,
-      digests of the numbers in your address book computed the same way.</li>
-      <li><strong>Why:</strong> So you can find your friends. <strong>Raw
-      phone numbers are never stored on our servers</strong>; contact digests
-      are processed transiently at match time only and are not saved. Contact
+      <li><strong>What:</strong> If you verify your phone, your number, its
+      SHA-256 digest and, for verification attempts, the country code and
+      carrier prefix; if you ENABLE contact matching, digests of the
+      numbers in your address book computed the same way.</li>
+      <li><strong>Why:</strong> So you can find your friends. If you verify
+      your phone, the number is linked to your account by our identity
+      provider (Firebase Authentication). Our own database stores not the
+      number itself but its SHA-256 digest, and for
+      verification attempts only the country code and carrier prefix;
+      contact digests are processed transiently at match time only and are
+      not saved. Technical logs of authentication requests, including the
+      number, are kept in Google Cloud logs for 30 days. Contact
       names are read ON YOUR DEVICE so the list can show who is on Rytho,
       but they are never sent to our servers.</li>
     </ul>
@@ -210,7 +229,13 @@
       anonymous usage events (Firebase Analytics), and purchase status
       (RevenueCat).</li>
       <li><strong>Why:</strong> To improve stability and recognise your
-      subscription.</li>
+      subscription. The app shows no ads and does <strong>not</strong> use
+      your device's advertising identifier (Advertising ID on Android, IDFA
+      on iPhone and iPad): on Android that permission was removed from the
+      app package; the iPhone and iPad version is built without
+      advertising-identifier support and never asks for tracking
+      permission; events are tied only to an identifier specific to your
+      app installation.</li>
     </ul>
 
     <h2>2. AI processing (Google Gemini)</h2>
@@ -228,8 +253,8 @@
     purposes in the first step of the app's initial setup, with a
     <strong>separate, mandatory</strong> checkbox below the Terms of Use and
     Privacy Policy box. Setup cannot be completed unless both boxes are
-    ticked. This separate checkbox was added in version 1.20.0+54. Accounts
-    that completed setup earlier continued by accepting the previous
+    ticked. This separate checkbox was added in the versions after
+    1.20.0+53. Accounts that completed setup earlier continued by accepting the previous
     Privacy Policy, which described the transfer to Gemini.</p>
     <p>Depending on the feature you use, the following is sent to
     Google:</p>
@@ -272,7 +297,8 @@
     <h2>3. Sub-processors</h2>
     <ul>
       <li><strong>Google Firebase</strong> (authentication, database,
-      notifications, analytics, crash reports) — Google LLC</li>
+      file storage, notifications, analytics, crash reports) — Google
+      LLC</li>
       <li><strong>Google Cloud Platform / Cloud Run</strong> (compute,
       us-central1 region) — Google LLC</li>
       <li><strong>Google Gemini API</strong> (generating AI readings and chat
@@ -301,15 +327,27 @@
       <li>Social data: until you remove it or delete your account.</li>
       <li>Crash/analytics logs: Firebase's standard retention (raw data at
       most 90 days).</li>
+      <li>Technical logs of authentication requests (including the e-mail
+      address and, if any, the phone number): 30 days in Google Cloud;
+      they are deleted automatically when that period ends, even after
+      account deletion.</li>
       <li>AI usage records, phone verification attempts and the feedback you
       send us: until your account is deleted.</li>
       <li><strong>Purchase and refund records: five years.</strong> These are
       financial documents; tax law requires us to keep them, so they survive
-      account deletion. They contain only the product, the amount and the
-      date.</li>
+      account deletion. They contain transaction details (such as the
+      account identifier, product, store, amount and currency, country,
+      transaction type, dates and, where present, the cancellation
+      reason and partner identifier).</li>
       <li><strong>Audit trail of administrator actions:</strong> survives
       account deletion — if it could be deleted it would not be an audit
       trail.</li>
+      <li><strong>Reports you filed or that were filed about you, and their
+      review notes:</strong> survive account deletion — they concern the
+      safety of other people.</li>
+      <li><strong>If you subscribed through a partner link, the record of the
+      reward owed to that partner:</strong> survives account deletion — it
+      is a financial record.</li>
     </ul>
 
     <h2>5. Your rights and data deletion</h2>
@@ -317,8 +355,10 @@
     rectify, erase, object to processing and port your data.</p>
     <p><strong>Deletion:</strong> You can delete your account instantly in
     the App (Profile → Account → Delete account); this permanently removes
-    your data. The two exceptions listed above (financial records and the
-    audit trail), together with any reports you filed, are kept.
+    your data. The records that section 4 says survive account deletion
+    (financial records, the audit trail, reports and their review notes,
+    and the partner reward record) are kept; authentication logs are
+    deleted automatically when their 30-day period ends.
     You may also write from your registered e-mail address to
     <strong><a href="mailto:aslan.mh@gmail.com">aslan.mh@gmail.com</a></strong>; requests are resolved within 30
     days.</p>

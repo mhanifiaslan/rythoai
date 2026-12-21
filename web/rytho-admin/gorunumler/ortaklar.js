@@ -810,7 +810,9 @@
         '<div id="ortak-kodlar"></div>' +
         '<p class="dipnot">Ortak bu bağlantıyı paylaşır. Uygulama KURULUYKEN bağlantı ' +
         'doğrudan uygulamayı açar (Android App Links yalnız <b>rytho.app</b> için ' +
-        'tanımlı); kurulu değilken sayfa Play’e yönlendirir ve kod Install Referrer ' +
+        'tanımlı; iPhone’da aynı yol site yayınında bağlantı dosyasına ' +
+        '<span class="mono">/r/*</span> girince açılır, cihazda ölçülmedi); ' +
+        'kurulu değilken sayfa Play’e yönlendirir ve kod Install Referrer ' +
         'ile taşınır — kullanıcı hiçbir yere kod GİRMEZ.</p>' +
         (sahip ? '<div id="ortak-kod-form"></div>' : ''),
         b.etiket(b.sayi(kodlar.length) + ' bağlantı'),

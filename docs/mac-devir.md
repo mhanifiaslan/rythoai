@@ -959,6 +959,11 @@ sayımı atlıyordu.)*
   yani HEAD artık iOS 56'nın içeriği değil. Yeni öneri Android **57** —
   `git diff --stat 13ac059 HEAD -- apps/mobile` boşken iOS 57 ile aynı
   içerik; 54, 55 ve 56 Android'de kullanılmaz. Karar sahibin.
+  → **Karar (sahip, 2026-12-21): Android 57, `645c6b2`'den** (orada
+  pubspec `+57` ve `apps/mobile` `13ac059` ile birebir; ölçüldü). Aynı gün
+  hukuk metinleri değişti ve HEAD'in `apps/mobile`'ı iOS 57'den ayrıştı;
+  pubspec HEAD'de `1.20.0+58` — iOS 58 ile Android 58 oradan birlikte
+  çıkar (B8). Windows adımları CLAUDE.md §6 devir notu adım 6.
   Android 54 aynı commit'ten (`6a4c47c`) derlenirse B8'in koşulu tutar ve
   54 `RYTHO_YANMIS_KODLAR`'a eklenmez; Android 54'e bundan sonra kod
   değişikliği girecekse içerik ayrışır — o zaman numara kararı yeniden
@@ -992,6 +997,17 @@ sayımı atlıyordu.)*
     doğum haritası raporu (Firestore, salt okuma). Bu, TRANSFER'de Plus alamayan hesabın İLK gerçek yenilemede
     kendiliğinden düzeldiğini de gösterdi. Apple belgesine göre birkaç
     yenilemeden sonra kendiliğinden kapanır — kaçıncıda kapandığı ölçülmedi.
+    *(2026-12-21, salt okuma: aynı zincir 12-11 ilk alım + 24 saat arayla
+    9 yenileme (12-12 → 12-20), kayıt hâlâ `active`, bitiş 12-21 06:52Z —
+    9. yenilemeye dek kapanmadı. E4 demo hesap yolu bu ölçüme dayanıyor.)*
+- **Herkese açık dış test iOS 58 ile ve site yayınından SONRA açılır**
+  (sahip yetkisiyle 2026-12-21, `docs/sahip-kararlari-2026-12-20.md` E12).
+  Herkese açık bağlantı doğduğu gün (E2 (a)): `web/index.html` ve
+  `web/en/index.html`'deki "yakında" hapı "beta" etiketli TestFlight
+  bağlantısına döner, SSS cümlesi güncellenir, `/i/` ve `/r/`'nin iPhone
+  dalı aynı bağlantıyı alır; "beta'da satın alma ücretsiz" gibi ölçülmemiş
+  bir iddia yazılmaz. Demo hesap: sandbox satın alma (E4,
+  `docs/store-review-notes.md` §3).
 - Dış grup açılacaksa TestFlight → **Test Information** (beta açıklaması,
   geri bildirim e-postası, iletişim, demo hesap, "What to Test", gizlilik
   politikası URL'si — Apple belgesine göre dış test için gerekli,
@@ -1671,6 +1687,16 @@ erken yazılan bir metin herhangi bir makinenin ilk deploy'unda canlıya
    bu üçü listede yoktu.)*
 2. `web/ortaklik.html` (iPhone paragrafı) ve `web/en/partners.html`
    (aynısı) — "iPhone'dan gelen bağlantı sayılmaz" → "ikinci dokunuşta sayılır".
+   *(2026-12-21, D1 (a): ilk cümle girdi — "iPhone'da uygulama henüz App
+   Store'da yok; bu yüzden iPhone'dan başlayan kurulum sana atfedilmez" —
+   ve site yayınıyla canlı olur. İkinci cümle (kurulu ve oturumu açık
+   iPhone'da dokunuşun beş kapıdan geçince sayılması, TestFlight alımının
+   ödül doğurmaması; taslak `docs/sahip-kararlari-2026-12-20.md` D1) ancak
+   aşağıdaki cihaz ölçümünden SONRA girer. Aynı gün `ortak.js` dipnotu
+   ilk cümleye çekildi ve bilgisayar ayrı cümleye kendi gerekçesiyle
+   ayrıldı (`?v=5`); panelin App Links notuna iPhone yolu "site yayınında
+   açılır, cihazda ölçülmedi" diye girdi, panelin dönüşüm notu
+   değişmedi.)*
 3. `web/affiliate/ortak.js` iPhone dipnotları (TR + EN + kod yorumu):
    **güncellenir, kaldırılmaz** — ikinci dokunuşu yapmayan hâlâ sayılmaz,
    dönüşüm oranının böleninde iPhone tıklamaları duruyor.

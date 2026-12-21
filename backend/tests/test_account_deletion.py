@@ -122,6 +122,10 @@ def ornek_store():
         "users/ben/private/aiConsent": {"granted": True, "version": 1,
                                         "grantedAt": "2026-10-22T20:12:58",
                                         "locale": "tr"},
+        # Ortak bağlantısını kullandığının izi: kullanıcı verisi, GİDER
+        # (ortağın ödül kaydı `partnerQualifications` ise kalır, aşağıda).
+        "users/ben/private/attribution": {"code": "ORTAK1",
+                                          "partnerId": "o1"},
         "users/ben/friends/arkadas": {"status": "accepted"},
         "users/ben/nudges/n1": {"fromUid": "arkadas", "reaction": "shine"},
         "users/ben/blocked/kotu": {"at": 1},
@@ -157,6 +161,15 @@ def ornek_store():
         "revenueEvents/r1": {"uid": "ben", "productId": "rytho_plus_monthly",
                              "priceUsd": 4.4},
         "adminAudit/a9": {"targetUid": "ben", "action": "user.credit"},
+        # Şikayetler İKİ yönde (gönderdiğim ve hakkımda yapılmış), panelin
+        # inceleme notu ve ortağa ödenecek ödülün kaydı (kimlik = uid).
+        "reports/s1": {"reporterId": "ben", "targetType": "user",
+                       "targetId": "baskasi", "reason": "spam"},
+        "reports/s2": {"reporterId": "baskasi", "targetType": "user",
+                       "targetId": "ben", "reason": "harassment"},
+        "reportReviews/s2": {"status": "reviewed", "note": "uyarildi"},
+        "partnerQualifications/ben": {"partnerId": "o1", "code": "ORTAK1",
+                                      "status": "pending"},
         # Baska kullanicinin verisi — dokunulmamali
         "users/arkadas": {"username": "deniz"},
         "usernames/deniz": {"uid": "arkadas"},
@@ -197,6 +210,7 @@ def store(monkeypatch):
     "users/ben/private/subscription",
     "users/ben/private/notifications",
     "users/ben/private/aiConsent",
+    "users/ben/private/attribution",
     "users/ben/friends/arkadas",
     "users/ben/nudges/n1",
     "users/ben/blocked/kotu",
@@ -467,11 +481,98 @@ def test_baskasinin_uid_kayitlarina_dokunulmaz(store):
 
 def test_mali_kayit_ve_denetim_izi_BILEREK_kalir(store):
     """Silinmeyenler kaza değil karar: mali kayıt saklama yükümlülüğü ve
-    denetim izinin bütünlüğü. İkisi de hukuk metninde YAZILI olmalı —
-    `test_legal_texts.py` bunu ayrıca zorluyor."""
+    denetim izinin bütünlüğü. Hepsi hukuk metninde YAZILI olmalı —
+    `test_gizlilik_kopyalari.py` saklanan her koleksiyonun metin
+    kopyalarında adıyla geçtiğini ayrıca zorluyor."""
     account_service.delete_account("ben")
     assert "revenueEvents/r1" in store.veriler
     assert "adminAudit/a9" in store.veriler
+
+
+@pytest.mark.parametrize("yol", [
+    "reports/s1", "reports/s2", "reportReviews/s2",
+    "partnerQualifications/ben",
+])
+def test_sikayet_ve_ortak_odulu_BILEREK_kalir(store, yol):
+    """2026-12-21'de saklananlar listesine giren üç koleksiyon (A4a).
+    Bugün silme kodu onlara hiç dokunmadığı için kalıyorlar; bu bekçi
+    biri onları "temizlik" diye silme yoluna eklerse metinle kodun
+    ayrışmasını yakalar — metin "bilerek saklanır" diyor."""
+    account_service.delete_account("ben")
+    assert yol in store.veriler, f"saklanan kayıt silindi: {yol}"
+
+
+def test_saklanan_liste_bekcilenen_koleksiyonlarla_ayni(store):
+    """`_SAKLANAN_KOLEKSIYONLAR` yalnız belge; ama belge ile bu dosyanın
+    davranış bekçisi aynı kümeyi saymalı — listeye eklenen ve burada
+    kalmadığı ölçülmeyen bir koleksiyon "yazılı istisna" olurdu."""
+    olculen = {"revenueEvents", "adminAudit", "reports", "reportReviews",
+               "partnerQualifications"}
+    assert set(account_service._SAKLANAN_KOLEKSIYONLAR) == olculen
+
+
+def test_arkadasin_cift_onbellegi_silinen_kisiyi_tasimaz(store):
+    """Doğrulama turu (2026-12-21): okumayı ARKADAŞ açtıysa çift kayıtlarının
+    sahibi arkadaş ve `_delete_owned_cache` onlara girmiyordu — silinen
+    kişinin haritasından türetilmiş eksenler ve adını taşıyan ilişki
+    okuması 30 güne kadar kalıyordu. Kayıtlar burada GERÇEK anahtar
+    işlevleriyle yazılır (biçim tek yerde), sonra hesap silinir.
+
+    Gün kovası UÇLARIYLA yazılır (T−2 ve T+1): yalnız bugün yazılsaydı
+    aralığı `(0,)`a daraltan mutasyon yeşil kalırdı (doğrulama turu
+    bulgusu). Sayım TAM eşitlikle: fikstürde tek arkadaş var, 1 eksen + 2
+    dil + 4 gün × 2 = 11 yazım; `>=` denemeyi de sayan sürümü yakalamıyordu."""
+    import datetime as dt
+
+    from core import cache
+    from services import report_service, synastry_service as ss
+    cift = "-".join(sorted(("ben", "arkadas")))
+    bugun = dt.date.today()
+    anahtarlar = [
+        ss._rel_axes_key(cift),
+        report_service.relationship_reading_key(
+            ss.SYNASTRY_CALC_VERSION, cift, "tr"),
+        report_service.relationship_reading_key(
+            ss.SYNASTRY_CALC_VERSION, cift, "en"),
+    ]
+    for k in (-2, 1):
+        gun = bugun + dt.timedelta(days=k)
+        anahtarlar += [ss._pair_transits_key(cift, gun.isoformat()),
+                       report_service.dyad_key_for(cift, gun)]
+    for a in anahtarlar:
+        cache.set(a, {"metin": "gezgin ile"}, ttl_seconds=3600,
+                  owner_uid="arkadas")
+        # Ölçüm kör değil: silmeden önce kayıt okunuyor.
+        assert cache.get(a) is not None, a
+    sayac = account_service.delete_account("ben")
+    for a in anahtarlar:
+        assert cache.get(a) is None, f"çift kaydı kaldı: {a}"
+    assert sayac.get("pairCache") == 11
+
+
+def test_cift_yer_tutucusunun_sahibi_silinen_kisi(store, monkeypatch):
+    """Yer tutucu `ownerUid = silinen` yazılmalı: `_delete_owned_cache`
+    (silmede bu adımdan SONRA) onları fiziksel siler. Arkadaş yazılsaydı
+    kayıtlar o sorgudan kaçar, olmayan anahtarlar için arkadaş adına yeni
+    doküman doğardı (`keyHint` iki uid'i taşır)."""
+    from core import cache
+    from services import synastry_service as ss
+    sahipler = []
+    monkeypatch.setattr(
+        cache, "set",
+        lambda anahtar, deger, ttl_seconds=0, owner_uid=None:
+        sahipler.append(owner_uid) or True)
+    assert ss.cift_onbellegini_dusur("ben", "arkadas") == 11
+    assert set(sahipler) == {"ben"}
+
+
+def test_cift_dusurme_yazilamayani_saymaz(store, monkeypatch):
+    """`cache.set` fail-open: kalıcı yazım düşünce `False` döner,
+    fırlatmaz. Rapor yazılamayanı "düşürüldü" saymamalı."""
+    from core import cache
+    from services import synastry_service as ss
+    monkeypatch.setattr(cache, "set", lambda *a, **k: False)
+    assert ss.cift_onbellegini_dusur("ben", "arkadas") == 0
 
 
 def test_silme_raporu_yeni_koleksiyonlari_sayar(store):
