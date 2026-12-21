@@ -9,6 +9,14 @@
 /// temsil), en altta "Rytho'ya sor"; PNG paylaşım AppBar'da (tek beyanlı
 /// istisna — çark görüntüsü okumanın altına inmez).
 ///
+/// Keşfedilebilirlik (sahip, 2026-12-21: "tıklanılabilir alanlar var ama
+/// ne olduğunu, nereye tıklanacağını bilmiyoruz"): çarkın altında görünür
+/// yakınlaştırma düğmeleri (− / sıfırla / +; jestlerle aynı ölçek durumu,
+/// `CarkDenetleyici`) ve üç cümlelik ipucu kartı. Kart "Anladım" denene ya
+/// da ilk seçim yapılana dek her açılışta görünür; AppBar'daki yardım
+/// düğmesi geri getirir. Çark düz koyu zemin üstünde (`kCarkZemini`):
+/// arkada hareketli yıldız alanı ve bulutsu ışığı vardı.
+///
 /// "Ölçülmeyen söylenmez": saatsiz haritada evler/eksenler çizilmez ve
 /// beyan görünür; transit gezegene ev iddia edilmez; arkadaş sinastri
 /// çarkı bilinçli yok (kullanıcı kararı — Çevrem v1).
@@ -18,6 +26,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api.dart' show friendlyError;
 import '../../core/city_directory.dart' show sehirGorunenAdi;
@@ -60,6 +69,10 @@ enum ChartInspectorMode { natal, sky, biwheel, synastry }
 /// Tam ekran çarkın üst tavanı: daha büyüğü tablet genişliğinde glifleri
 /// seyreltiyor, parmak hedefleri zaten 22 px yarıçapta.
 const double kCarkTavani = 460.0;
+
+/// İpucu kartının "öğrenildi" bayrağı (cihaz-yerel). Sürüm eki: ipucu
+/// metni anlamca değişirse yeni anahtar herkese bir kez daha gösterir.
+const String kCarkIpucuAnahtari = 'cark_inceleme_ipucu_v1';
 
 /// [ChartPoint] → mevcut `showPointSheet` yükü (atlas alt-sayfa ailesi
 /// `sign_tr`/`name_tr` alanlarını okur — planetSignLabel sözleşmesi).
@@ -131,6 +144,53 @@ class _ChartInspectorScreenState
   bool _showMinors = false;
   bool _housesInner = true; // sinastri: evler A(sen)/B(kişi)
   WheelSelection _selection = WheelSelection.none;
+
+  /// Görünür yakınlaştırma düğmelerinin çarkla bağı.
+  final CarkDenetleyici _cark = CarkDenetleyici();
+
+  /// İpucu kartı: null = bayrak henüz okunmadı (kart çizilmez — okununca
+  /// belirip kaybolarak sayfayı zıplatmasın), true = gizli, false = görünür.
+  bool? _ipucuGizli;
+
+  @override
+  void initState() {
+    super.initState();
+    _ipucuBayraginiOku();
+  }
+
+  @override
+  void dispose() {
+    _cark.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ipucuBayraginiOku() async {
+    var gizli = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      gizli = prefs.getBool(kCarkIpucuAnahtari) ?? false;
+    } catch (_) {
+      // Okunamazsa kart görünür: fazladan bir ipucu, kaybolan bir
+      // ipucundan ucuzdur.
+    }
+    if (mounted) setState(() => _ipucuGizli = gizli);
+  }
+
+  /// Bayrağı yazar; [simdiGizle] false ise kart bu açılışta yerinde kalır.
+  ///
+  /// İlk seçimde kart HEMEN kapanmaz: kişi ipucunu okurken deniyor
+  /// olabilir; kart dokunuşla kaybolsa okuduğu metin elinden alınır ve
+  /// altındaki içerik yukarı zıplar. Seçim yapan kişi dokunuşu öğrenmiştir
+  /// — kart bir sonraki açılışta gelmez.
+  Future<void> _ipucuOgrenildi({required bool simdiGizle}) async {
+    if (simdiGizle) setState(() => _ipucuGizli = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(kCarkIpucuAnahtari, true);
+    } catch (_) {
+      // Yazılamazsa kart bir sonraki açılışta yine gelir; işlev kaybı yok.
+    }
+  }
 
   // ---------------------------------------------------------------------
   // Veri kurulumu
@@ -282,6 +342,7 @@ class _ChartInspectorScreenState
     }
     setState(() => _selection =
         WheelSelection(pointName: g.point.name, pointRing: g.ring));
+    if (_ipucuGizli == false) _ipucuOgrenildi(simdiGizle: false);
   }
 
   void _onAspectTap(ChartAspect a) {
@@ -293,6 +354,7 @@ class _ChartInspectorScreenState
       return;
     }
     setState(() => _selection = WheelSelection(aspect: a));
+    if (_ipucuGizli == false) _ipucuOgrenildi(simdiGizle: false);
   }
 
   Map<String, dynamic> _pointAsMap(ChartPoint p) => pointSheetMap(p);
@@ -337,6 +399,14 @@ class _ChartInspectorScreenState
       appBar: AppBar(
         title: Text(_baslik(l10n)),
         actions: [
+          // İpucunu geri getirir — "Anladım" geri dönüşsüz olmasın.
+          if (veri != null && _ipucuGizli == true)
+            IconButton(
+              tooltip: l10n.chartHintShow,
+              icon: Icon(Icons.help_outline_rounded,
+                  size: 20, semanticLabel: l10n.chartHintShow),
+              onPressed: () => setState(() => _ipucuGizli = false),
+            ),
           if (veri != null)
             IconButton(
               tooltip: l10n.chartShareTooltip,
@@ -409,8 +479,11 @@ class _ChartInspectorScreenState
                           selection: _selection,
                           onPlanetTap: _onPlanetTap,
                           onAspectTap: _onAspectTap,
+                          zemin: true,
+                          denetleyici: _cark,
                         ),
                       ),
+                      _ZoomCubugu(denetleyici: _cark),
                       _SecimCubugu(
                           selection: _selection,
                           data: veri,
@@ -428,6 +501,12 @@ class _ChartInspectorScreenState
                           },
                           onClear: () => setState(
                               () => _selection = WheelSelection.none)),
+                      // Seçim çubuğunun ALTINDA: dokunuşla beliren özet çarka
+                      // yakın kalsın, ipucu kartı onu aşağı itmesin.
+                      if (_ipucuGizli == false)
+                        _IpucuKarti(
+                            kapat: () =>
+                                _ipucuOgrenildi(simdiGizle: true)),
                       _Lejant(data: veri, showMinors: _showMinors),
                       const SizedBox(height: RythoSpace.md),
                       _FiltreCubugu(
@@ -829,6 +908,111 @@ class _SecimCubugu extends StatelessWidget {
                         color: RythoColors.goldBright))),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Çarkın görünür yakınlaştırma düğmeleri: − / sıfırla / +.
+///
+/// NEDEN: yakınlaştırma yalnız iki parmakla ve sıfırlama yalnız çift
+/// dokunuşla yapılıyordu — ikisi de ekranda hiçbir izi olmayan jestler;
+/// tek elle, ekran okuyucuyla ya da sistem büyütmesi açıkken hiç
+/// yapılamıyordu. Düğmeler ölçek durumunu jestlerle PAYLAŞIR
+/// (`CarkDenetleyici`): parmakla 4×'e varılınca + da kapanır.
+class _ZoomCubugu extends StatelessWidget {
+  const _ZoomCubugu({required this.denetleyici});
+
+  final CarkDenetleyici denetleyici;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: denetleyici,
+      builder: (context, _) {
+        // İkon-tek düğmenin ekran okuyucu adı `Icon.semanticLabel`dan
+        // gelir; `tooltip` semantik etiket değildir (CLAUDE.md §5).
+        Widget dugme(IconData ikon, String ad, VoidCallback? eylem) =>
+            IconButton(
+              tooltip: ad,
+              onPressed: eylem,
+              color: RythoColors.parchment,
+              disabledColor:
+                  RythoColors.parchmentDim.withValues(alpha: 0.35),
+              icon: Icon(ikon, size: 20, semanticLabel: ad),
+            );
+        return Padding(
+          padding: const EdgeInsets.only(top: RythoSpace.sm),
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(RythoRadius.pill),
+                border: Border.all(color: RythoColors.glassStroke),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                dugme(Icons.zoom_out_rounded, l10n.chartZoomOut,
+                    denetleyici.uzaklasabilir ? denetleyici.uzaklastir : null),
+                dugme(Icons.fit_screen_rounded, l10n.chartZoomReset,
+                    denetleyici.uzaklasabilir ? denetleyici.sifirla : null),
+                dugme(Icons.zoom_in_rounded, l10n.chartZoomIn,
+                    denetleyici.yakinlasabilir ? denetleyici.yakinlastir : null),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Çarkın nasıl kullanıldığını söyleyen üç satır. Metinler yalnız GERÇEK
+/// davranışı anlatır: dokun → seç (ötekiler solar, altta seçim çubuğu),
+/// tekrar dokun → alt-sayfa; iki parmak ya da +/− → ölçek; yakınken tek
+/// parmakla gezme (`ChartWheel`'in yakın-çark eşiği); çift dokunuş ya da
+/// sıfırla düğmesi → ilk görünüm.
+class _IpucuKarti extends StatelessWidget {
+  const _IpucuKarti({required this.kapat});
+
+  final VoidCallback kapat;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    Widget satir(IconData ikon, String metin) => Padding(
+          padding: const EdgeInsets.only(top: RythoSpace.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(ikon, size: 18, color: RythoColors.lilac),
+              const SizedBox(width: RythoSpace.sm),
+              Expanded(child: Text(metin, style: RythoType.bodyDim)),
+            ],
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: RythoSpace.xs),
+      child: GlassPanel(
+        padding: const EdgeInsets.fromLTRB(
+            RythoSpace.lg, RythoSpace.md, RythoSpace.sm, RythoSpace.xs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.chartHintTitle, style: RythoType.cardTitle),
+            satir(Icons.touch_app_rounded, l10n.chartHintTap),
+            satir(Icons.pinch_rounded, l10n.chartHintZoom),
+            satir(Icons.fit_screen_rounded, l10n.chartHintReset),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: kapat,
+                child: Text(l10n.chartHintDismiss,
+                    style:
+                        RythoType.button.copyWith(color: RythoColors.lilac)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

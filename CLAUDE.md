@@ -268,8 +268,19 @@ sahibin bildirdiği kusur onarıldı (`de34710`: "Yaşadığın şehir"
 penceresi "Doğum şehri" etiketi ve "Doğduğun şehrin…" arama cümlesi
 gösteriyordu) ve **iOS 1.20.0 (58) `de34710`'dan** App Store Connect'e
 yüklendi (ön 8/8, paket 11/11, yükleme ayarlı kopya 11/11, "Upload
-succeeded"). **Android 58 de `de34710`'dan derlenir** (B8: aynı numara =
-aynı içerik); `apps/mobile`'a bundan sonra giren her şey 59.
+succeeded"). ~~Android 58 de `de34710`'dan derlenir~~ → **Android 58
+DERLENMEZ** (sahip, 2026-12-21, aynı akşam): arayüz turu (çerçevesiz
+başlık, defter günlük, yörünge bekleme animasyonu, sekmeye ikinci
+dokunuş, harita, sohbet) 59'a girer ve **59 iki platformda aynı
+commit'ten** çıkar (B8). Herkese açık TestFlight 59 ile açılır; App
+Store incelemesi en sonda. Mağaza görselleri 59 tasarımıyla YENİDEN
+yakalanıp iki mağazaya yeniden yüklenir (Eylül'den beri ikinci kez).
+Aynı akşam: Play mağaza girişi (6 değişiklik, yapay zekâ "öğeleri
+etiketleme") incelemeye gönderildi, yönetilen yayınlama kapalı; App
+Store Connect 1.0 sürüm sayfasına metaveri girildi (ekranlar, metin,
+gizlilik/destek URL'si, telif) — incelemeye HİÇBİR şey gönderilmedi.
+Sahip 57'yi Play'den bir Android cihaza kurdu ve "çalışıyor" dedi;
+aşağıdaki cihaz listesinin maddelerine tek tek bakılmadı.
 
 KİLİTLİ kalanlar: adım 9 eşik (yazılmadı — 57 hiçbir Android cihazda
 açılmadan eşik yazmak, 57 bozuksa bütün Android kullanıcılarını bozuk
@@ -415,6 +426,20 @@ profil, hikâye dokunuşu; geri tuşuyla çıkış/silme sonrası köke iniş
 (`app_settings` 7.0.0: izin kapısı, yüz okuma); R8 açıkken bildirim,
 Google girişi, satın alma/geri yükleme, yüz okuma, sohbet. Bilinen açık:
 kamera izni reddi Crashlytics'e sahte kayıt yazar (B11).
+**59 ile eklenenler (2026-12-21, iOS simülatörde görüldü):** rayların
+kendiliğinden kayması varsayılan AÇIK (sahip iOS'ta açık gördü, simülatörde
+kart 1→2 geçti; Android'de hiç bakılmadı); çerçevesiz Gökyüzü başlığı +
+"Günlüğüm" düğmesi 360 dp'de taşmıyor mu; defter görünümlü günlük ekranı
+(klavye açıkken çizgiler metinle hizalı mı); yörünge bekleme animasyonu;
+açık sekmeye ikinci dokunuşta en üste çıkış (Android'de durum çubuğu
+dokunuşu yok, tek yol bu); Rytho+ ve kredi mağazasında ALTA SABİT satın
+alma çubuğu (geri tuşu çubuğu kapatmıyor, gezinme çubuğuyla çakışmıyor);
+mesajlaşma düzenindeki sohbet (klavye açıkken son mesaj görünür mü, uzun
+basış menüsü) ve gelen kutusu biçimindeki konu listesi; Atlas harita
+kartı (düz koyu plaka, kayan sekme şeridi + sağa-sola kaydırma, "İncele"
+hapı) ve Harita İnceleme (ilk açılış ipucu kartı, + / sıfırla / −
+düğmeleri, yakın çarkta tek parmakla gezme ile sayfa kaydırmasının
+ayrışması).
 
 **Sahip kararları (2026-12-21, üçü de kapandı):** (1) Android numarası
 **57** (sahip), `645c6b2`'den. (2) "1.20.0+54 sürümüyle eklendi" cümlesi
@@ -428,7 +453,7 @@ yetkisiyle karara bağlandı ve metinleri depoya işlendi —
 
 ---
 
-Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+58** (pubspec, 2026-12-21; iOS 54/55/56/57/58 App Store Connect'te kullanıldı (58 = `de34710`), Android 57 `645c6b2`'den — yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
+Dal: `yuz-okuma-cihaz-usti-olcum`. Sürüm **1.20.0+59** (pubspec, 2026-12-21 gece: 59 arayüz turu; iOS 54/55/56/57/58 App Store Connect'te kullanıldı (58 = `de34710`), Android 57 `645c6b2`'den, Android 58 DERLENMEDİ — 59 iki platformda aynı commit'ten, yukarıdaki devir notu). Aşağıdaki paragraf 10-18'in durumu: o gün sürüm 1.20.0+53'tü.
 D0–D8 + S1 + cihaz turu 1 + cihaz turu 2 (paylaşım) kodda ve commit'li.
 52'ye çekildi çünkü 51'in Console'a yüklenip yüklenmediği bilinmiyordu —
 yanmış koda çarpmak yüklemeyi durdurur, atlanan kod zarar vermez.

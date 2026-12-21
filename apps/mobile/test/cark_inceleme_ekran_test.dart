@@ -8,6 +8,10 @@
 // gezegene dokununca seçim çubuğu ve görünür "Seçimi kaldır"; açı
 // tablosunda ⚹ metin glifi; 320 dp × 1,3'te gövdenin sonuna kadar taşma
 // yok (liste tembel kurar, sona kaydırılmadan ölçülmüş sayılmaz).
+// Keşfedilebilirlik (2026-12-21): görünür yakınlaştırma düğmeleri çarkın
+// KENDİ ölçeğini sürer; ipucu kartı ilk açılışta görünür, "Anladım" ile
+// kalıcı gizlenir, yardım düğmesi geri getirir, ilk seçim kartı o an
+// kapatmaz ama bir dahakine gelmez.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -15,6 +19,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rytho/core/providers.dart';
 import 'package:rytho/features/atlas/chart_inspector_screen.dart';
 import 'package:rytho/l10n/app_localizations.dart';
@@ -217,6 +222,101 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull, reason: 'alt gövde taşıyor');
       expect(find.byType(RythoyaSor), findsOneWidget);
+    });
+  });
+
+  group('keşfedilebilirlik', () {
+    IconButton dugme(WidgetTester tester, String ad) =>
+        tester.widget<IconButton>(find.ancestor(
+            of: find.byTooltip(ad), matching: find.byType(IconButton)));
+
+    Future<void> gunesSec(WidgetTester tester) async {
+      final cark = tester.widget<ChartWheel>(find.byType(ChartWheel));
+      final layout = WheelLayout.compute(
+          Size.square(cark.size), ChartData.fromSky(_gokyuzu, label: 'x'));
+      final gunes =
+          layout.placements.first.firstWhere((g) => g.point.name == 'Sun');
+      await tester.tapAt(
+          tester.getTopLeft(find.byType(ChartWheel)) + gunes.center);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+    }
+
+    testWidgets('yakınlaştırma düğmeleri çarkın ölçeğini sürer; sınırda '
+        'kapanır', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      _telefon(tester);
+      await _kur(tester, yuk: _hazir);
+      expect(dugme(tester, _tr.chartZoomOut).onPressed, isNull,
+          reason: '1×\'te − açık');
+      expect(dugme(tester, _tr.chartZoomReset).onPressed, isNull);
+      expect(dugme(tester, _tr.chartZoomIn).onPressed, isNotNull);
+      // Ekran okuyucu adı ikonun kendisinden (tooltip semantik değil).
+      expect(find.bySemanticsLabel(_tr.chartZoomIn), findsOneWidget);
+
+      await tester.tap(find.byTooltip(_tr.chartZoomIn));
+      await tester.pump();
+      expect(dugme(tester, _tr.chartZoomOut).onPressed, isNotNull);
+      expect(dugme(tester, _tr.chartZoomReset).onPressed, isNotNull);
+
+      await tester.tap(find.byTooltip(_tr.chartZoomReset));
+      await tester.pump();
+      expect(dugme(tester, _tr.chartZoomOut).onPressed, isNull,
+          reason: 'sıfırla çarkı 1×\'e döndürmedi');
+    });
+
+    testWidgets('ipucu: ilk açılışta görünür; Anladım kalıcı gizler; yardım '
+        'geri getirir', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      _telefon(tester);
+      await _kur(tester, yuk: _hazir);
+      expect(find.text(_tr.chartHintTitle), findsOneWidget);
+      expect(find.text(_tr.chartHintTap), findsOneWidget);
+      expect(find.byTooltip(_tr.chartHintShow), findsNothing,
+          reason: 'kart açıkken yardım düğmesi gereksiz');
+
+      await tester.tap(find.text(_tr.chartHintDismiss));
+      await tester.pump();
+      expect(find.text(_tr.chartHintTitle), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(kCarkIpucuAnahtari), isTrue);
+
+      await tester.tap(find.byTooltip(_tr.chartHintShow));
+      await tester.pump();
+      expect(find.text(_tr.chartHintTitle), findsOneWidget);
+    });
+
+    testWidgets('bayrak yazılıysa kart gelmez', (tester) async {
+      SharedPreferences.setMockInitialValues({kCarkIpucuAnahtari: true});
+      _telefon(tester);
+      await _kur(tester, yuk: _hazir);
+      await tester.pump();
+      expect(find.text(_tr.chartHintTitle), findsNothing);
+      expect(find.byTooltip(_tr.chartHintShow), findsOneWidget);
+    });
+
+    testWidgets('ilk seçim kartı o an KAPATMAZ ama bayrağı yazar',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      _telefon(tester);
+      await _kur(tester, yuk: _hazir);
+      await gunesSec(tester);
+      expect(find.byTooltip(_tr.chartSelectionClear), findsOneWidget,
+          reason: 'seçim olmadı — ölçüm geçersiz');
+      expect(find.text(_tr.chartHintTitle), findsOneWidget,
+          reason: 'okunan ipucu dokunuşla elden alındı');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(kCarkIpucuAnahtari), isTrue);
+    });
+
+    testWidgets('çark düz koyu zeminde ve düğmelere bağlı', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      _telefon(tester);
+      await _kur(tester, yuk: _hazir);
+      final cark = tester.widget<ChartWheel>(find.byType(ChartWheel));
+      expect(cark.zemin, isTrue,
+          reason: 'çark hareketli yıldız alanının üstünde');
+      expect(cark.denetleyici, isNotNull);
     });
   });
 }

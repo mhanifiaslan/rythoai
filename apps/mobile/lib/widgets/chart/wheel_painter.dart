@@ -134,10 +134,21 @@ class GlyphTextCache {
 // ---------------------------------------------------------------------------
 
 /// Halkalar + cetvel + burç bandı + evler + eksenleri tek Picture'a kaydeder.
-ui.Picture recordStaticLayer(WheelLayout l, GlyphTextCache metin) {
+///
+/// [zemin] verilirse jant içi önce o renkle düz doldurulur (bkz.
+/// [kCarkZemini] gerekçesi). Plaka statik katmanda çünkü geometriyle
+/// büyür: yakınlaştırılmış çarkın her yeri yine koyu zemindedir; widget
+/// düzeyinde sabit bir daire olsaydı zoom'da jant plakadan taşar ve dış
+/// bant yeniden kalkık yüzeyin üstüne düşerdi.
+ui.Picture recordStaticLayer(WheelLayout l, GlyphTextCache metin,
+    {Color? zemin}) {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   final z = l.zoom;
+
+  if (zemin != null) {
+    canvas.drawCircle(l.center, l.rimOuter, Paint()..color = zemin);
+  }
 
   final halkaBoya = Paint()
     ..style = PaintingStyle.stroke
@@ -362,6 +373,22 @@ class RythoWheelPainter extends CustomPainter {
     final dereceGorunur = dereceEtiketleriGorunur(
         rawSize: layout.size.shortestSide / z, zoom: z);
 
+    // --- Seçimin yumuşak lila halesi ---
+    // Bütün gliflerden ÖNCE ve ayrı geçişte: hale komşu bir glifin diskine
+    // taşarsa onun ALTINDA kalır, glifi boyamaz. Halka tek başına 1,2 px'lik
+    // bir çizgiydi ve kalabalık çarkta seçili gezegen aranıyordu (sahip,
+    // 2026-12-21: "nereye tıklandığını bilmiyoruz").
+    for (final ring in layout.placements) {
+      for (final g in ring) {
+        if (!selection.isPoint(g)) continue;
+        final rel =
+            ((g.trueLon - layout.ascLon) % 360 + 360) % 360 / 360.0;
+        if (progress < 1.0 && rel > progress) continue;
+        canvas.drawCircle(g.center, 17.0 * z,
+            Paint()..color = kSelectedGlyphRing.withValues(alpha: 0.22));
+      }
+    }
+
     // --- Glifler + işaretçiler ---
     for (final ring in layout.placements) {
       for (final g in ring) {
@@ -377,13 +404,17 @@ class RythoWheelPainter extends CustomPainter {
         final halkaRengi = ringGlyphColor(layout.data, g.ring);
         final renk = halkaRengi.withValues(alpha: alfa);
 
-        // Gerçek dereceye işaretçi (yelpaze dürüstlüğü).
+        // Gerçek dereceye işaretçi (yelpaze dürüstlüğü). Seçili gezegende
+        // lila ve kalın: cetveldeki GERÇEK derecesi, glif yelpazeyle
+        // kaydırılmış olsa bile tek bakışta okunur.
         canvas.drawLine(
             g.pointerFrom,
             g.pointerTo,
             Paint()
-              ..strokeWidth = 0.7
-              ..color = halkaRengi.withValues(alpha: 0.30 * alfa));
+              ..strokeWidth = secili ? 1.4 : 0.7
+              ..color = secili
+                  ? kSelectedGlyphRing
+                  : halkaRengi.withValues(alpha: 0.30 * alfa));
 
         // Mürekkep diski: açı çizgileri glifin altından geçmesin.
         canvas.drawCircle(g.center, 10.5 * z,
@@ -394,10 +425,10 @@ class RythoWheelPainter extends CustomPainter {
         if (secili) {
           canvas.drawCircle(
               g.center,
-              12.0 * z,
+              12.5 * z,
               Paint()
                 ..style = PaintingStyle.stroke
-                ..strokeWidth = 1.2 * z
+                ..strokeWidth = 1.8 * z
                 ..color = kSelectedGlyphRing);
         }
 

@@ -173,10 +173,15 @@ void main() {
       expect(sistem, contains('_tohumuYenidenDene('));
     });
 
-    test('Rytho cevabı: ensureVisible(alignment: 0) — cevabın BAŞI üstte',
+    // Liste TERS (alta yaslı, sohbet turu 2026-12-21): eksen yukarı
+    // olduğu için hizalamanın 1 ucu görünür alanın TEPESİ — düz listedeki
+    // `alignment: 0` ile aynı yer. Yerleşimin kendisi
+    // `sohbet_mesajlasma_test`te ekran monte edilerek ölçülüyor.
+    test('Rytho cevabı: ensureVisible(alignment: 1) — cevabın BAŞI üstte',
         () {
       expect(k, contains('Scrollable.ensureVisible('));
-      expect(k, contains('alignment: 0,'));
+      expect(k, contains('reverse: true,'));
+      expect(k, contains('alignment: 1,'));
       // Hareket azaltmada süre sıfır: `kapili` kapısından geçer.
       final kaydir = _blok(k, 'void _cevabinBasinaKaydir(');
       expect(kaydir, contains('kapili(context'));

@@ -1106,6 +1106,12 @@ abstract class AppLocalizations {
   /// **'Paket seç'**
   String get paywallChoosePlan;
 
+  /// No description provided for @paywallChangePlan.
+  ///
+  /// In tr, this message translates to:
+  /// **'Planı değiştir'**
+  String get paywallChangePlan;
+
   /// No description provided for @restorePurchases.
   ///
   /// In tr, this message translates to:
@@ -3013,6 +3019,66 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Rytho ile konuş'**
   String get chatEmptyTitle;
+
+  /// No description provided for @chatDayToday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bugün'**
+  String get chatDayToday;
+
+  /// No description provided for @chatDayYesterday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Dün'**
+  String get chatDayYesterday;
+
+  /// No description provided for @chatListPrevious7Days.
+  ///
+  /// In tr, this message translates to:
+  /// **'Son 7 gün'**
+  String get chatListPrevious7Days;
+
+  /// No description provided for @chatListEarlier.
+  ///
+  /// In tr, this message translates to:
+  /// **'Daha önce'**
+  String get chatListEarlier;
+
+  /// No description provided for @chatListEmptyBody.
+  ///
+  /// In tr, this message translates to:
+  /// **'Henüz bir konu yok. İlk sorunu yaz; konuşmaların burada durur, istediğinde kaldığın yerden sürdürürsün.'**
+  String get chatListEmptyBody;
+
+  /// No description provided for @chatListRythoAsked.
+  ///
+  /// In tr, this message translates to:
+  /// **'Rytho sordu · cevabını bekliyor'**
+  String get chatListRythoAsked;
+
+  /// No description provided for @chatScrollToLatest.
+  ///
+  /// In tr, this message translates to:
+  /// **'En yeni mesaja in'**
+  String get chatScrollToLatest;
+
+  /// No description provided for @chatMessageOptions.
+  ///
+  /// In tr, this message translates to:
+  /// **'Mesaj seçenekleri'**
+  String get chatMessageOptions;
+
+  /// No description provided for @chatCopy.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kopyala'**
+  String get chatCopy;
+
+  /// No description provided for @chatCopied.
+  ///
+  /// In tr, this message translates to:
+  /// **'Mesaj kopyalandı.'**
+  String get chatCopied;
 
   /// No description provided for @contactMatchSetting.
   ///
@@ -5497,6 +5563,66 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Dış halka yükleniyor…'**
   String get chartOuterLoading;
+
+  /// No description provided for @chartInspectAction.
+  ///
+  /// In tr, this message translates to:
+  /// **'İncele'**
+  String get chartInspectAction;
+
+  /// No description provided for @chartZoomIn.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yakınlaştır'**
+  String get chartZoomIn;
+
+  /// No description provided for @chartZoomOut.
+  ///
+  /// In tr, this message translates to:
+  /// **'Uzaklaştır'**
+  String get chartZoomOut;
+
+  /// No description provided for @chartZoomReset.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görünümü sıfırla'**
+  String get chartZoomReset;
+
+  /// No description provided for @chartHintTitle.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çarkı nasıl okursun'**
+  String get chartHintTitle;
+
+  /// No description provided for @chartHintTap.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bir gezegene ya da açı çizgisine dokun: seçtiğin öne çıkar, ötekiler solar ve çarkın altında özeti görünür. Bir kez daha dokun: ayrıntısı açılır.'**
+  String get chartHintTap;
+
+  /// No description provided for @chartHintZoom.
+  ///
+  /// In tr, this message translates to:
+  /// **'İki parmakla ya da + ve − düğmeleriyle yakınlaştır; yakınken parmağınla sürükleyip gez.'**
+  String get chartHintZoom;
+
+  /// No description provided for @chartHintReset.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çift dokunuş ya da sıfırla düğmesi çarkı ilk hâline döndürür.'**
+  String get chartHintReset;
+
+  /// No description provided for @chartHintDismiss.
+  ///
+  /// In tr, this message translates to:
+  /// **'Anladım'**
+  String get chartHintDismiss;
+
+  /// No description provided for @chartHintShow.
+  ///
+  /// In tr, this message translates to:
+  /// **'Çark ipuçları'**
+  String get chartHintShow;
 
   /// No description provided for @aspectSubjectSun.
   ///

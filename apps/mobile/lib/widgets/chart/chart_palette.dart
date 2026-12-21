@@ -71,6 +71,22 @@ const Color kTickColor = Color(0x66B79CFF);     // cetvel işaretleri
 const Color kAxisColor = Color(0xD9B79CFF);     // AC/MC eksenleri
 const Color kGlyphDisc = Color(0xE614091E);     // glif altı mürekkep diski
 
+/// Çark zemini: jant içini dolduran düz, koyu plaka (`ChartWheel.zemin`).
+///
+/// NEDEN var (ölçüldü 2026-12-21, simülatör ham karesi, 3x): `0e92cef`
+/// kartları kalkık degrade yüzeye (`yuzeyDegrade` #312248→#231837) taşıdı
+/// ve çark o yüzeyin üstünde kaldı. Glif ve AS/MC diskleri ([kGlyphDisc] =
+/// inkDeep %90) eski koyu kartta (≈#1A1123) görünmez "mürekkep delikleri"
+/// olarak tasarlanmıştı; kalkık yüzeyde her glifin altında koyu bir leke
+/// oldular (disk ↔ yüzey 1,05:1 → 1,21:1). Aynı anda ev numaraları
+/// 4,59:1'den 3,90–4,13:1'e (WCAG 4,5 altı), derece etiketleri 7,2:1'den
+/// 5,8–6,2:1'e indi ve degrade çarkın sol üstünü sağ altından açık
+/// gösteriyordu. "Flu" görünen buydu: piksel bulanıklığı değil (statik
+/// katman vektör `Picture`, çarkın üstünde filtre yok), koyu halelerle
+/// düşen kontrast. Plaka inkDeep olduğu için diskler yeniden görünmez olur
+/// ve metin oranları eski düzeye döner (ev no 4,74:1, derece 7,68:1).
+const Color kCarkZemini = RythoColors.inkDeep;
+
 /// Açı tablosu hücre kenarı: `RythoColors.line` %8 alfa. Sabit olarak
 /// burada çünkü `const DecoratedBox` içinde `withValues` kullanılamıyor;
 /// aynı literal iki hücre dalında yazılıydı.

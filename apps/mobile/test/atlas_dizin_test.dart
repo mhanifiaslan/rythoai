@@ -27,6 +27,7 @@ import 'package:rytho/widgets/atlas_widgets.dart' show RythoyaSor;
 import 'package:rytho/widgets/glass.dart' show SkeletonPanel;
 import 'package:rytho/widgets/kart_rayi.dart' show KartRayi;
 import 'package:rytho/widgets/liste_satiri.dart';
+import 'package:rytho/widgets/nebula_widgets.dart' show Pressable;
 import 'package:rytho/widgets/rytho_ikon.dart';
 import 'package:rytho/features/paywall/kilit_rozeti.dart';
 
@@ -108,7 +109,13 @@ void main() {
       expect(find.byType(ListeSatiri), findsOneWidget);
 
       // Kehanet karoları TEK satırda, soldan sağa katalog sırasıyla.
-      Offset ust(String metin) => tester.getTopLeft(find.text(metin));
+      // Konum KARONUN kendisinden (metni taşıyan en yakın `Pressable`):
+      // 2026-12-21'den beri başlık karonun DİBİNE yaslı ve iki satıra saran
+      // başlık ("Doğum Heksagramı") komşusundan daha yukarıda başlar —
+      // başlığın tepesi artık karonun yerini söylemiyor.
+      Offset ust(String metin) => tester.getTopLeft(find
+          .ancestor(of: find.text(metin), matching: find.byType(Pressable))
+          .first);
       final yuz = ust(_tr.faceReadingTitle);
       final iching = ust(_tr.iChing);
       final bazi = ust(_tr.baZi);
@@ -263,7 +270,13 @@ void main() {
       expect(k, isNot(contains('class _AtlasRow')));
       expect(k, contains('ListeSatiri('));
       expect(k, isNot(contains('class _WheelSegment')));
-      expect(k, contains('GlassSegments('));
+      // Görünüm seçici 2026-12-21'de `GlassSegments`ten çarkın sayfalarına
+      // bağlı sekme şeridine geçti (sahip: kaydırarak da değişsin); şerit
+      // `harita_karti.dart`ta, davranışı harita_karti_test'te. Burada
+      // tutulan: kartın kendi kopyası Atlas'ta yeniden doğmasın.
+      expect(k, contains('HaritaKarti('));
+      expect(k, isNot(contains('ChartWheel(')),
+          reason: 'çark Atlas\'ta kartın dışında ikinci kez kurulmuş');
       expect(k, contains('KilitRozeti(kucuk: true)'));
       expect(k, isNot(contains('Icons.lock_rounded')),
           reason: 'çıplak kilit ikonu geri gelmiş');

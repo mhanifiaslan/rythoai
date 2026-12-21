@@ -104,10 +104,40 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// yaşar ve ilk değerde kendini kapatır.
   ProviderSubscription<AsyncValue<Object?>>? _bekleyenNiyet;
 
+  /// Sekme başına birincil kaydırma denetleyicisi (2026-12-21).
+  ///
+  /// Sekmeler arası geçişte kaydırma yeri KORUNUR (Stack'in asıl sebebi,
+  /// bkz. build) — sahip "Atlas'a dönünce kaldığı yerden duruyor, doğru mu?"
+  /// diye sordu: evet, platform geleneği bu. Eksik olan öteki yarısıydı:
+  /// ZATEN AÇIK sekmeye dokununca en üste çıkmak ([_basaDon]).
+  ///
+  /// NEDEN kabukta ve `PrimaryScrollController` ile: dört ekranın ana
+  /// listesi denetleyicisiz (birincil) ve hepsi rotanın TEK birincil
+  /// denetleyicisine bağlanıyordu (`ModalRoute`) — iOS'ta durum çubuğuna
+  /// dokunmak dört sekmeyi birden kaydırırdı. Sekme başına denetleyici
+  /// ikisini de çözer ve ekran dosyalarına dokunmaz.
+  final _kaydirmalar = List.generate(4, (_) => ScrollController());
+
   @override
   void dispose() {
     _bekleyenNiyet?.close();
+    for (final k in _kaydirmalar) {
+      k.dispose();
+    }
     super.dispose();
+  }
+
+  /// Açık sekmeye ikinci dokunuş: o sekmenin listesi en üste. Hareket
+  /// azaltmada atlayarak — `animateTo` sıfır süreyi reddeder.
+  void _basaDon(int sekme) {
+    final k = _kaydirmalar[sekme];
+    if (!k.hasClients) return;
+    final sure = kapili(context, RythoMotion.slower);
+    if (sure == Duration.zero) {
+      k.jumpTo(0);
+    } else {
+      k.animateTo(0, duration: sure, curve: RythoMotion.enter);
+    }
   }
 
   @override
@@ -369,12 +399,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                   offset: index == i ? Offset.zero : const Offset(0, 0.012),
                   duration: kapili(context, RythoMotion.route),
                   curve: Curves.easeOutCubic,
-                  child: const [
-                    SkyScreen(),
-                    AtlasScreen(),
-                    FriendsScreen(),
-                    ProfileScreen(),
-                  ][i],
+                  child: PrimaryScrollController(
+                    controller: _kaydirmalar[i],
+                    child: const [
+                      SkyScreen(),
+                      AtlasScreen(),
+                      FriendsScreen(),
+                      ProfileScreen(),
+                    ][i],
+                  ),
                 ),
               ),
             ),
@@ -382,7 +415,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       bottomNavigationBar: CosmicDock(
         items: tabs,
         index: index,
-        onChanged: (i) => ref.read(shellTabProvider.notifier).state = i,
+        onChanged: (i) => i == index
+            ? _basaDon(i)
+            : ref.read(shellTabProvider.notifier).state = i,
         // Sohbet artık KONU listesine açılır (Revize R4): kaldığı yerden
         // devam ya da yeni konu — AI uygulamalarındaki desen.
         onCenterTap: () => Navigator.of(context).push(

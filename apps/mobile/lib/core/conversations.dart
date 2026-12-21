@@ -21,20 +21,41 @@ class Conversation {
     required this.title,
     this.updatedAt,
     this.messageCount = 0,
+    this.rythoActi = false,
   });
 
   final String id;
   final String title;
   final DateTime? updatedAt;
   final int messageCount;
+
+  /// Konuyu RYTHO açtı mı (akşam bildirimi sorusu; sunucu `openedBy:
+  /// 'rytho'` yazar). Yeni bir okuma DEĞİL: aynı dokümandaki var olan alan.
+  final bool rythoActi;
+
+  /// Rytho'nun sorusu hâlâ cevapsız mı — gelen kutusundaki "seni bekliyor"
+  /// işareti bundan çizilir.
+  ///
+  /// Ölçüt sunucunun kendi ölçütüyle AYNI (`chat_history.prepare`,
+  /// `seed_pending`): konuyu Rytho açtı ve içinde yalnız onun mesajı var.
+  /// Kullanıcı cevap verdiği an `write_turn` sayacı 3'e çeker ve işaret
+  /// kendiliğinden söner; istemcinin ayrıca "okundu" tutmasına gerek yok.
+  bool get cevapBekliyor => rythoActi && messageCount <= 1;
 }
 
 /// Arşivlenmiş tek mesaj.
 class ArchivedMessage {
-  const ArchivedMessage({required this.sender, required this.text});
+  const ArchivedMessage(
+      {required this.sender, required this.text, this.createdAt});
 
   final String sender; // USER | AI
   final String text;
+
+  /// Sunucunun turu arşive yazdığı an (`write_turn`). Kullanıcı mesajı için
+  /// bu, GÖNDERİM anı değil turun KAYIT anıdır (cevap geldikten saniyeler
+  /// sonra); dakika çözünürlüğündeki saat etiketinde fark görünmez. Alan
+  /// yoksa (eski kayıt) `null` kalır ve ekran saat UYDURMAZ.
+  final DateTime? createdAt;
 }
 
 /// Konular — en yeniden eskiye (kullanıcının istediği sıralama).
@@ -58,6 +79,7 @@ final conversationsProvider =
                 updatedAt: (d.data()['updatedAt'] as Timestamp?)?.toDate(),
                 messageCount:
                     (d.data()['messageCount'] as num?)?.toInt() ?? 0,
+                rythoActi: d.data()['openedBy'] == 'rytho',
               ),
           ]);
 });
@@ -82,6 +104,7 @@ Future<List<ArchivedMessage>> loadConversation(String uid, String id) async {
       ArchivedMessage(
         sender: (d.data()['sender'] as String?) ?? 'AI',
         text: (d.data()['text'] as String?) ?? '',
+        createdAt: (d.data()['createdAt'] as Timestamp?)?.toDate(),
       ),
   ];
 }

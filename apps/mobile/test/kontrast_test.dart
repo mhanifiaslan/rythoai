@@ -162,10 +162,13 @@ void main() {
 
     test('sinyal kartı: tema başlığı ve altın zamanlama ≥ 4,5:1', () {
       kSinyalKartTemalari.forEach((tema, t) {
-        final baslik = enKotu(t, temaBaslikRengi(t.renk), kMetinKoseUzakligi);
+        // Sinyal kartı KOMPAKT amblem taşır (2026-12-21): tema adı ve
+        // zamanlama köşeye karodakinden yakın.
+        final baslik =
+            enKotu(t, temaBaslikRengi(t.renk), kKompaktMetinKoseUzakligi);
         expect(baslik, greaterThanOrEqualTo(4.5),
             reason: '$tema başlık: ${baslik.toStringAsFixed(2)}:1');
-        final altin = enKotu(t, RythoColors.gold, kMetinKoseUzakligi);
+        final altin = enKotu(t, RythoColors.gold, kKompaktMetinKoseUzakligi);
         expect(altin, greaterThanOrEqualTo(4.5),
             reason: '$tema altın: ${altin.toStringAsFixed(2)}:1');
       });
@@ -176,7 +179,9 @@ void main() {
       // (16) ve araları `xxs`.
       const altYazi = kMetinKoseUzakligi + 16 + RythoSpace.xxs;
       for (final t in KartTemasi.hepsi) {
-        final govde = enKotu(t, RythoColors.parchment, kMetinKoseUzakligi);
+        // Gövde en yakın yerde: kompakt amblemin altı (sinyal kartı).
+        final govde =
+            enKotu(t, RythoColors.parchment, kKompaktMetinKoseUzakligi);
         expect(govde, greaterThanOrEqualTo(4.5),
             reason: '${ad(t)} gövde: ${govde.toStringAsFixed(2)}:1');
         final soluk = enKotu(t, RythoColors.parchmentDim, altYazi);

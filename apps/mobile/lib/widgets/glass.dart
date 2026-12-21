@@ -211,7 +211,8 @@ class GlassPanel extends StatelessWidget {
   /// renkte olur.
   ///
   /// ⚠️ Renk KONUYU söyler, iyi/kötüyü değil (bkz. `kThemeColors`). Metin
-  /// ışıklı köşeden en az `kMetinKoseUzakligi` (76 px) uzakta başlamalı:
+  /// ışıklı köşeden en az `kKompaktMetinKoseUzakligi` (64 px; karoda
+  /// `kMetinKoseUzakligi`, 76) uzakta başlamalı:
   /// köşenin KENDİSİNDE tema başlığı tutmaz (kariyer 3,63:1, altın 2,97:1;
   /// orada amblem ya da düğme durur). Metnin başladığı yerde ≥ 4,5:1
   /// kaldığını `kontrast_test` ("köşe ışığı" grubu) ölçüyor.

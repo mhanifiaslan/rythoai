@@ -117,24 +117,43 @@ const kSinyalKartTemalari = {
 /// Amblemin kartta kapladığı kare (dp). Yazı ölçeğiyle BÜYÜR ama asla
 /// küçülmez: küçülseydi metin köşeye yaklaşır, ışıktaki kontrast hesabı
 /// (bkz. [kMetinKoseUzakligi]) geçersizleşirdi.
+///
+///
+/// Karolarda (Atlas) 56'nın altına İNİLMEZ (ölçüldü 2026-12-21): karonun
+/// soluk alt yazısı amblem + başlığın altında başlar ve 44'te `kisilik`
+/// teması 4,12:1, 48'de 4,26:1 verdi (eşik 4,5; `kontrast_test`). Altında
+/// soluk metin olmayan sinyal kartı [kKompaktAmblemBoyu] kullanır.
 const double kAmblemBoyu = 56;
+
+/// Sinyal kartının amblemi (sahip, 2026-12-21: kartlar "daha slim"). Kartın
+/// üst satırı amblem boyundaydı; yanındaki iki satır (tema adı + zamanlama)
+/// ~40 pt, yani 56'lık amblem satırı boşuna uzatıyordu. Amblemin altında
+/// yalnız parşömen gövde var; o [kKompaktMetinKoseUzakligi]nda ölçülür.
+const double kKompaktAmblemBoyu = 44;
 
 /// Kart metninin köşeden en yakın başlangıcı: kart dolgusu + amblem +
 /// aradaki boşluk. Metin amblemin ya sağında ya altında başlar; ikisinde de
 /// bu mesafe. `kontrast_test` ışığın bu noktadaki değerini ölçer.
 const double kMetinKoseUzakligi = RythoSpace.md + kAmblemBoyu + RythoSpace.sm;
 
+/// [kMetinKoseUzakligi]nın kompakt amblemli kart (sinyal) karşılığı.
+const double kKompaktMetinKoseUzakligi =
+    RythoSpace.md + kKompaktAmblemBoyu + RythoSpace.sm;
+
 /// Kartın köşesindeki amblem. Dekoratif: ekran okuyucu atlar (kartın adı
 /// zaten metinde).
 class KartAmblemi extends StatelessWidget {
-  const KartAmblemi(this.tema, {super.key});
+  const KartAmblemi(this.tema, {super.key, this.taban = kAmblemBoyu});
 
   final KartTemasi tema;
 
+  /// Yazı ölçeği 1'deki boy; ölçekle büyür, altına inmez.
+  final double taban;
+
   @override
   Widget build(BuildContext context) {
-    final olcek = MediaQuery.textScalerOf(context).scale(kAmblemBoyu);
-    final boy = olcek < kAmblemBoyu ? kAmblemBoyu : olcek;
+    final olcek = MediaQuery.textScalerOf(context).scale(taban);
+    final boy = olcek < taban ? taban : olcek;
     return SizedBox.square(
       dimension: boy,
       child: Image.asset(

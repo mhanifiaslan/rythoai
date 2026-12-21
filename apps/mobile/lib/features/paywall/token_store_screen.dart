@@ -56,6 +56,7 @@ import '../../widgets/atlas_widgets.dart';
 import '../../widgets/common.dart';
 import '../../widgets/cosmic_scaffold.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/sabit_eylem.dart';
 import 'paywall_acilis.dart';
 
 /// Gösterim adetleri — YEDEK: sunucu `packs` göndermiyorsa (eski rev).
@@ -222,6 +223,19 @@ class _TokenStoreScreenState extends ConsumerState<TokenStoreScreen> {
     final kararVerilebilir = paywallKarariVerilebilir(abonelikDurumu);
     final abone = abonelikDurumu.value?.active ?? false;
 
+    // Seçili paket ÇİZİMDEN önce bulunur: satın alma düğmesi artık listenin
+    // içinde değil, alttaki sabit çubukta (2026-12-21) ve çubuk listeden
+    // bağımsız kuruluyor. Önseçim en küçük paket; seçili kimlik listede
+    // yoksa (mağaza listesi değişti) yine en küçüğe döner.
+    final urunler = kararVerilebilir && abone
+        ? (paketler.value ?? const <StoreProduct>[])
+        : const <StoreProduct>[];
+    StoreProduct? secili;
+    for (final u in urunler) {
+      if (u.identifier == _seciliKimlik) secili = u;
+    }
+    if (urunler.isNotEmpty) secili ??= urunler.first;
+
     // Geri tuşu ödeme UÇARKEN geçmez (paywall ile aynı gerekçe); bu ekranın
     // AppBar'ı bir dönem hiç özelleştirilmemişti, yani varsayılan geri
     // düğmesi meşguliyeti hiç bilmiyordu.
@@ -243,7 +257,14 @@ class _TokenStoreScreenState extends ConsumerState<TokenStoreScreen> {
           onPressed: mesgul ? null : () => Navigator.maybePop(context),
         ),
       ),
-      body: SafeArea(
+      // Kayan liste + ALTA SABİT satın alma düğmesi (paywall ile aynı karar,
+      // `widgets/sabit_eylem.dart`): düğme bakiye kartının ve üç paketin
+      // altındaydı, küçük ekranda ya da büyük yazıda kaydırmadan görünmüyordu.
+      body: Column(children: [
+        Expanded(
+          child: SafeArea(
+        // Çubuk varken alt güvenli alanı çubuk taşır.
+        bottom: secili == null,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
               RythoSpace.lg, RythoSpace.md, RythoSpace.lg, RythoSpace.xxl),
@@ -343,12 +364,6 @@ class _TokenStoreScreenState extends ConsumerState<TokenStoreScreen> {
                       description: l10n.tokenPacksUnavailableBody,
                     );
                   }
-                  // Önseçim en küçük paket; seçili kimlik listede yoksa
-                  // (mağaza listesi değişti) yine en küçüğe döner.
-                  final secili = urunler.cast<StoreProduct?>().firstWhere(
-                          (u) => u!.identifier == _seciliKimlik,
-                          orElse: () => null) ??
-                      urunler.first;
                   return Column(children: [
                     for (final urun in urunler)
                       _PackTile(
@@ -361,14 +376,6 @@ class _TokenStoreScreenState extends ConsumerState<TokenStoreScreen> {
                             : () => setState(
                                 () => _seciliKimlik = urun.identifier),
                       ),
-                    const SizedBox(height: RythoSpace.xs),
-                    // TEK dolu düğme, fiyat üstünde: kullanıcı neye
-                    // bastığını düğmede okur (üç ayrı "Satın al" gitti).
-                    GoldButton(
-                      text: l10n.storeBuyWithPrice(secili.priceString),
-                      busy: _busyProductId == secili.identifier,
-                      onPressed: mesgul ? null : () => _buy(secili),
-                    ),
                   ]);
                 },
               ),
@@ -382,6 +389,18 @@ class _TokenStoreScreenState extends ConsumerState<TokenStoreScreen> {
           ],
         ),
       ),
+        ),
+        // TEK dolu düğme, fiyat üstünde: kullanıcı neye bastığını düğmede
+        // okur (üç ayrı "Satın al" gitti).
+        if (secili case final urun?)
+          SabitEylemCubugu(children: [
+            GoldButton(
+              text: l10n.storeBuyWithPrice(urun.priceString),
+              busy: _busyProductId == urun.identifier,
+              onPressed: mesgul ? null : () => _buy(urun),
+            ),
+          ]),
+      ]),
       ),
     );
   }

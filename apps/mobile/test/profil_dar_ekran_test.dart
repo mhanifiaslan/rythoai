@@ -219,7 +219,9 @@ void main() {
   testWidgets('Günlük taşmaz', (tester) async {
     await _darEkranda(tester, const DiaryScreen());
     tasmaYok(tester, neden: 'günlük taşıyor');
-    expect(find.textContaining(_tr.diaryThemeRelationships), findsOneWidget);
+    // Çip yazma sayfasında; sahte veride ilişkiler temalı bir giriş de var
+    // ve 2026-12-21'den beri giriş kartı tema etiketini ADIYLA taşıyor.
+    expect(find.textContaining(_tr.diaryThemeRelationships), findsNWidgets(2));
     expect(find.text(_tr.diarySave), findsOneWidget);
   });
 }

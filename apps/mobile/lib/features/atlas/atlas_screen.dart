@@ -4,20 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/okuma_durumu.dart';
 import '../../core/providers.dart';
 import '../../theme/rytho_theme.dart';
-import '../../widgets/atlas_widgets.dart' show AstrolabeSpinner, RythoyaSor;
+import '../../widgets/atlas_widgets.dart' show RythoyaSor;
 import '../../theme/rytho_tokens.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/kart_rayi.dart';
 import '../../widgets/kart_temasi.dart';
 import '../../widgets/rytho_ikon.dart';
-import '../../widgets/chart/chart_data.dart';
-import '../../widgets/chart/chart_wheel.dart';
-import '../../widgets/chart/wheel_painter.dart' show WheelAspectFilter;
 import '../../widgets/liste_satiri.dart';
 import '../../widgets/nebula_widgets.dart';
 import '../../widgets/okuma_kabi.dart' show bugununEtiketi;
-import 'chart_inspector_screen.dart';
+import 'harita_karti.dart';
 import '../../widgets/markdown_text.dart' show markdownToPlain;
 import '../../widgets/reading_card.dart';
 import '../chat/chat_screen.dart';
@@ -62,6 +59,8 @@ class AtlasScreen extends ConsumerStatefulWidget {
 
 class _AtlasScreenState extends ConsumerState<AtlasScreen> {
   /// Çark görünümü (R3-3): 0 = Haritam, 1 = Şu an gökyüzü, 2 = İkili çark.
+  /// Kart ([HaritaKarti]) kendi sayfasını sürer; değer burada tutulur çünkü
+  /// liste kartı ekrandan çıkınca atar ve geri gelince yeniden kurar.
   int _gorunum = 0;
 
   /// Bölüm rayının günlük turu — bkz. [atlasTuru].
@@ -116,7 +115,6 @@ class _AtlasScreenState extends ConsumerState<AtlasScreen> {
               }
           final chart = Map<String, dynamic>.from(data);
           final points = List<Map<String, dynamic>>.from(chart['points'] ?? []);
-          final houses = List<Map<String, dynamic>>.from(chart['houses'] ?? []);
           final aspects = List<Map<String, dynamic>>.from(chart['aspects'] ?? []);
           // Hesap beyanları (T0): ör. şehir çözülemedi → Yükselen yaklaşık.
           // Sunucu metni isteğin dilinde üretir; burada yalnız gösterilir.
@@ -147,116 +145,16 @@ class _AtlasScreenState extends ConsumerState<AtlasScreen> {
                           RythoText.body(11.5, color: RythoColors.copper)),
                 ),
               // Çark (R3-3): üç görünüm — Haritam / Şu an gökyüzü / İkili
-              // çark (bi-wheel). Gökyüzü görünümü EVSİZ çizilir: ev ve
-              // Yükselen konuma bağlıdır, konumsuz gökyüzüne ev çizmek
-              // veri uydurmak olur (çark altındaki not bunu söyler).
+              // çark. Sekme şeridi, kaydırma, düz koyu zemin ve tek fiil
+              // ("İncele") `harita_karti.dart`ta; gerekçeleri orada.
               RythoReveal(
                 index: 0,
-                child: GlassPanel(
-                  padding: const EdgeInsets.all(RythoSpace.sm),
-                  child: Column(children: [
-                    // Görünüm seçici bir DURUM göstergesi: tek bileşen
-                    // (`GlassSegments`), segment başına `selected`
-                    // semantiği oradan gelir. Panel dolgusu zaten var;
-                    // seçicinin kendi kenarı sıfır (çift dolgu ölçülmüştü).
-                    GlassSegments(
-                      compact: true,
-                      margin: EdgeInsets.zero,
-                      index: _gorunum,
-                      labels: [
-                        l10n.atlasWheelNatal,
-                        l10n.atlasWheelSky,
-                        l10n.atlasWheelBiwheel,
-                      ],
-                      onChanged: (i) => setState(() => _gorunum = i),
-                    ),
-                    const SizedBox(height: RythoSpace.xs),
-                    // HI-turu: üç görünüm de ORTAK ChartWheel'e geçti. Eski
-                    // satır-içi gezegen kartı kalktı — dokunma her yerde
-                    // aynı alt-sayfa ailesini açar (showPointSheet), gökyüzü
-                    // ve bi-wheel görünümleri de artık dokunulabilir.
-                    Builder(builder: (context) {
-                      final boyut = MediaQuery.of(context).size.width - 72;
-                      final skyAsync = ref.watch(skyNowProvider);
-                      final sky = skyAsync.value;
-                      final transits = _gorunum == 2
-                          ? ref.watch(transitsProvider).value
-                          : null;
-                      final yukleniyor = switch (_gorunum) {
-                        1 => sky == null,
-                        // Bi-wheel dış halkasızken SESSİZCE tek halkaya
-                        // düşmez (eski kusur) — bekleme gösterilir.
-                        2 => sky == null || transits == null,
-                        _ => false,
-                      };
-                      if (yukleniyor) {
-                        return const Padding(
-                          padding: EdgeInsets.all(RythoSpace.xl),
-                          child: AstrolabeSpinner(),
-                        );
-                      }
-                      final veri = switch (_gorunum) {
-                        1 => ChartData.fromSky(sky!,
-                            label: l10n.chartLegendSkyNow),
-                        2 => ChartData.fromTransits(chart, transits!,
-                            innerLabel: l10n.chartLegendYou,
-                            outerLabel: l10n.chartLegendSkyNow),
-                        _ => ChartData.fromNatal(chart,
-                            label: l10n.chartLegendYou),
-                      };
-                      return Column(children: [
-                        Center(
-                          child: ChartWheel(
-                            key: ValueKey('cark-$_gorunum'),
-                            data: veri,
-                            size: boyut,
-                            interactive: false,
-                            filter: _gorunum == 0
-                                ? WheelAspectFilter.all
-                                : WheelAspectFilter.major,
-                            maxOrb: _gorunum == 2 ? 3.0 : 8.0,
-                            onPlanetTap: (g) => showPointSheet(
-                                context, pointSheetMap(g.point)),
-                            onAspectTap: (a) =>
-                                showAspectSheet(context, aspectSheetMap(a)),
-                          ),
-                        ),
-                        if (_gorunum != 0 || houses.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
-                            child: Text(
-                                _gorunum == 1
-                                    ? l10n.atlasSkyWheelNote
-                                    : _gorunum == 2
-                                        ? l10n.atlasBiwheelNote
-                                        : l10n.atlasHourUnknownWheelNote,
-                                style: RythoText.body(11,
-                                    color: RythoColors.parchmentDim,
-                                    height: 1.4)),
-                          ),
-                        // Harita İnceleme girişi (HI-turu): astrolog gözü
-                        // için tam ekran — zoom, filtreler, açı tablosu.
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                    builder: (_) => ChartInspectorScreen(
-                                        mode: switch (_gorunum) {
-                                          1 => ChartInspectorMode.sky,
-                                          2 => ChartInspectorMode.biwheel,
-                                          _ => ChartInspectorMode.natal,
-                                        }))),
-                            icon: const Icon(Icons.open_in_full_rounded,
-                                size: 15),
-                            label: Text(l10n.chartExpandTooltip,
-                                style: RythoText.label(11,
-                                    color: RythoColors.goldBright)),
-                          ),
-                        ),
-                      ]);
-                    }),
-                  ]),
+                child: HaritaKarti(
+                  chart: chart,
+                  baslangic: _gorunum,
+                  // setState YOK: seçimi kart kendisi çiziyor; burada yalnız
+                  // kart yeniden kurulursa (liste tembel) hatırlansın diye.
+                  gorunumDegisti: (i) => _gorunum = i,
                 ),
               ),
 
@@ -737,9 +635,12 @@ String aspectKindLabel(BuildContext context, Map<String, dynamic> a) {
 // yüzden elle temizlendi.
 //
 // `_AtlasRow` ve `_WheelSegment` de KALKTI: dizin satırı `ListeSatiri`
-// (beş kopyanın tek varisi — başlıkta ellipsis yok, kilit tek rozet),
-// görünüm seçici `GlassSegments`. Her ikisi de "aynı kavram için tek
-// bileşen" kuralının bu dosyadaki borcuydu.
+// (beş kopyanın tek varisi — başlıkta ellipsis yok, kilit tek rozet).
+// Her ikisi de "aynı kavram için tek bileşen" kuralının bu dosyadaki
+// borcuydu. Görünüm seçici bir tur `GlassSegments` oldu; 2026-12-21'den
+// beri çarkın sayfalarına bağlı sekme şeridi (`harita_karti.dart`) —
+// segment ayrık bir durum seçer, şerit ise kaydırılan sayfanın kesirli
+// konumunu izler; ikisi aynı kavram değil.
 
 /// Kehanet ızgarası: Yüz Okuma · İching · BaZi · Doğum Kapısı — 2×2.
 ///
@@ -997,7 +898,14 @@ class _DizinKarosu extends StatelessWidget {
                 ),
               ],
             ),
+            // Metin karonun DİBİNDE (sahip, 2026-12-21: "altlara doğru
+            // epey boşluk var"). Raydaki karolar en uzununun boyunda
+            // (`KartRayi`, eşit boy) ve iki satıra saran bir başlık
+            // ("Doğum Heksagramı") komşularının altında boş bir satır
+            // bırakıyordu. Boşluk artık amblemle başlık ARASINDA: başlıklar
+            // rayda aynı tabana oturur, karonun dibi dolu görünür.
             const SizedBox(height: RythoSpace.sm),
+            const Spacer(),
             Text(title, style: RythoType.cardTitle),
             const SizedBox(height: RythoSpace.xxs),
             Text(

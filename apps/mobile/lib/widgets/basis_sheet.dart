@@ -46,8 +46,8 @@ const kThemeColors = {
 };
 
 /// Tema adının rengi: tema renginin açığı (%60 parşömen). Ad kartın
-/// ışığının içinde, köşeden `kMetinKoseUzakligi` (76 px) uzakta duruyor;
-/// orada en kötü 7,17:1 (ilişkiler) — `kontrast_test`, "köşe ışığı" grubu.
+/// ışığının içinde, köşeden `kKompaktMetinKoseUzakligi` (64 px) uzakta
+/// duruyor — `kontrast_test`, "köşe ışığı" grubu ölçer.
 ///
 /// Oran eski tek tonlu ışıkta, ad köşenin tepe değerinde ölçülürken seçildi
 /// (saf magenta orada ~2,7:1, %45 açığı 4,5'in altındaydı). O ölçüm ve

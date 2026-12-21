@@ -158,6 +158,36 @@ void main() {
       // Halka mürekkep diskinden (10,5) dışarıda — glifi örtmez.
       expect(halkalar.single.$2, greaterThan(10.5));
     });
+
+    test('seçimde yumuşak hale: TEK dolu lila daire, halkadan geniş, '
+        'seçimsizde yok', () async {
+      // 1,2 px'lik halka kalabalık çarkta seçili gezegeni aratıyordu
+      // (sahip, 2026-12-21). Hale dolu ve yarı saydam; diskin altında
+      // kaldığı için glifi boyamaz.
+      List<(Offset, double, Paint)> haleler(_SayanKanvas k) => k.daireler
+          .where((d) =>
+              d.$3.style == PaintingStyle.fill &&
+              d.$3.color.toARGB32() != kSelectedGlyphRing.toARGB32() &&
+              d.$3.color.withValues(alpha: 1).toARGB32() ==
+                  kSelectedGlyphRing.toARGB32())
+          .toList();
+      expect(haleler(await _boya(_natal(), 360)), isEmpty);
+
+      final data = _natal();
+      final k = await _boya(data, 360,
+          secim: const WheelSelection(pointName: 'Sun', pointRing: 0));
+      final hale = haleler(k);
+      expect(hale, hasLength(1));
+      final gunes = WheelLayout.compute(const Size(360, 360), data)
+          .placements
+          .first
+          .firstWhere((g) => g.point.name == 'Sun');
+      expect(hale.single.$1, gunes.center);
+      final halka = k.daireler.firstWhere((d) =>
+          d.$3.style == PaintingStyle.stroke &&
+          d.$3.color.toARGB32() == kSelectedGlyphRing.toARGB32());
+      expect(hale.single.$2, greaterThan(halka.$2));
+    });
   });
 
   group('ringGlyphColor — altı kopyanın tek kuralı', () {

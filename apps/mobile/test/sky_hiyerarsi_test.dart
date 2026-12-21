@@ -215,19 +215,21 @@ void main() {
       final yOkuma = tester.getTopLeft(find.byType(PlusLockedCard)).dy;
       expect(yGunluk, lessThan(yBaslik));
       expect(yBaslik, lessThan(yOkuma));
-      // Karşılama kartının SAĞ ÜST köşesi (2026-12-20): avatarla aynı
-      // satırda, kredi hapının ÜSTÜNDE ve en sağda.
+      // Başlığın SAĞ ÜST köşesi (2026-12-21, çerçevesiz başlık): avatarla
+      // aynı bantta başlar ve hesap haplarının SAĞINDA, en sağda durur.
       final avatar = tester.getRect(find.byType(CircleAvatar));
       final dugme = tester.getRect(gunluk);
       expect(dugme.left, greaterThan(avatar.right));
-      expect(dugme.center.dy, closeTo(avatar.center.dy, 8),
-          reason: 'günlük avatarla aynı satırda');
-      expect(dugme.bottom,
-          lessThan(tester.getTopLeft(find.byType(TokenChip)).dy),
-          reason: 'hesap durumu kendi satırında, günlüğün altında');
-      expect(dugme.right,
+      expect(dugme.top, closeTo(avatar.top, 8),
+          reason: 'günlük avatarla aynı bantta');
+      expect(dugme.left,
           greaterThanOrEqualTo(tester.getRect(find.byType(TokenChip)).right),
-          reason: 'günlük kartın en sağında');
+          reason: 'günlük başlığın en sağında, hapların sağında');
+      // Adıyla: ikon-tek düğmenin ipucu yalnız uzun basışta görünürdü
+      // (sahip 2026-12-21: "günlük öne çıkarılabilir").
+      expect(find.descendant(of: gunluk, matching: find.text(tr.diaryTitle)),
+          findsOneWidget,
+          reason: 'günlük düğmesinin altında adı yazılı');
     });
 
     testWidgets('sinyal kartı TEMA IŞIĞIYLA: iki tonlu köşe ışığı ve '
@@ -257,28 +259,37 @@ void main() {
       expect(ad.style!.color, temaBaslikRengi(kThemeColors['career']!));
     });
 
-    testWidgets('karşılama kartı: avatar, selam, ad, hesap durumu YUKARIDAN '
-        'AŞAĞI; ad kendi satırında büyük', (tester) async {
-      // Sahip (2026-12-20): "çok dar ve sıkışık" — beş öğe tek satırdaydı,
-      // ad 18 px'te kesiliyordu.
+    testWidgets('başlık ÇERÇEVESİZ: avatar solda, ad ve hesap durumu '
+        'yanında alt alta; ad büyük', (tester) async {
+      // Sahip (2026-12-21): karşılama kartı "fazla alan kaplıyor, çerçeveli"
+      // — başlık zeminin üstünde çerçevesiz. 2026-12-20'nin itirazı ("dar
+      // ve sıkışık", ad 18 px'te kesiliyordu) geri gelmesin: ad 24 px ve
+      // haplar adın ALTINDA kendi satırında.
       await skyPump(tester,
           overrides: skyOverrides(
               sinyaller: () => {'signals': []},
               kitle: PlusTeklifKitlesi.ucretsiz));
-      final kart = find.ancestor(
-          of: find.byTooltip(tr.diaryTitle),
-          matching: find.byType(GlassPanel));
-      expect(kart, findsOneWidget, reason: 'başlık tek ışıklı kart');
-      expect(tester.widget<GlassPanel>(kart).vurgu, isNotNull);
+      expect(
+          find.ancestor(
+              of: find.byTooltip(tr.diaryTitle),
+              matching: find.byType(GlassPanel)),
+          findsNothing,
+          reason: 'başlık kart değil');
 
-      final ad = find.descendant(of: kart, matching: find.text('Deniz'));
+      final ad = find.text('Deniz');
       expect(ad, findsOneWidget);
-      final yAvatar = tester.getRect(find.byType(CircleAvatar));
+      final avatar = tester.getRect(find.byType(CircleAvatar));
       final yAd = tester.getRect(ad);
       final yHap = tester.getRect(find.byType(PlusUstHap));
-      expect(yAvatar.bottom, lessThanOrEqualTo(yAd.top));
-      expect(yAd.bottom, lessThanOrEqualTo(yHap.top + 8));
-      expect(tester.widget<Text>(ad).style!.fontSize, greaterThanOrEqualTo(26));
+      expect(avatar.right, lessThanOrEqualTo(yAd.left),
+          reason: 'ad avatarın sağında');
+      expect(yAd.bottom, lessThanOrEqualTo(yHap.top + 8),
+          reason: 'haplar adın altında');
+      expect(tester.widget<Text>(ad).style!.fontSize, greaterThanOrEqualTo(24));
+      // Başlık kısa: avatar + iki metin satırı + hap satırı; eski kart
+      // ~220 pt'ydi.
+      final kredi = tester.getRect(find.byType(TokenChip));
+      expect(kredi.bottom - avatar.top, lessThan(130));
     });
 
     for (final kitle in [

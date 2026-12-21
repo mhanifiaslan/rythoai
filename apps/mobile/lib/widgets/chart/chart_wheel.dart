@@ -9,16 +9,22 @@
 ///
 /// Serbest DÖNDÜRME yok: Asc-solda konvansiyonu çarkı okunur kılan
 /// şeydir; hiçbir profesyonel yazılım döndürmez.
+///
+/// Yakınlaştırma görünür düğmelerle de yapılabilir ([CarkDenetleyici]):
+/// iki parmak hareketi keşfedilmeyen bir jestti ve tek elle, ekran
+/// okuyucuyla ya da büyütme açıkken hiç yapılamıyordu.
 library;
 
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../theme/rytho_tokens.dart';
 import '../motion.dart';
 import 'chart_data.dart';
+import 'chart_palette.dart' show kCarkZemini;
 import 'wheel_layout.dart';
 import 'wheel_painter.dart';
 
@@ -36,6 +42,8 @@ class ChartWheel extends StatefulWidget {
     this.selection = WheelSelection.none,
     this.interactive = true,
     this.animate = true,
+    this.zemin = false,
+    this.denetleyici,
   });
 
   final ChartData data;
@@ -68,8 +76,58 @@ class ChartWheel extends StatefulWidget {
   /// TAM çizilir (renderCard progress≈0'da boş kare yakalıyordu).
   final bool animate;
 
+  /// true: çark jant içi düz koyu plakanın ([kCarkZemini]) üstünde çizilir.
+  ///
+  /// Varsayılan KAPALI çünkü paylaşım kartı kendi koyu degradesini çiziyor
+  /// ve görüntüsü bu turda değişmemeli; ekrandaki çarklar (kalkık kart ya
+  /// da hareketli yıldız alanı üstünde duranlar) açar.
+  final bool zemin;
+
+  /// Görünür yakınlaştırma düğmeleri için (yalnız [interactive] çarkta
+  /// etkili). Verilmezse jestler yine çalışır.
+  final CarkDenetleyici? denetleyici;
+
   @override
   State<ChartWheel> createState() => _ChartWheelState();
+}
+
+/// Yakınlaştırmanın sınırları ve düğme adımı. Jest de düğme de AYNI
+/// sınırlara bağlı: düğmeyle varılan ölçek parmakla aşılamaz ve tersi.
+const double kCarkZoomEnAz = 1.0;
+const double kCarkZoomEnCok = 4.0;
+
+/// Düğme başına çarpan: 1 → 1,5 → 2,25 → 3,4 → 4. Derece etiketleri
+/// küçük çarkta 1,5'te geri gelir ([kDereceEtiketiZoomEsigi]) — ilk
+/// basış onları açar, dakikalar (zoom ≥ 2) ikinci basışta gelir.
+const double kCarkZoomAdimi = 1.5;
+
+/// Çarkın yakınlaştırmasını dışarıdan süren ve durumunu yayan denetleyici.
+///
+/// Durum çarkın KENDİSİNDE kalır (jestler oraya yazıyor); denetleyici
+/// yalnız komut iletir ve değişince dinleyicilerini uyarır. Böylece
+/// düğmenin "yakınlaştırılamaz" hâli parmakla varılan ölçeği de görür —
+/// iki ayrı sayaç tutulsaydı biri ötekinden habersiz kalırdı.
+class CarkDenetleyici extends ChangeNotifier {
+  _ChartWheelState? _cark;
+
+  /// Şu anki ölçek; bağlı çark yoksa 1.
+  double get zoom => _cark?._zoom ?? kCarkZoomEnAz;
+
+  /// Eşitlik değil eşik: çarpım adımları kayan noktada tam 4'e oturmaz.
+  bool get yakinlasabilir => zoom < kCarkZoomEnCok - 1e-6;
+  bool get uzaklasabilir => zoom > kCarkZoomEnAz + 1e-6;
+
+  void yakinlastir() => _cark?._adimla(kCarkZoomAdimi);
+  void uzaklastir() => _cark?._adimla(1 / kCarkZoomAdimi);
+  void sifirla() => _cark?._resetZoom();
+
+  void _bagla(_ChartWheelState cark) => _cark = cark;
+
+  void _coz(_ChartWheelState cark) {
+    if (identical(_cark, cark)) _cark = null;
+  }
+
+  void _bildir() => notifyListeners();
 }
 
 class _ChartWheelState extends State<ChartWheel>
@@ -89,6 +147,7 @@ class _ChartWheelState extends State<ChartWheel>
   @override
   void initState() {
     super.initState();
+    widget.denetleyici?._bagla(this);
     if (widget.animate) {
       _sweep.forward();
     } else {
@@ -97,22 +156,33 @@ class _ChartWheelState extends State<ChartWheel>
   }
 
   @override
+  void didUpdateWidget(ChartWheel eski) {
+    super.didUpdateWidget(eski);
+    if (!identical(eski.denetleyici, widget.denetleyici)) {
+      eski.denetleyici?._coz(this);
+      widget.denetleyici?._bagla(this);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.denetleyici?._coz(this);
     _sweep.dispose();
     _static = null;
     super.dispose();
   }
 
   /// Geometri yalnız (veri, boyut, zoom) değişince yeniden hesaplanır;
-  /// statik katman da onunla birlikte kaydedilir.
+  /// statik katman da onunla birlikte kaydedilir (zemin de onun parçası).
   WheelLayout _ensureLayout() {
-    final key = (widget.data, widget.size, _zoom);
+    final key = (widget.data, widget.size, _zoom, widget.zemin);
     if (_layout == null || _layoutKey != key) {
       _layoutKey = key;
       _layout = WheelLayout.compute(
           Size.square(widget.size * _zoom), widget.data,
           zoom: _zoom);
-      _static = recordStaticLayer(_layout!, _textCache);
+      _static = recordStaticLayer(_layout!, _textCache,
+          zemin: widget.zemin ? kCarkZemini : null);
     }
     return _layout!;
   }
@@ -139,17 +209,62 @@ class _ChartWheelState extends State<ChartWheel>
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
     if (!widget.interactive) return;
+    final onceki = _zoom;
     setState(() {
-      final yeniZoom = (_zoomBasi * d.scale).clamp(1.0, 4.0);
-      if (yeniZoom != _zoom) {
-        // Odak sabit kalsın: parmakların ortasındaki nokta zoom sonrası
-        // da aynı yerel konuma düşer.
-        final odak = d.localFocalPoint;
-        _pan = odak - (odak - _pan) * (yeniZoom / _zoom);
-        _zoom = yeniZoom;
-      }
+      final yeniZoom =
+          (_zoomBasi * d.scale).clamp(kCarkZoomEnAz, kCarkZoomEnCok);
+      _odakliOlcekle(yeniZoom, d.localFocalPoint);
       _pan = _clampPan(_pan + d.focalPointDelta);
     });
+    if (_zoom != onceki) widget.denetleyici?._bildir();
+  }
+
+  /// Odak sabit kalsın: [odak] (yerel) ölçek sonrası da aynı yerel
+  /// konuma düşer. Jest parmakların ortasını, düğme seçimi verir.
+  void _odakliOlcekle(double yeniZoom, Offset odak) {
+    if (yeniZoom == _zoom) return;
+    _pan = odak - (odak - _pan) * (yeniZoom / _zoom);
+    _zoom = yeniZoom;
+  }
+
+  /// Düğme adımı. Odak seçili gezegen (ya da seçili açının orta noktası):
+  /// "Güneş'e bak, büyüt" denince Güneş yerinde kalır, kaçmaz. Seçim
+  /// yoksa görünür alanın ortası — çark kenara kaymadan büyür.
+  void _adimla(double carpan) {
+    if (!widget.interactive) return;
+    final yeniZoom = (_zoom * carpan).clamp(kCarkZoomEnAz, kCarkZoomEnCok);
+    if (yeniZoom == _zoom) return;
+    setState(() {
+      _odakliOlcekle(yeniZoom, _secimOdagi() ?? Offset(widget.size / 2,
+          widget.size / 2));
+      _pan = _clampPan(_pan);
+    });
+    widget.denetleyici?._bildir();
+  }
+
+  /// Seçimin YEREL (kaydırılmış) konumu; seçim yoksa ya da çizimde
+  /// bulunamazsa null.
+  Offset? _secimOdagi() {
+    final secim = widget.selection;
+    if (secim.isEmpty) return null;
+    final layout = _ensureLayout();
+    if (secim.pointName != null) {
+      for (final halka in layout.placements) {
+        for (final g in halka) {
+          if (secim.isPoint(g)) return g.center + _pan;
+        }
+      }
+      return null;
+    }
+    for (final s in layout.segments) {
+      final a = s.aspect;
+      if (a.p1 == secim.aspect!.p1 &&
+          a.p2 == secim.aspect!.p2 &&
+          a.kind == secim.aspect!.kind) {
+        return Offset.lerp(s.a, s.b, 0.5)! + _pan;
+      }
+    }
+    return null;
   }
 
   Offset _clampPan(Offset p) {
@@ -159,10 +274,12 @@ class _ChartWheelState extends State<ChartWheel>
 
   void _resetZoom() {
     if (!widget.interactive) return;
+    if (_zoom == kCarkZoomEnAz && _pan == Offset.zero) return;
     setState(() {
-      _zoom = 1.0;
+      _zoom = kCarkZoomEnAz;
       _pan = Offset.zero;
     });
+    widget.denetleyici?._bildir();
   }
 
   @override
@@ -172,6 +289,34 @@ class _ChartWheelState extends State<ChartWheel>
     if (hareketsiz && _sweep.value < 1.0) _sweep.value = 1.0;
 
     final layout = _ensureLayout();
+
+    final cizim = ClipRect(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: AnimatedBuilder(
+          animation: _sweep,
+          builder: (_, _) => CustomPaint(
+            size: Size.square(widget.size),
+            painter: _PannedPainter(
+              pan: _pan,
+              inner: RythoWheelPainter(
+                layout: layout,
+                staticLayer: _static!,
+                textCache: _textCache,
+                progress: hareketsiz
+                    ? 1.0
+                    : Curves.easeOutCubic.transform(_sweep.value),
+                filter: widget.filter,
+                maxOrb: widget.maxOrb,
+                showMinors: widget.showMinors,
+                selection: widget.selection,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
 
     return Semantics(
       label: l10n.chartWheelSemantics(
@@ -184,41 +329,53 @@ class _ChartWheelState extends State<ChartWheel>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: _onTapUp,
-          onDoubleTap: _resetZoom,
-          onScaleStart: widget.interactive ? _onScaleStart : null,
-          onScaleUpdate: widget.interactive ? _onScaleUpdate : null,
-          child: ClipRect(
-            child: SizedBox(
-              width: widget.size,
-              height: widget.size,
-              child: AnimatedBuilder(
-                animation: _sweep,
-                builder: (_, _) => CustomPaint(
-                  size: Size.square(widget.size),
-                  painter: _PannedPainter(
-                    pan: _pan,
-                    inner: RythoWheelPainter(
-                      layout: layout,
-                      staticLayer: _static!,
-                      textCache: _textCache,
-                      progress: hareketsiz
-                          ? 1.0
-                          : Curves.easeOutCubic.transform(_sweep.value),
-                      filter: widget.filter,
-                      maxOrb: widget.maxOrb,
-                      showMinors: widget.showMinors,
-                      selection: widget.selection,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          // Çift dokunuş yalnız yakınlaştırılabilen çarkta: salt
+          // önizlemede sıfırlanacak zoom yok, ama kayıtlı bir çift-dokunuş
+          // tanıyıcısı her tekli dokunuşu ~300 ms bekletiyordu —
+          // İnceleme'yi açan dokunuş gecikmeli hissediliyordu.
+          onDoubleTap: widget.interactive ? _resetZoom : null,
+          child: widget.interactive ? _olcekJesti(context, cizim) : cizim,
         ),
       ),
     );
   }
+
+  /// Pinch + sürükleme. `GestureDetector`ın `onScale*`ı yerine ayrı bir
+  /// tanıyıcı çünkü eşiği ölçeğe göre değişiyor:
+  ///
+  /// Yakınken (zoom > 1) tek parmak sürüklemesi SAYFANIN değil çarkın
+  /// olmalı. Varsayılan eşiklerde ölçek tanıyıcısı kaydırmayı 36 px'te
+  /// (`kPanSlop`) kabul ediyor, sayfanın dikey sürüklemesi 18 px'te
+  /// (`kTouchSlop`) — yani yakınlaştırılmış çarkı yukarı/aşağı gezmek
+  /// isteyen parmak sayfayı kaydırıyordu; yalnız yatay sürükleme çarka
+  /// gidiyordu. Yakınken eşik 12 px'e iner ve çark yarışı önce kazanır.
+  /// Zoom 1'de varsayılan kalır: kaydırılacak bir şey yok, dikey sürükleme
+  /// sayfanındır. Dokunuş eşiği (18 px) bu ayardan etkilenmez — ayar
+  /// yalnız bu tanıyıcıya verilir.
+  Widget _olcekJesti(BuildContext context, Widget child) {
+    final yakin = _zoom > kCarkZoomEnAz;
+    final varsayilan = MediaQuery.maybeGestureSettingsOf(context);
+    return RawGestureDetector(
+      gestures: {
+        ScaleGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<ScaleGestureRecognizer>(
+          () => ScaleGestureRecognizer(debugOwner: this),
+          (t) => t
+            ..onStart = _onScaleStart
+            ..onUpdate = _onScaleUpdate
+            ..gestureSettings = yakin
+                ? const DeviceGestureSettings(touchSlop: kCarkYakinSurukleEsigi)
+                : varsayilan,
+        ),
+      },
+      child: child,
+    );
+  }
 }
+
+/// Yakın çarkta ölçek tanıyıcısının dokunma eşiği; kaydırma eşiği bunun
+/// iki katı (12 px) — sayfanın dikey sürükleme eşiğinin (18 px) altında.
+const double kCarkYakinSurukleEsigi = 6.0;
 
 /// Pan kaydırmasını uygular; isabet testi [_ChartWheelState._toScene] ile
 /// AYNI dönüşümü kullanır — çizim ve dokunma yine tek kaynaktan.

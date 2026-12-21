@@ -140,8 +140,9 @@ Cormorant/Spectral tamamen kalktı.
 - **`ZodiacChip`** (widgets/nebula_widgets.dart): renkli degrade daire içinde
   burç glifi + ad; seçiliyken renkli glow. Glifler `RythoGlyphs`
   (paketli alt küme fontu) — emoji yedeğine düşmez.
-- **`TypingDots`**: Rytho yanıt beklerken `ctaGradient` balonda üç nokta;
-  kap Rytho balonuyla birebir (köşe `card`/`xs`).
+- **`TypingDots`**: Rytho yanıt beklerken Rytho balonunun kabında (kalkık
+  yüzey `yuzeyDegrade` + cam kontur, köşe `card`/`xs`) üç lila nokta;
+  noktalar cevaba dönüştüğü (morph) için kap balonla birebir.
 - **`StreakBadge`**: 🔥 + gün sayısı (günlük seri).
 - **`SuggestionChip` / `InfoChip`**: yuvarlak koyu çipler, ince parlak kontur.
 - **`Pressable`**: TEK dokunma tabanı — scale 0.96 + haptic +
@@ -190,9 +191,27 @@ Cormorant/Spectral tamamen kalktı.
    "okumanın altında" kararı cihazda geri alındı, 2026-10-14). Promo banner,
    Typewriter, kehanet karuseli ve "Şu an" kartı bu ekranda YOK ("Şu an"
    Atlas'ta).
-2. **Rytho AI sohbeti**: kullanıcı sağda BEYAZ balon (koyu metin), Rytho solda
-   mor degrade balon (beyaz metin); öneri çipleri; "+" ve degrade gönder
-   butonu; yazıyor animasyonu; balonlar easeOutBack ile girer.
+2. **Rytho AI sohbeti** (mesajlaşma düzeni, 2026-12-21): liste ALTA yaslı
+   (ters liste — en yeni mesaj giriş kutusunun üstünde, kısa konuşmada
+   boşluk üstte). Kullanıcı sağda `ctaGradient` balon (beyaz metin), Rytho
+   solda kalkık yüzey balonu (parşömen metin) ve grubun dibinde küçük
+   amblem (`RythoAvatari`). Ardışık mesajlar gruplanır: aralık dar,
+   göndericinin köşeleri küçük, saat grubun altında tek kez; gün değişince
+   ortada cam hap ayırıcı ("Bugün", "Dün", "20 Aralık"). Saat yalnız
+   gerçek damgadan (gönderim/varış anı ya da arşivin `createdAt`'i) —
+   damgasız satıra saat uydurulmaz. Uzun cevabın BAŞI ekranın tepesine
+   gelir; yarım ekrandan fazla yukarıdayken sağ altta "en yeniye in"
+   düğmesi. Giriş hap biçiminde, gönder düğmesi içinde (boş metinde
+   sönük); "yeni konu" düğmesi hapın solunda, boş konuda gizli. Öneri
+   çipleri (`SuggestionChip(ince: true)`) yalnız boş konuda. Uzun basış
+   mesaj menüsü: Kopyala (markdown'sız) ve Rytho cevabında Paylaş. Yeni
+   satırlar easeOutBack ile girer; geçmiş yerinde durur (tekrar oynamaz).
+   **Konu listesi** gelen kutusu düzeninde: çerçevesiz satır (`KonuSatiri`
+   — amblem, iki satıra sarabilen başlık, sağ üstte zaman), satır arası
+   amblem hizasından başlayan ince çizgi, "Bugün / Dün / Son 7 gün / Daha
+   önce" bölüm başlıkları; Rytho'nun açıp cevap beklediği konuda lila
+   nokta + tek satır açıklama. Son mesaj önizlemesi YOK (konu belgesi
+   taşımıyor; uydurulmaz).
 3. **Atlas**: natal çark kartı (üç görünüm: haritam / şu an / ikili çark) →
    kişi kartı (ad, tarih, 🕐 saat, 📍 şehir) → üç bölüm RAYI (2026-12-19,
    `KartRayi` dizin düzeni, `_DizinKarosu`): **Bana dair** (Kişilik,
@@ -408,7 +427,8 @@ ekranda sağ üst köşe tek elle tutan başparmağın erişemediği bölgedir.
 
 - **Kural:** bir ekranın EN SIK yapılan eylemi AppBar'da değil, alt
   kenarda durur. AppBar geri/başlık/nadir eylem içindir.
-- **Biçim:** degrade hap (ikon + etiket), `minHeight:
+- **Biçim:** degrade hap (ikon + etiket; dolgu `ctaGradient` — metin
+  taşıyor, K5), `minHeight:
   kMinInteractiveDimension` (48 dp), `HapticFeedback.mediumImpact()`,
   basınca `AnimatedScale` 0,96 (reduceMotion'da `Duration.zero`).
   Material'in `FloatingActionButton`'ı KULLANILMAZ — tema kendi rengini

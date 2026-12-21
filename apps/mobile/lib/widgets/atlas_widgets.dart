@@ -296,7 +296,19 @@ class RythoyaSor extends StatelessWidget {
 // yavaşlatan bir süse dönüştü.
 
 
-/// Yükleme göstergesi: dönen usturlap kadranı.
+/// Yükleme göstergesi: küçük bir yörünge — altın gezegen dış yörüngede,
+/// lila ay iç yörüngede ters yöne döner, ikisi de kuyruklu; merkezde
+/// nefes alan dört köşeli yıldız.
+///
+/// Sahip (2026-12-21): eski çizim (tik işaretli kadran + dönen ibre)
+/// "dönen saat" gibi okunuyordu — "güzel değil, saat figürünü istemiyorum;
+/// modern, şık, astrolojiyle uyumlu olsun; kum saati de olmasın". Sınıf
+/// adı 16 çağrı yerinde ve testlerde geçtiği için korundu; çizim tamamen
+/// değişti.
+///
+/// Bir tur [RythoMotion.spinnerTur]: dış gezegen 2, iç ay 3 tam tur atar,
+/// yani döngü dikişsiz kapanır. Hareket azaltmada yörünge DURUR ama çizim
+/// kalır — "bekleniyor" bilgisini görüntünün varlığı taşır.
 class AstrolabeSpinner extends StatefulWidget {
   const AstrolabeSpinner({super.key, this.size = 44});
   final double size;
@@ -319,69 +331,115 @@ class _AstrolabeSpinnerState extends State<AstrolabeSpinner>
 
   @override
   Widget build(BuildContext context) {
-    // Reduce-motion (R12-A0): ibre durur, kadran statik kalır — "bekleniyor"
-    // bilgisini kadranın varlığı taşımaya devam eder.
     if (reduceMotion(context)) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();
     }
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(color: RythoColors.goldGlow, blurRadius: 24, spreadRadius: -4),
-        ],
-      ),
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (_, _) => CustomPaint(
-          size: Size.square(widget.size),
-          painter: _AstrolabePainter(angle: _controller.value * 2 * math.pi),
-        ),
+    // Arkada daire gölgesi YOK: eski kadranın mor `goldGlow` gölgesi bu
+    // çizimin altında dolu bir mor top gibi görünüyordu (çizdirip
+    // bakıldı, 2026-12-21). Işıltı yalnız gezegenlerde ve yıldızda.
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (_, _) => CustomPaint(
+        size: Size.square(widget.size),
+        painter: _YorungePainter(t: _controller.value),
       ),
     );
   }
 }
 
-class _AstrolabePainter extends CustomPainter {
-  _AstrolabePainter({required this.angle});
-  final double angle;
+class _YorungePainter extends CustomPainter {
+  _YorungePainter({required this.t});
+
+  /// Döngünün neresinde (0..1).
+  final double t;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.width / 2 - 1;
-    final line = Paint()
-      ..color = RythoColors.line
-      ..style = PaintingStyle.stroke;
-    final gold = Paint()
-      ..color = RythoColors.lilac
+    final merkez = size.center(Offset.zero);
+    final dis = size.width / 2 - 3;
+    final ic = dis * 0.58;
+    final tur = 2 * math.pi;
+
+    // Yörünge halkaları: zeminden ancak seçilen ince çizgiler — göz
+    // gezegenleri izlesin, halkayı değil.
+    final halka = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
+      ..strokeWidth = 1;
+    canvas.drawCircle(
+        merkez, dis, halka..color = RythoColors.lilac.withValues(alpha: 0.16));
+    canvas.drawCircle(
+        merkez, ic, halka..color = RythoColors.lilac.withValues(alpha: 0.1));
 
-    canvas.drawCircle(center, radius, line);
-    canvas.drawCircle(center, radius * 0.62, line);
+    // Dış gezegen: saat yönünde, döngüde 2 tur. Tepeden başlar.
+    final a1 = -math.pi / 2 + t * tur * 2;
+    _kuyrukluGezegen(canvas, merkez, dis, a1,
+        kuyruk: math.pi * 0.62, renk: RythoColors.gold, cap: 2.6);
 
-    // Tik işaretleri
-    for (var i = 0; i < 24; i++) {
-      final a = i * math.pi / 12;
-      final isMajor = i % 6 == 0;
-      final start = center + Offset(math.cos(a), math.sin(a)) * radius;
-      final end = center +
-          Offset(math.cos(a), math.sin(a)) * (radius - (isMajor ? 5 : 2.5));
-      canvas.drawLine(start, end, isMajor ? gold : line);
+    // İç ay: ters yönde, döngüde 3 tur. Dipten başlar.
+    final a2 = math.pi / 2 - t * tur * 3;
+    _kuyrukluGezegen(canvas, merkez, ic, a2,
+        kuyruk: -math.pi * 0.5, renk: RythoColors.magenta, cap: 1.8);
+
+    // Merkezde dört köşeli yıldız; döngüde iki kez nefes alır.
+    final nefes = 0.82 + 0.18 * (0.5 + 0.5 * math.sin(t * tur * 2));
+    _yildiz(canvas, merkez, dis * 0.24 * nefes);
+  }
+
+  /// Gezegen + arkasında incelen kuyruk. [kuyruk] işaretlidir: eksi değer
+  /// ters yönde dönen cismin kuyruğunu öbür yana çizer.
+  void _kuyrukluGezegen(Canvas canvas, Offset merkez, double r, double aci,
+      {required double kuyruk, required Color renk, required double cap}) {
+    final kutu = Rect.fromCircle(center: merkez, radius: r);
+    final bas = kuyruk > 0 ? aci - kuyruk : aci;
+    final genislik = kuyruk.abs();
+    final renkler = kuyruk > 0
+        ? [renk.withValues(alpha: 0), renk]
+        : [renk, renk.withValues(alpha: 0)];
+    final iz = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = cap * 0.9
+      ..strokeCap = StrokeCap.round
+      ..shader = SweepGradient(
+        endAngle: genislik,
+        colors: renkler,
+        transform: GradientRotation(bas),
+      ).createShader(kutu);
+    canvas.drawArc(kutu, bas, genislik, false, iz);
+
+    final yer = merkez + Offset(math.cos(aci), math.sin(aci)) * r;
+    canvas.drawCircle(
+        yer,
+        cap * 2.2,
+        Paint()
+          ..color = renk.withValues(alpha: 0.35)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, cap * 1.4));
+    canvas.drawCircle(yer, cap, Paint()..color = renk);
+  }
+
+  /// Dört köşeli yıldız (✦ biçimi): köşeler arası içe kıvrık kenarlar.
+  void _yildiz(Canvas canvas, Offset m, double r) {
+    final yol = Path()..moveTo(m.dx, m.dy - r);
+    final ic = r * 0.22;
+    for (var i = 0; i < 4; i++) {
+      final sonraki = (i + 1) * math.pi / 2 - math.pi / 2;
+      final hedef = m + Offset(math.cos(sonraki), math.sin(sonraki)) * r;
+      final ara = sonraki - math.pi / 4;
+      final kontrol = m + Offset(math.cos(ara), math.sin(ara)) * ic;
+      yol.quadraticBezierTo(kontrol.dx, kontrol.dy, hedef.dx, hedef.dy);
     }
-
-    // Dönen ibre (alidade)
-    final tip = center + Offset(math.cos(angle), math.sin(angle)) * radius * 0.85;
-    final tail = center - Offset(math.cos(angle), math.sin(angle)) * radius * 0.35;
-    canvas.drawLine(tail, tip, gold);
-    canvas.drawCircle(center, 1.6, gold..style = PaintingStyle.fill);
+    yol.close();
+    canvas.drawPath(
+        yol,
+        Paint()
+          ..color = RythoColors.gold.withValues(alpha: 0.45)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.5));
+    canvas.drawPath(yol, Paint()..color = RythoColors.parchment);
   }
 
   @override
-  bool shouldRepaint(_AstrolabePainter old) => old.angle != angle;
+  bool shouldRepaint(_YorungePainter old) => old.t != t;
 }
 
 // `ZodiacRing` SİLİNDİ (KL-turu): dekoratif çemberdi — açı ağı yok, dokunma

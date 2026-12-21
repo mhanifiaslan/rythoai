@@ -578,6 +578,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get paywallChoosePlan => 'Paket seç';
 
   @override
+  String get paywallChangePlan => 'Planı değiştir';
+
+  @override
   String get restorePurchases => 'Satın alımları geri yükle';
 
   @override
@@ -1664,6 +1667,37 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get chatEmptyTitle => 'Rytho ile konuş';
+
+  @override
+  String get chatDayToday => 'Bugün';
+
+  @override
+  String get chatDayYesterday => 'Dün';
+
+  @override
+  String get chatListPrevious7Days => 'Son 7 gün';
+
+  @override
+  String get chatListEarlier => 'Daha önce';
+
+  @override
+  String get chatListEmptyBody =>
+      'Henüz bir konu yok. İlk sorunu yaz; konuşmaların burada durur, istediğinde kaldığın yerden sürdürürsün.';
+
+  @override
+  String get chatListRythoAsked => 'Rytho sordu · cevabını bekliyor';
+
+  @override
+  String get chatScrollToLatest => 'En yeni mesaja in';
+
+  @override
+  String get chatMessageOptions => 'Mesaj seçenekleri';
+
+  @override
+  String get chatCopy => 'Kopyala';
+
+  @override
+  String get chatCopied => 'Mesaj kopyalandı.';
 
   @override
   String get contactMatchSetting => 'Rehberimden arkadaş öner';
@@ -3155,6 +3189,39 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get chartOuterLoading => 'Dış halka yükleniyor…';
+
+  @override
+  String get chartInspectAction => 'İncele';
+
+  @override
+  String get chartZoomIn => 'Yakınlaştır';
+
+  @override
+  String get chartZoomOut => 'Uzaklaştır';
+
+  @override
+  String get chartZoomReset => 'Görünümü sıfırla';
+
+  @override
+  String get chartHintTitle => 'Çarkı nasıl okursun';
+
+  @override
+  String get chartHintTap =>
+      'Bir gezegene ya da açı çizgisine dokun: seçtiğin öne çıkar, ötekiler solar ve çarkın altında özeti görünür. Bir kez daha dokun: ayrıntısı açılır.';
+
+  @override
+  String get chartHintZoom =>
+      'İki parmakla ya da + ve − düğmeleriyle yakınlaştır; yakınken parmağınla sürükleyip gez.';
+
+  @override
+  String get chartHintReset =>
+      'Çift dokunuş ya da sıfırla düğmesi çarkı ilk hâline döndürür.';
+
+  @override
+  String get chartHintDismiss => 'Anladım';
+
+  @override
+  String get chartHintShow => 'Çark ipuçları';
 
   @override
   String get aspectSubjectSun => 'kimliğin';

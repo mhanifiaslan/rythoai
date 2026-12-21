@@ -579,6 +579,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get paywallChoosePlan => 'Choose a plan';
 
   @override
+  String get paywallChangePlan => 'Change plan';
+
+  @override
   String get restorePurchases => 'Restore purchases';
 
   @override
@@ -1709,6 +1712,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatEmptyTitle => 'Talk with Rytho';
+
+  @override
+  String get chatDayToday => 'Today';
+
+  @override
+  String get chatDayYesterday => 'Yesterday';
+
+  @override
+  String get chatListPrevious7Days => 'Previous 7 days';
+
+  @override
+  String get chatListEarlier => 'Earlier';
+
+  @override
+  String get chatListEmptyBody =>
+      'No topics yet. Ask your first question — your conversations wait here, so you can pick up right where you left off.';
+
+  @override
+  String get chatListRythoAsked => 'Rytho asked · waiting for your reply';
+
+  @override
+  String get chatScrollToLatest => 'Jump to latest';
+
+  @override
+  String get chatMessageOptions => 'Message options';
+
+  @override
+  String get chatCopy => 'Copy';
+
+  @override
+  String get chatCopied => 'Message copied.';
 
   @override
   String get contactMatchSetting => 'Suggest friends from my contacts';
@@ -3264,6 +3298,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chartOuterLoading => 'Loading the outer ring…';
+
+  @override
+  String get chartInspectAction => 'Inspect';
+
+  @override
+  String get chartZoomIn => 'Zoom in';
+
+  @override
+  String get chartZoomOut => 'Zoom out';
+
+  @override
+  String get chartZoomReset => 'Reset view';
+
+  @override
+  String get chartHintTitle => 'How to read the wheel';
+
+  @override
+  String get chartHintTap =>
+      'Tap a planet or an aspect line: your pick stands out, the rest fade and a summary appears below the wheel. Tap it again for the details.';
+
+  @override
+  String get chartHintZoom =>
+      'Pinch with two fingers or use the + and − buttons; when zoomed in, drag to look around.';
+
+  @override
+  String get chartHintReset =>
+      'Double-tap or the reset button returns the wheel to its starting view.';
+
+  @override
+  String get chartHintDismiss => 'Got it';
+
+  @override
+  String get chartHintShow => 'Wheel tips';
 
   @override
   String get aspectSubjectSun => 'your sense of self';

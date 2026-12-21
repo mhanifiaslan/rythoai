@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart'
     show HapticFeedback, PlatformException;
 import 'package:flutter_animate/flutter_animate.dart';
@@ -22,6 +23,7 @@ import '../../widgets/common.dart' show ErrorCard;
 import '../../widgets/cosmic_scaffold.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/motion.dart';
+import '../../widgets/sabit_eylem.dart';
 import '../../widgets/star_burst.dart';
 import '../profile/legal_page.dart';
 import 'bedel_rozeti.dart';
@@ -100,6 +102,16 @@ String? aylikEsdeger(StoreProduct yillik, String dil) {
   }
 }
 
+/// Planın görünen adı — plan kutusu ve sabit çubuk AYNI adı söylesin diye
+/// tek yerde (çubuk kutunun yerine geçmiyor, onu özetliyor).
+String planAdi(AppLocalizations l10n, Package package) =>
+    switch (package.packageType) {
+      PackageType.annual => l10n.planAnnual,
+      PackageType.weekly => l10n.planWeekly,
+      PackageType.monthly => l10n.planMonthly,
+      _ => package.storeProduct.title,
+    };
+
 /// Plan satırının fiyat cümlesi.
 ///
 /// Deneme süresi varsa "3 gün ücretsiz, sonra X" — mağaza kuralı gereği
@@ -156,6 +168,10 @@ String fiyatSatiri(
 class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   Package? _selected;
   bool _busy = false;
+
+  /// Plan kutularının yeri: sabit çubuktaki "Planı değiştir" oraya kaydırır
+  /// (düğme artık listenin dibinde değil, plan seçimi listede kaldı).
+  final _planlarAnahtari = GlobalKey();
   String? _error;
 
   /// Hata OLMAYAN mağaza cevabı — bugün yalnız onay bekleyen ödeme (U33).
@@ -485,8 +501,19 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
         ),
       ),
-      body: ListView(
-          padding: const EdgeInsets.only(bottom: RythoSpace.xxl),
+      // Gövde = kayan liste + ALTA SABİT satın alma çubuğu (2026-12-21).
+      // Düğme dokuz özellik satırının ve plan kutularının altındaydı;
+      // kaydırmayan kullanıcı onu hiç görmüyordu (sahip). Bkz.
+      // `widgets/sabit_eylem.dart`.
+      body: Column(children: [
+        Expanded(
+          child: ListView(
+          padding: const EdgeInsets.only(bottom: RythoSpace.lg),
+          // Bütün satırlar kurulur: liste kısa (yirmi kadar öğe) ama
+          // tembel kurulumda ekranın altındaki plan kutuları AĞAÇTA
+          // olmuyordu ve "Planı değiştir" onlara kaydıramıyordu (anahtarın
+          // bağlamı boş — küçük ekranda testle ölçüldü).
+          scrollCacheExtent: const ScrollCacheExtent.viewport(6),
           children: [
         if (widget.reason != null)
           GlassPanel(
@@ -575,14 +602,24 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(children: [
-                              Flexible(
-                                  child: Text(benefit.$2,
-                                      style: RythoText.body(14.5,
-                                          w: FontWeight.w700))),
-                              const SizedBox(width: RythoSpace.sm),
-                              BedelRozeti.ortak(benefit.$1, kucuk: true),
-                            ]),
+                            // `Wrap`: başlık sığarsa rozet yanında, sararsa
+                            // hemen altında solda. `Row` + `Flexible` iken iki
+                            // satıra saran başlıkta rozet satırın en sağına
+                            // kaçıyordu ("Yıl Haritası, İç mevsim ve Doğum
+                            // Heksagramı", simülatörde görüldü). Başlık düz
+                            // `Text` kalır: testler ve ekran okuyucu onu tek
+                            // metin olarak bulur.
+                            Wrap(
+                              spacing: RythoSpace.sm,
+                              runSpacing: RythoSpace.xxs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(benefit.$2,
+                                    style: RythoText.body(14.5,
+                                        w: FontWeight.w700)),
+                                BedelRozeti.ortak(benefit.$1, kucuk: true),
+                              ],
+                            ),
                             const SizedBox(height: RythoSpace.xxs),
                             Text(benefit.$3,
                                 style: RythoText.body(12.5,
@@ -613,7 +650,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             // göstermek kullanıcıya sahte bir karar sunar.
             final tekPlan = packages.length == 1;
             final aylik = _paket(packages, PackageType.monthly);
-            return Column(children: [
+            return Column(key: _planlarAnahtari, children: [
               for (final package in packages)
                 _PlanTile(
                   package: package,
@@ -627,61 +664,6 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             ]);
           },
         ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-                RythoSpace.lg, RythoSpace.sm, RythoSpace.lg, 0),
-            // Hata rengi TEK: `madder` (eski `magenta`, marka rengiydi —
-            // hata, davet rengiyle söylenmez).
-            child: Text(_error!,
-                style: RythoText.body(12.5, color: RythoColors.madder)),
-          ),
-        if (_bilgi != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: Text(_bilgi!,
-                style: RythoType.caption.copyWith(color: RythoColors.parchment)),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-              RythoSpace.lg, RythoSpace.lg, RythoSpace.lg, RythoSpace.sm),
-          child: GoldButton(
-            text: _selected == null
-                ? l10n.paywallChoosePlan
-                : l10n.paywallContinue,
-            busy: _busy,
-            onPressed: _selected == null ? null : _buy,
-          ),
-        ),
-        // Beklerken EKRANDA METİN.
-        //
-        // Ürünün en pahalı 15 saniyesi 22 piksellik bir halkaya emanetti
-        // (`AstrolabeSpinner`): kullanıcı ne olup bittiğini bilmiyordu ve
-        // "bitti mi, takıldı mı" sorusunu ekran cevaplamıyordu. Onuncu
-        // saniyede metin SERTLEŞİYOR ve çıkış yolu açılıyor — ama meşguliyet
-        // düşmüyor, yani düğme yeniden basılabilir hale GELMİYOR.
-        if (_busy)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-                RythoSpace.xl, RythoSpace.xs, RythoSpace.xl, 0),
-            child: Text(
-              _uzunSuruyor ? l10n.purchaseWaitingLong : l10n.purchaseWaitingStore,
-              style: RythoText.body(12.5, color: RythoColors.parchmentDim),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        // Bekleyiş uzarsa ÇIKIŞ — ekrandan, meşguliyetten değil. Sonucu
-        // kalıcı toplayıcı yakaladığı için buradan çıkmak satın almayı
-        // kaybettirmiyor; eskiden bu düğme `_mesguliyet(false)` çağırıp
-        // ikinci satın almanın kapısını açıyordu.
-        if (_uzunSuruyor)
-          Center(
-            child: TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l10n.purchaseLeaveScreen,
-                  style: RythoText.label(12.5, color: RythoColors.goldBright)),
-            ),
-          ),
         Center(
           child: TextButton(
             onPressed: _busy ? null : _restore,
@@ -746,8 +728,105 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           ),
         ])),
       ]),
+        ),
+        _satinAlmaCubugu(l10n, offerings.value ?? const <Package>[]),
+      ]),
       ),
     );
+  }
+
+  /// Alta sabit satın alma çubuğu: seçili planın ADI ve FİYATI, düğme,
+  /// ödeme sırasındaki hata ve bekleme metinleri.
+  ///
+  /// Fiyat düğmenin hemen üstünde ŞART: plan kutuları artık ekran dışında
+  /// kalabiliyor, ve mağaza kuralı faturalanacak tutarın satın alma
+  /// düğmesinin yanında açıkça görünmesini istiyor — fiyatsız sabit düğme
+  /// kullanıcıya neye bastığını söylemezdi. Hata ve bekleme metinleri de
+  /// buraya taşındı: düğmeye listenin tepesindeyken basılabiliyor, listede
+  /// kalsalardı ekran dışında çizilirlerdi.
+  Widget _satinAlmaCubugu(AppLocalizations l10n, List<Package> paketler) {
+    final secili = _selected;
+    return SabitEylemCubugu(children: [
+      if (secili != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: RythoSpace.sm),
+          child: Row(children: [
+            Expanded(
+              child: Text(
+                '${planAdi(l10n, secili)} · '
+                '${fiyatSatiri(l10n, secili.storeProduct, secili.packageType)}',
+                style: RythoText.body(13, color: RythoColors.parchment),
+              ),
+            ),
+            // Tek planda değiştirilecek bir şey yok (radyo düğmesi de yok).
+            if (paketler.length > 1)
+              TextButton(
+                onPressed: _busy ? null : _planlaraKaydir,
+                child: Text(l10n.paywallChangePlan,
+                    style: RythoText.label(12.5,
+                        color: RythoColors.goldBright)),
+              ),
+          ]),
+        ),
+      if (_error != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: RythoSpace.sm),
+          // Hata rengi TEK: `madder` (eski `magenta`, marka rengiydi —
+          // hata, davet rengiyle söylenmez).
+          child: Text(_error!,
+              style: RythoText.body(12.5, color: RythoColors.madder)),
+        ),
+      if (_bilgi != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: RythoSpace.sm),
+          child: Text(_bilgi!,
+              style: RythoType.caption.copyWith(color: RythoColors.parchment)),
+        ),
+      GoldButton(
+        text: secili == null ? l10n.paywallChoosePlan : l10n.paywallContinue,
+        busy: _busy,
+        onPressed: secili == null ? null : _buy,
+      ),
+      // Beklerken EKRANDA METİN.
+      //
+      // Ürünün en pahalı 15 saniyesi 22 piksellik bir halkaya emanetti
+      // (`AstrolabeSpinner`): kullanıcı ne olup bittiğini bilmiyordu ve
+      // "bitti mi, takıldı mı" sorusunu ekran cevaplamıyordu. Onuncu
+      // saniyede metin SERTLEŞİYOR ve çıkış yolu açılıyor — ama meşguliyet
+      // düşmüyor, yani düğme yeniden basılabilir hale GELMİYOR.
+      if (_busy)
+        Padding(
+          padding: const EdgeInsets.only(top: RythoSpace.sm),
+          child: Text(
+            _uzunSuruyor ? l10n.purchaseWaitingLong : l10n.purchaseWaitingStore,
+            style: RythoText.body(12.5, color: RythoColors.parchmentDim),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      // Bekleyiş uzarsa ÇIKIŞ — ekrandan, meşguliyetten değil. Sonucu
+      // kalıcı toplayıcı yakaladığı için buradan çıkmak satın almayı
+      // kaybettirmiyor; eskiden bu düğme `_mesguliyet(false)` çağırıp
+      // ikinci satın almanın kapısını açıyordu.
+      if (_uzunSuruyor)
+        Center(
+          child: TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.purchaseLeaveScreen,
+                style: RythoText.label(12.5, color: RythoColors.goldBright)),
+          ),
+        ),
+    ]);
+  }
+
+  /// "Planı değiştir": plan kutularını görünür alana getirir. Hareket
+  /// azaltmada atlayarak (`ensureVisible` sıfır süreyi kabul eder).
+  void _planlaraKaydir() {
+    final hedef = _planlarAnahtari.currentContext;
+    if (hedef == null) return;
+    Scrollable.ensureVisible(hedef,
+        alignment: 0.1,
+        duration: kapili(context, RythoMotion.slower),
+        curve: RythoMotion.enter);
   }
 
   static Package? _paket(List<Package> packages, PackageType tur) {
@@ -808,12 +887,7 @@ class _PlanTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final product = package.storeProduct;
     final l10n = AppLocalizations.of(context);
-    final title = switch (package.packageType) {
-      PackageType.annual => l10n.planAnnual,
-      PackageType.weekly => l10n.planWeekly,
-      PackageType.monthly => l10n.planMonthly,
-      _ => product.title,
-    };
+    final title = planAdi(l10n, package);
     // Rozet YALNIZ ölçülmüşse: "EN İYİ DEĞER" eski sabit rozeti yıllığa
     // koşulsuz basılıyordu — fiyatlar ne derse desin (K8 ile gitti).
     final tasarruf = _isAnnual && aylik != null

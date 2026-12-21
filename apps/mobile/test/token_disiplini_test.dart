@@ -66,7 +66,6 @@ const _stilTavani = <String, int>{
   'lib/features/auth/force_update_screen.dart': 1,
   'lib/features/friends/reaction_sheet.dart': 1,
   'lib/features/onboarding/onboarding_wizard.dart': 2,
-  'lib/features/profile/diary_screen.dart': 1,
   'lib/features/sky/sign_story_screen.dart': 1,
   'lib/theme/rytho_theme.dart': 2, // rol tanımları
   'lib/widgets/big_three_reveal.dart': 1,
@@ -111,16 +110,17 @@ void main() {
   _cirCir('renk', _renkLiteral, _renkTavani);
   _cirCir('ham TextStyle', _hamStil, _stilTavani);
 
-  test('yazı boyu literali toplamı ölçülen tavanı aşmaz (358)', () {
+  test('yazı boyu literali toplamı ölçülen tavanı aşmaz (345)', () {
     // Dosya başına değil toplam: 58 dosyaya yayılmış ve `RythoType`
     // rollerine göç dosya dosya değil satır satır ilerliyor.
     var toplam = 0;
     for (final yol in _dartDosyalari()) {
       toplam += _yaziLiteral.allMatches(_yorumsuz(yol)).length;
     }
-    expect(toplam, lessThanOrEqualTo(358));
-    // Bayatlık: düştüyse tavan iner.
-    expect(toplam, greaterThanOrEqualTo(340),
-        reason: 'tavan 358 iken ölçüm $toplam — tavanı indir');
+    expect(toplam, lessThanOrEqualTo(345));
+    // Bayatlık: düştüyse tavan iner. 358 → 345: 2026-12-21'de, 59 arayüz
+    // turu birleştikten sonra ölçüldü.
+    expect(toplam, greaterThanOrEqualTo(327),
+        reason: 'tavan 345 iken ölçüm $toplam — tavanı indir');
   });
 }

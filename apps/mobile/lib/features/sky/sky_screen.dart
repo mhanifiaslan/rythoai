@@ -697,11 +697,20 @@ class _DiscoveryRingPainter extends CustomPainter {
 /// "bilinmiyor" için başlık bugünküyle BİREBİR aynı — aboneye satış hapı,
 /// bilinmezken de bir şey çizilmez (bekçi: `plus_davet_test`).
 ///
+/// ÇERÇEVESİZ (sahip, 2026-12-21): 2026-12-20'nin karşılama KARTI ekranın
+/// üst ~220 pt'sini kaplıyordu ve sahip "fazla alan kaplıyor, çerçeveli
+/// kart" dedi — uygulama başlıkları zeminin üstünde çerçevesiz durur. Aynı
+/// içerik tek satırda: solda avatar, ortada selam + ad + hesap hapları,
+/// sağda günlük. 12-20'nin itirazı ("dar ve sıkışık": ad 18 px'e kısılıp
+/// tek satıra sıkıştırılıyordu) geri gelmesin diye ad 24 px, iki satıra
+/// kadar sarar; haplar adın ALTINDA kendi satırında kalır.
+///
 /// Günlük düğmesi BURADA (K7 cihazda geri alındı, 2026-10-14): okumanın
 /// altındaki satır ekranın çok altında kalıyor ve görünmüyordu — sahip
 /// kendi cihazında ölçtü. Sağ üst köşe ekranın hiç kaymayan noktası.
-/// İkon-tek yüzeyin "neye gittiği" sorunu etiketle çözüldü: ekran
-/// okuyucuya adı (`semanticLabel`), uzun basışta ipucu (`Tooltip`).
+/// 2026-12-21'den beri altın halkalı ve ADIYLA ([_GunlukDugmesi]): sahip
+/// "günlük biraz daha öne çıkarılabilir" dedi; ikon-tek cam kare kartın
+/// ışığında kayboluyordu.
 class _Header extends ConsumerWidget {
   const _Header({
     required this.greeting,
@@ -721,107 +730,140 @@ class _Header extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final hapVar = ref.watch(plusHapGorunurProvider);
-    // Karşılama kartı (sahip kararı 2026-12-20, "C"; sahibin sözü "çok dar
-    // ve sıkışık"): selam, ad, Rytho+, kredi ve günlük önceden TEK
-    // satırdaydı — ad 18 px ve tek satıra kısılıyordu (`maxLines: 1`),
-    // Rytho+ hapı 360 dp altında tek glife iniyordu. Kartta ad kendi
-    // satırında büyür (iki satıra sarar), hesap durumu altta kendi
-    // satırında durur.
-    return GlassPanel(
-      margin: const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
-      padding: const EdgeInsets.all(RythoSpace.lg),
-      vurgu: RythoColors.magenta,
-      // İkinci ton (2026-12-20): kartlar aynı iki tonlu ışığı konuşur.
-      // Işıklı köşede yalnız günlük düğmesi var. Metin ışığın İÇİNE de
-      // düşer: iki satıra saran uzun ad sağ üst köşeye ~105 px yaklaşıyor
-      // (1,3 ölçekte ~110; ölçüldü 2026-12-20), ışık 124 px'e kadar
-      // sürüyor. Ad parşömen renginde ve bu çift `KartTemasi.iliskiler`
-      // ile aynı (magenta → mor); o tema `kontrast_test`te parşömen için
-      // köşeden 76 px ve ötesinde ölçülüyor (en kötü 11,28:1).
-      ikinciVurgu: RythoColors.violet,
-      vurguKosesi: Alignment.topRight,
-      child: Column(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: RythoSpace.lg),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            // Avatar dokunulabilir (U1): Profil sekmesine götürür — en
-            // tanıdık desen (üstteki avatar = profil kapısı). İkon-tek
-            // yüzey: ekran okuyucu sekmenin adını duyar.
-            Pressable(
-              onTap: onAvatarTap,
-              semanticLabel: l10n.tabProfile,
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RythoColors.primaryGradient,
-                ),
-                child: CircleAvatar(
-                  radius: 25,
-                  backgroundColor: RythoColors.inkLight,
-                  backgroundImage:
-                      photoUrl != null ? NetworkImage(photoUrl!) : null,
-                  child: photoUrl == null
-                      ? Text('☽', style: RythoText.display(20))
-                      : null,
-                ),
+          // Avatar dokunulabilir (U1): Profil sekmesine götürür — en
+          // tanıdık desen (üstteki avatar = profil kapısı). İkon-tek
+          // yüzey: ekran okuyucu sekmenin adını duyar.
+          Pressable(
+            onTap: onAvatarTap,
+            semanticLabel: l10n.tabProfile,
+            child: Container(
+              padding: const EdgeInsets.all(RythoSpace.xxs),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RythoColors.primaryGradient,
+              ),
+              child: CircleAvatar(
+                radius: _kAvatarYaricapi,
+                backgroundColor: RythoColors.inkLight,
+                backgroundImage:
+                    photoUrl != null ? NetworkImage(photoUrl!) : null,
+                child: photoUrl == null
+                    ? Text('☽', style: RythoText.display(20))
+                    : null,
               ),
             ),
-            const Spacer(),
-            // Günlüğüm kartın sağ üst köşesinde: ekranın en sabit yeri
-            // (sahip, 2026-10-16) kart içinde de aynı köşe. Dolu degrade
-            // değil cam düğme — kartın kendisi zaten ışıklı, ikinci bir
-            // parlak yüzey göz için yarışırdı.
-            Tooltip(
-              message: l10n.diaryTitle,
-              child: Pressable(
-                semanticLabel: l10n.diaryTitle,
-                onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const DiaryScreen())),
-                child: Container(
-                  width: _kGunlukDugmesi,
-                  height: _kGunlukDugmesi,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.07),
-                    borderRadius: BorderRadius.circular(RythoRadius.md),
-                    border:
-                        Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                  ),
-                  child: const RythoIkonu(RythoIkon.gunluk,
-                      boyut: 22, renk: RythoColors.parchment),
-                ),
-              ),
-            ),
-          ]),
-          const SizedBox(height: RythoSpace.md),
-          Text(greeting, style: RythoType.caption),
-          Text(name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: RythoText.display(28, w: FontWeight.w600)),
-          const SizedBox(height: RythoSpace.md),
-          // Hesap durumu kendi satırında. `Wrap`: büyük yazı ölçeğinde iki
-          // hap yan yana sığmazsa alt satıra geçer, taşmaz.
-          Wrap(
-            spacing: RythoSpace.sm,
-            runSpacing: RythoSpace.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (hapVar) const PlusUstHap(),
-              // Bakiye hapı (U1): ekonomi ana ekranda her an görünür;
-              // dokununca mağaza açılır (Duolingo mücevher sayacı modeli).
-              const TokenChip(),
-            ],
           ),
+          const SizedBox(width: RythoSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(greeting, style: RythoType.caption),
+                Text(name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: RythoText.display(24, w: FontWeight.w600)),
+                const SizedBox(height: RythoSpace.sm),
+                // Hesap durumu kendi satırında. `Wrap`: büyük yazı
+                // ölçeğinde iki hap yan yana sığmazsa alt satıra geçer.
+                Wrap(
+                  spacing: RythoSpace.sm,
+                  runSpacing: RythoSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (hapVar) const PlusUstHap(),
+                    // Bakiye hapı (U1): ekonomi ana ekranda her an
+                    // görünür; dokununca mağaza açılır.
+                    const TokenChip(),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: RythoSpace.sm),
+          const _GunlukDugmesi(),
         ],
       ),
     );
   }
 }
 
-/// Günlük düğmesinin kenarı: 44'lük dokunma tabanının üstünde.
-const double _kGunlukDugmesi = 46;
+/// Avatarın yarıçapı: halkayla 52 pt — selam + ad satırlarının boyu.
+const double _kAvatarYaricapi = 24;
+
+/// Günlük düğmesinin dairesi: 44'lük dokunma tabanının üstünde.
+const double _kGunlukDugmesi = 48;
+
+/// Günlüğün kapısı: altın halkalı daire + altında adı.
+///
+/// NEDEN adıyla: K7'nin asıl itirazı "neye gittiği belli değil"di
+/// (2026-10-14) ve o gün etiketle (`Tooltip` + `semanticLabel`) çözülmüştü —
+/// ama ipucu yalnız uzun basışta görünür. Hikâye halkası gibi altına
+/// yazılan ad, düğmeyi ilk bakışta okunur yapıyor. Altın, uygulamada
+/// "senin için ayrılmış" vurgusu (bugünün tarihi, seri rozeti) — günlük
+/// kullanıcının kendi yazdığı tek yüzey.
+///
+/// Ad tek satır ve kendi genişliğinde: 1,3 yazı ölçeğinde "My Journal"
+/// ~80 pt; adın sütunu `Expanded` olduğu için daralan ad olur, düğme değil.
+class _GunlukDugmesi extends StatelessWidget {
+  const _GunlukDugmesi();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.diaryTitle,
+      child: Pressable(
+        semanticLabel: l10n.diaryTitle,
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const DiaryScreen())),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: _kGunlukDugmesi,
+              height: _kGunlukDugmesi,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: RythoColors.gold.withValues(alpha: 0.1),
+                border: Border.all(
+                    color: RythoColors.gold.withValues(alpha: 0.55),
+                    width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: RythoColors.gold.withValues(alpha: 0.22),
+                    blurRadius: 18,
+                  ),
+                ],
+              ),
+              child: const RythoIkonu(RythoIkon.gunluk,
+                  boyut: 22, renk: RythoColors.gold),
+            ),
+            const SizedBox(height: RythoSpace.xs),
+            // Ad düğmenin içinde: ekran okuyucu onu `semanticLabel` ile
+            // zaten duyuyor, ikinci kez okunmasın.
+            ExcludeSemantics(
+              child: Text(
+                l10n.diaryTitle,
+                maxLines: 1,
+                style: RythoType.caption.copyWith(
+                  color: RythoColors.gold,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _SignalsSection extends ConsumerStatefulWidget {
   const _SignalsSection();
@@ -1138,7 +1180,9 @@ class _SignalCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  KartAmblemi(kartTemasi),
+                  // Kompakt amblem (2026-12-21, "daha slim"): yanındaki
+                  // iki satırın boyunda; 56'lık amblem üst satırı uzatıyordu.
+                  KartAmblemi(kartTemasi, taban: kKompaktAmblemBoyu),
                   const SizedBox(width: RythoSpace.sm),
                   // Tema adı ve zamanlama ALT ALTA: yan yana iken dar kartta
                   // zamanlama iki satıra kırpılıyordu (`maxLines: 2`, sessiz).

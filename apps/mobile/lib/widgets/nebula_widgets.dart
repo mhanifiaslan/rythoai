@@ -247,15 +247,18 @@ class _TypingDotsState extends State<TypingDots>
     } else if (!_controller.isAnimating) {
       _controller.repeat();
     }
-    // Rytho balonuyla AYNI kap (K5: metin/işaret taşıyan dolu yüzey →
-    // `ctaGradient`; köşeler `card`/`xs`, balonla birebir — eski 20/6
-    // literalleri balonun 22/4'ünden ayrışmıştı).
+    // Rytho balonuyla AYNI kap: kalkık yüzey + cam kontur, köşeler
+    // `card`/`xs` (kuyruk sol altta, avatarın yanında). Noktalar cevaba
+    // dönüşüyor (morph); kap balondan ayrışırsa dönüşüm renk sıçratır.
+    // Sohbet turu 2026-12-21: Rytho balonu doygun degradeden sakin koyu
+    // yüzeye geçti, noktalar onunla birlikte.
     return Container(
       padding: const EdgeInsets.symmetric(
           horizontal: RythoSpace.lg, vertical: RythoSpace.md),
-      decoration: const BoxDecoration(
-        gradient: RythoColors.ctaGradient,
-        borderRadius: BorderRadius.only(
+      decoration: BoxDecoration(
+        gradient: RythoColors.yuzeyDegrade,
+        border: Border.all(color: RythoColors.glassStroke),
+        borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(RythoRadius.card),
           topRight: Radius.circular(RythoRadius.card),
           bottomLeft: Radius.circular(RythoRadius.xs),
@@ -274,7 +277,8 @@ class _TypingDotsState extends State<TypingDots>
                         (0.5 +
                             0.5 *
                                 _wave(_controller.value, i)),
-                child: const CircleAvatar(radius: 3.4, backgroundColor: Colors.white),
+                child: const CircleAvatar(
+                    radius: 3.4, backgroundColor: RythoColors.lilac),
               ),
             ),
         ]),
@@ -327,23 +331,32 @@ class StreakBadge extends StatelessWidget {
 /// zamanla ayrışırdı. Seçili hâl degrade DEĞİL — degrade ve glow eyleme
 /// ait (bkz. `login_hierarchy_test`); çip bir DURUM gösterir, ince lila
 /// kontur + hafif dolgu yeter.
+///
+/// [ince]: sohbetin giriş kutusu üstündeki şerit. Orada çipler mesaj
+/// alanından yer çalıyor ve giriş kutusuyla yarışıyordu (sahip,
+/// 2026-12-21: "daha pratik"); dikey dolgu iner, görünüm aynı kalır —
+/// ikinci bir çip bileşeni doğmasın diye bayrak.
 class SuggestionChip extends StatelessWidget {
   const SuggestionChip({
     super.key,
     required this.text,
     required this.onTap,
     this.selected = false,
+    this.ince = false,
   });
   final String text;
   final VoidCallback onTap;
   final bool selected;
+  final bool ince;
 
   @override
   Widget build(BuildContext context) {
     return Pressable(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: EdgeInsets.symmetric(
+            horizontal: ince ? RythoSpace.md : 14,
+            vertical: ince ? RythoSpace.xs + RythoSpace.xxs : 8),
         decoration: BoxDecoration(
           color: selected
               ? RythoColors.lilac.withValues(alpha: 0.18)

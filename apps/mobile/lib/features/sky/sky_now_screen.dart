@@ -44,6 +44,7 @@ import '../../widgets/cosmic_scaffold.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/nebula_widgets.dart' show InfoChip, Pressable;
 import '../atlas/atlas_detail_screens.dart' show showAspectSheet;
+import '../atlas/harita_karti.dart' show InceleHapi;
 import '../atlas/chart_inspector_screen.dart'
     show ChartInspectorMode, ChartInspectorScreen, aspectSheetMap, kCarkTavani;
 
@@ -148,6 +149,10 @@ class _Govde extends StatelessWidget {
                   data: veri,
                   size: math.min(kisit.maxWidth, kCarkTavani),
                   interactive: false,
+                  // Düz koyu plaka: kartın eğimli `yuzeyDegrade` zemininde
+                  // ev numaraları 4,5:1'in altına iniyordu (ölçüm
+                  // `harita_karti.dart` / `kCarkZemini`).
+                  zemin: true,
                   onTap: incelemeyiAc,
                 ),
               );
@@ -158,13 +163,14 @@ class _Govde extends StatelessWidget {
                   style: RythoText.body(11,
                       color: RythoColors.parchmentDim, height: 1.4)),
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: incelemeyiAc,
-                icon: const Icon(Icons.open_in_full_rounded, size: 15),
-                label: Text(l10n.chartExpandTooltip,
-                    style: RythoText.label(11, color: RythoColors.goldBright)),
+            // Görünür fiil: küçük altın metin bağlantısı yerine Atlas
+            // kartıyla AYNI "İncele" hapı.
+            Padding(
+              padding: const EdgeInsets.only(
+                  top: RythoSpace.xs, bottom: RythoSpace.xs),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: InceleHapi(onTap: incelemeyiAc),
               ),
             ),
           ]),

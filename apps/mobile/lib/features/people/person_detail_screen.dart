@@ -339,6 +339,9 @@ class _HaritaBolumu extends StatelessWidget {
             filter: _kCarkFiltre,
             maxOrb: _kCarkOrb,
             showMinors: _kCarkMinor,
+            // Düz koyu plaka: Atlas ve Şu an gökyüzü çarkıyla aynı netlik
+            // (bkz. `kCarkZemini`).
+            zemin: true,
             onTap: incelemeyiAc,
           ),
         ),

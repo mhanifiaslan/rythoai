@@ -152,7 +152,8 @@ abstract final class RythoMotion {
   /// Kutlama/rozet belirmesi (`StreakBadge`, `PlusLockedCard` tek atış).
   static const celebrate = Duration(milliseconds: 400);
 
-  /// Usturlap tam tur (`AstrolabeSpinner`).
+  /// Yükleme yörüngesinin bir döngüsü (`AstrolabeSpinner`): dış gezegen 2,
+  /// iç ay 3 tur — döngü dikişsiz kapanır.
   static const spinnerTur = Duration(seconds: 4);
 
   /// Yıldız alanı tam tur (`CosmicScaffold`).
