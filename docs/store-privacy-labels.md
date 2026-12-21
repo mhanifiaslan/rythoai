@@ -77,8 +77,8 @@ verinin nerede toplandığı yazıyor; beyanı değiştirmeden önce o dosyaya b
 - **Cihaz konumu.** Hiçbir konum izni istenmiyor, cihaz konumu okunmuyor.
   Saat dilimi cihazın bildirdiği IANA adıdır (`Europe/Istanbul`), koordinat
   değildir. Tek istisna, kullanıcının Profil'de kendisinin seçtiği
-  "Yaşadığın şehir" (isteğe bağlı, §1 tablosu); mağazada "yaklaşık konum"
-  sayılıp sayılmayacağı §3 sonundaki sahip kararında.
+  "Yaşadığın şehir" (isteğe bağlı, §1 tablosu); mağazada "konum" değil
+  "diğer bilgi" olarak beyan edilir (sahip kararı 2026-12-21, §3 sonu).
 - **Ortak bağlantısı tıklaması.** Yalnız kod başına gün sayacı artar
   (`partnerCodes/{KOD}/clicks/{gün}` → `count`; `partner_service.record_click`
   yalnız kodu alır). IP, tarayıcı bilgisi, çerez ya da kimlik yazılmaz;
@@ -137,7 +137,6 @@ Her madde için "Bu veriyi topluyor musunuz?" → aşağıdaki gibi işaretleyin
 |---|---|---|
 | Contact Info | Email Address, Name | App Functionality |
 | Contact Info | Phone Number — isteğe bağlı; numara Firebase Auth'ta, Firestore'da yalnız SHA-256 özeti ve doğrulama denemelerinde ülke kodu + operatör öneki (§1) | App Functionality |
-| Location | Coarse Location — yaşanan şehir, kullanıcı seçer, isteğe bağlı (§1). **⚠️ §3 sonundaki SAHİP KARARI'na bağlı:** (B) seçilirse bu satır silinir, şehir "Other Data"ya girer | App Functionality |
 | Sensitive Info | *(bkz. not)* | App Functionality |
 | User Content | Photos or Videos — kullanıcının yüklediği profil fotoğrafı (`avatar_editor.dart` → Storage `avatars/{uid}/avatar.png`); yüz okuma görüntüsü DEĞİL, o cihazdan çıkmaz | App Functionality |
 | User Content | Customer Support — uygulama içi geri bildirim (`feedback`, §1) | App Functionality |
@@ -147,7 +146,7 @@ Her madde için "Bu veriyi topluyor musunuz?" → aşağıdaki gibi işaretleyin
 | Usage Data | Product Interaction — Analytics olayları; yapay zeka kullanım kaydı (`usageEvents`, uid'li) | Analytics |
 | Diagnostics | Other Diagnostic Data — telefon doğrulama denemeleri (`phoneAttempts`, uid'li; §1) | App Functionality |
 | Purchases | Purchase History — abonelik durumu ve kredi paketi satın almaları (`private/subscription`, cüzdan defteri, `revenueEvents`), ortaklık atfı ve hakediş kaydı (`private/attribution`, `partnerQualifications`) | App Functionality |
-| Other Data | Doğum tarihi/saati/yeri, cinsiyet, eklenen kişilerin doğum verisi ve yakınlık türü, arkadaşla ortak harita ölçümleri ve okumaları (çift önbelleği), arkadaşlıklar, hazır tepkiler, günlük seri, şikâyet ve engelleme kayıtları, saat dilimi, dil | App Functionality, Personalization |
+| Other Data | Doğum tarihi/saati/yeri, yaşadığın şehir (isteğe bağlı, kullanıcı seçer; §1), cinsiyet, eklenen kişilerin doğum verisi ve yakınlık türü, arkadaşla ortak harita ölçümleri ve okumaları (çift önbelleği), arkadaşlıklar, hazır tepkiler, günlük seri, şikâyet ve engelleme kayıtları, saat dilimi, dil | App Functionality, Personalization |
 
 > **Sahip kararı (2026-12-21, E13): üç veri App Privacy'ye EKLENDİ** —
 > yüklenen profil fotoğrafı (User Content → Photos or Videos), isteğe
@@ -210,8 +209,7 @@ Her madde için "Bu veriyi topluyor musunuz?" → aşağıdaki gibi işaretleyin
 | Personal info | Name | Evet | Hayır | Evet | Uygulama işlevi |
 | Personal info | Email address | Evet | Hayır | Evet | Uygulama işlevi, hesap yönetimi |
 | Personal info | User IDs | Evet | Hayır | Evet | Uygulama işlevi |
-| Personal info | Other info (doğum verisi, cinsiyet, saat dilimi, dil; eklenen kişilerin doğum verisi ve yakınlık türü; arkadaşla ortak harita ölçümleri ve okumaları — §1 "Arkadaşla ortak harita verisi") | Evet | Hayır | Evet | Uygulama işlevi, kişiselleştirme |
-| Location | Approximate location (yaşanan şehir — kullanıcı seçer, isteğe bağlı; §1). **⚠️ aşağıdaki SAHİP KARARI'na bağlı:** (B) seçilirse bu satır silinir, şehir "Other info"ya girer | Evet | Hayır | Hayır | Uygulama işlevi |
+| Personal info | Other info (doğum verisi, yaşadığın şehir — isteğe bağlı, kullanıcı seçer, §1; cinsiyet, saat dilimi, dil; eklenen kişilerin doğum verisi ve yakınlık türü; arkadaşla ortak harita ölçümleri ve okumaları — §1 "Arkadaşla ortak harita verisi") | Evet | Hayır | Evet | Uygulama işlevi, kişiselleştirme |
 | Messages | Other in-app messages (sohbet mesajları; I Ching sorusu — düz metni saklanmaz, Gemini'ye gider, §1) | Evet | **Evet** (Google — Gemini) | Hayır | Uygulama işlevi |
 | Contacts | Contacts (rehber numaralarının SHA-256 özetleri; isteğe bağlı, varsayılan KAPALI) — "Geçici olarak işleniyor mu?" sorusuna **Evet**: özetler eşleşme isteğinde işlenip atılır (`api/contacts.py` `match`). Play geçici işlenen veriyi de formda istiyor, mağaza sayfasında göstermiyor | Evet | Hayır | Hayır | Uygulama işlevi |
 | App activity | App interactions | Evet | Hayır | Hayır | Analitik |
@@ -244,23 +242,19 @@ Her madde için "Bu veriyi topluyor musunuz?" → aşağıdaki gibi işaretleyin
 > Fazla beyan serbest olduğu için o iki satır olduğu gibi bırakıldı;
 > sahip isterse yeniden bakar.
 
-> ⚠️ SAHİP KARARI (2026-12-21): **Yaşanan şehir mağazada "konum" mu?**
-> Play "Approximate location"ı "kullanıcının ya da cihazın en az 3 km²'lik
+> **Sahip kararı (2026-12-21): yaşanan şehir "konum" DEĞİL, Play'de
+> Personal info → Other info, Apple'da Other Data** (doğum şehriyle
+> birlikte). Sahibin gerekçesi: anlık konum alınmıyor, haritalardaki konum
+> bilgisi gibi değil; alan kullanıcının elle seçtiği bir şehir adı, cihaz
+> konumu okunmuyor, konum izni yok (§1). Bilinen bedel, kayıt için: Play
+> "Approximate location"ı "kullanıcının ya da cihazın en az 3 km²'lik
 > fiziksel konumu, örneğin kullanıcının bulunduğu şehir" diye tanımlıyor
-> (answer 10787469); Apple "Coarse Location"ı "kullanıcının ya da cihazın
-> konumunu üç ondalıklı enlem-boylamdan düşük çözünürlükle anlatan bilgi"
-> diye (app-privacy-details). Alan kullanıcının elle seçtiği "Yaşadığın
-> şehir"; cihaz konumu okunmuyor, konum izni yok (§1). **(A)** Play →
-> Location → Approximate location, Apple → Location → Coarse Location
-> (isteğe bağlı, Uygulama işlevi, paylaşım yok). **(B)** Play → Personal
-> info → Other info ve Apple → Other Data, doğum şehriyle birlikte.
-> **Öneri: A** — Play'in kendi örneği alanın adına birebir uyuyor ve fazla
-> beyan serbest, eksik beyan değil. A'nın bedeli: mağaza sayfasında
-> "Konum" görünür ve gizlilik politikasının j) maddesindeki "Konum
-> bilginiz alınmaz" cümlesi (cihaz konumunu kastediyor) okuyanı
-> yanıltabilir; o cümleye dokunmak hukuk metni değişikliğidir, ayrıca
-> sorulur. Karar verilene dek §2 ve §3 tabloları A'yı gösteriyor, satırlar
-> işaretli.
+> (answer 10787469), Apple "Coarse Location"ı konumu düşük çözünürlükle
+> anlatan bilgi diye (app-privacy-details); iki tanım bu alanı da
+> kapsayabilir. Google ya da Apple "konum" olarak beyan edilmesini isterse
+> o gün §2 ve §3'e Location satırı eklenir. Gizlilik politikasının j)
+> maddesindeki "Konum bilginiz alınmaz" cümlesi bu kararla tutarlı
+> kalıyor (cihaz konumunu anlatıyor), dokunulmadı.
 
 > **Reklam Kimliği (AD_ID) beyanı: HAYIR (2026-09-18).** Play Console'un
 > "Reklam Kimliği" formu kapalı testi durdurmuştu: paket
@@ -389,7 +383,7 @@ Bu dosya kodun aynası. Aşağıdakilerden biri değişirse beyanı güncelleyin
   `face_segmentation.dart` modeli cihazda çalıştırıyor
 - `apps/mobile/lib/features/profile/legal_texts.dart` — gizlilik politikası
 - `apps/mobile/lib/features/profile/residence_dialog.dart` + `backend/api/reports.py`
-  `solar_return` — yaşanan şehir (konum beyanı)
+  `solar_return` — yaşanan şehir (Other info / Other Data beyanı)
 - `backend/services/synastry_service.py` + `services/account_service.py` —
   arkadaş çifti önbelleği (`pairUids`) ve silinmesi
 - `backend/services/phone_service.py` `record_attempt`,
