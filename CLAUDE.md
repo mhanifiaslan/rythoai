@@ -276,11 +276,17 @@ açılmadan eşik yazmak, 57 bozuksa bütün Android kullanıcılarını bozuk
 pakete kilitler; önce cihazda bakılır), adım 10 Veri güvenliği.
 Console'da yeni uyarı: satıcı (trader) durumu beyanı, son gün **1 Şubat
 2027** (Play Console Yardım, "Trader status declaration"; okundu
-2026-12-21). Karar sahibin: AEA/Birleşik Krallık'ta dağıtım + abonelik
-= büyük olasılıkla tacir (bireysel hesapta telefon VE adres Play'de
-herkese görünür, 1 Mart 2027'den); o bölgelerden çekilirse tacir
-olmayan beyanı mümkün. Yanlış "tacir değil" beyanı küresel kaldırma
-nedeni.
+2026-12-21). → **BEYAN EDİLDİ (sahip, 2026-12-21): "Tacir olmayan"**
+(Console'da ölçüldü, uyarı kalktı). Gerekçe: Play'de yalnız açık test,
+yalnız Türkiye (kapalı test boş, üretim kapalı); Google AEA/Birleşik
+Krallık'ta dağıtmayana bunu izin veriyor. ⚠️ Tacir olmayan beyanında da
+yasal ad, ödeme profilindeki adres ve e-posta "Uygulama desteği"nde
+dünya genelinde gösteriliyor (formun kendi metni; tacir farkı telefon
+numarası ve AEA/BK'ya özel alanlar). **Sahip kararı:** uygulama önce
+Türkiye'de olgunlaşır; AEA ya da Birleşik Krallık dağıtıma açılmadan
+ÖNCE beyan "tacir"e çevrilir (büyük olasılıkla şirket üzerinden) —
+o ülkeleri beyandan önce eklemek yanlış beyan, küresel kaldırma
+nedeni. AEA/BK dışı ülkeler beyanı değiştirmez.
 
 ⚠️ AAB tarayıcı aracıyla YÜKLENEMEZ (araç sınırı 10 MB, paket 115 MB) ve
 depoda Play API kurulumu yok: dosyayı Console'da sahip seçer.
