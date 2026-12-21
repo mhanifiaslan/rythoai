@@ -8,7 +8,8 @@ backend venv'inde var):
 
 Girdi: iPhone 17 Pro Max simülatöründen `xcrun simctl io <udid> screenshot`
 ile alınmış 1320x2868 ham kareler (varsayılan
-`store/app-store/raw/2026-12-21` ve `…-en`, git dışı). Çıktılar:
+`store/app-store/raw/2026-12-21-59` ve `…-59-en`, 1.20.0 (59) tasarımı,
+git dışı). Çıktılar:
 
 | Yer | Ölçü | Ne |
 |---|---|---|
@@ -120,7 +121,8 @@ PROFILLER = {
 # Dil kuralları yukarıda ("Tasarım ve dil"). `vurgu`: başlıkta italik
 # yazılan kısım `<em>` ile işaretlenir.
 # `cikinti`: ham karede (x, y, g, y) — büyütülüp telefonun üstüne taşınır.
-# Koordinatlar 2026-12-21 yakalamalarında ölçüldü (kırpılıp gözle bakıldı).
+# Koordinatlar 2026-12-21 yakalamalarında ölçüldü (kırpılıp gözle bakıldı);
+# 59 yakalamalarında üç ekranın yerleşimi değişmedi, aynı bölgeler tutuyor.
 KARELER = {
     "tr": [
         dict(ad="01-gokyuzu", kaynak="01-gokyuzu", marka=True,
@@ -136,8 +138,9 @@ KARELER = {
              baslik="Doğduğun anın<br><em>gök haritası</em>",
              alt="Haritan, gezegenlerin o anki gerçek<br>konumlarından hesaplanır."),
         # Sohbet karesi: soruyu sahip 2026-12-20'de simülatörde kendisi yazdı
-        # (ücretsiz günlük haktan düştü). 2026-12-21 yakalaması aynı konuşmayı
-        # geçmişten AÇTI — yeni mesaj gönderilmedi, kredi 8'de. "Haritanı
+        # (ücretsiz günlük haktan düştü). 2026-12-21 yakalamaları (58 ve 59
+        # tasarımı) aynı konuşmayı geçmişten AÇTI — yeni mesaj gönderilmedi,
+        # kredi 8'de. "Haritanı
         # bildiği için" iddiasının dayanağı
         # `prompt_composer.compose_chat_message` (hafıza + harita + gökyüzü).
         dict(ad="04-sohbet", kaynak="07-sohbet",
@@ -460,7 +463,7 @@ def main():
     t = TEMA
     logo = _logo(t["renk_baslik"])
     ham_dizin = a.ham or os.path.join(
-        KOK, "store", "app-store", "raw", "2026-12-21" + ("" if a.dil == "tr" else "-en"))
+        KOK, "store", "app-store", "raw", "2026-12-21-59" + ("" if a.dil == "tr" else "-en"))
 
     fontlar = {anahtar: _data(os.path.join(FONT_DIZINI, ad + ".ttf"), "font/ttf")
                for anahtar, ad in (("sora_b", "Sora-Bold"), ("sora_sb", "Sora-SemiBold"),

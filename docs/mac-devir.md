@@ -1212,6 +1212,9 @@ yok).
   üretici `infra/magaza-gorselleri.py`. Hangi klasör hangi mağazaya:
   `docs/store-launch.md` "Mağaza görselleri". App Store kareleri 58 ile
   yüklenir.
+  → **59 tasarımıyla yeniden yakalandı (2026-12-21 gece):** ham kareler
+  `store/app-store/raw/2026-12-21-59{,-en}/`; iOS 59 (`32724a5`) aynı gece
+  yüklendi (CLAUDE.md §7).
 - Sürüm sayfası: **Copyright** (ör. "2026 Mehmet Hanifi Aslan" — takım
   Individual), **Support URL** `https://rytho.app` (TR) /
   `https://rytho.app/en/` (TR sayfası canlıda 200 ve iletişim bağlantısı

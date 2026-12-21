@@ -1145,8 +1145,8 @@ propagasyon gecikmesidir. **Ayarlar sayfasında DEĞİL** (orada yalnız bağlı
 hizmetler, e-posta listeleri ve para kazanma var) — bir kez orada arandı.
 
 **Mağaza görselleri iki mağazada ORTAK** (sahip, 2026-12-21) — tek
-üretici `infra/magaza-gorselleri.py`, kareler simülatörde 1.20.0 (58)
-tasarımından; klasör → mağaza eşlemesi `docs/store-launch.md` "Mağaza
+üretici `infra/magaza-gorselleri.py`, kareler simülatörde 1.20.0 (59)
+tasarımından (2026-12-21 gece yeniden yakalandı; 58 kareleri bayatladı); klasör → mağaza eşlemesi `docs/store-launch.md` "Mağaza
 görselleri". Kareler ham yakalama olduğu için koddaki metin düzeltmesi
 kareye ancak YENİDEN YAKALAMAYLA yansır. Kural: **piksel elle
 düzenlenmez**, ya kadraj ya yeniden yakalama.
@@ -1474,6 +1474,15 @@ yaşanan şehir etiketi). Tam kip ön 8/8 + paket 11/11; aynı arşivden
 yükleme ayarlarıyla diske alınan kopya 11/11; "Upload succeeded", aynı
 SDK uyarısı (26.5). İşlenme ve kurulum bu Mac'ten görülmedi. Sonraki
 iOS paketi **≥59**.
+
+→ **Altıncı iOS paketi (2026-12-21 22:46 +03, sahip onayıyla):** 1.20.0
+(59), `32724a5` (59 arayüz turu: çerçevesiz başlık, defter günlük,
+mesajlaşma sohbeti, net harita, alta sabit satın alma). Tam kip ön 8/8 +
+paket 11/11; aynı arşivden yükleme ayarlarıyla diske alınan kopya 11/11;
+"Upload succeeded", aynı SDK uyarısı (26.5). İşlenme ve kurulum bu
+Mac'ten görülmedi. Sonraki iOS paketi **≥60**. Android 59 aynı içerikten
+(`git diff --stat 32724a5 HEAD -- apps/mobile` BOŞ olmalı) Windows'ta
+`infra/build-aab.ps1` ile.
 
 **Hazırlık hükmü (2026-10-23, Mac, `ba6108b`; cihaz yarısı 2026-10-27/28):**
 gerçek cihazda geliştirme testi BAŞLADI (iPad, Profile; iPhone ve cihazda

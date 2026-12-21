@@ -377,8 +377,13 @@ açık, sıcak kâğıt tonu; tasarım ve dil kuralları betiğin başında. Ham
 kareler iPhone 17 Pro Max simülatöründen, iOS 26.5, `simctl status_bar`
 ile **19:41** / tam pil (karşılama kartı saate göre "İyi akşamlar" der,
 çubuk onunla çelişmesin diye; yedi App Store karesinin hepsi aynı saat),
-**1.20.0 (58)** tasarımı, demo hesap; git dışı
-`store/app-store/raw/2026-12-21/` (TR) ve `…/2026-12-21-en/` (EN).
+**1.20.0 (59)** tasarımı, demo hesap; git dışı
+`store/app-store/raw/2026-12-21-59/` (TR) ve `…/2026-12-21-59-en/` (EN).
+59'da raylar kendiliğinden kayıyor: Gökyüzü rayı ilk kartta, Atlas
+dizininin "Diğer sistemler" rayı I Ching + BaZi sayfasında elle
+durdurularak yakalandı (çubukta ▶ görünür). Büyütme bölgeleri (`cikinti`)
+58 karelerinde ölçüldü; dayanak, Kişilik ve Açılar ekranlarının yerleşimi
+59'da değişmediği için aynı bölgeler tutuyor (karelere bakıldı).
 
 | Çıktı | Ölçü | Nereye |
 |---|---|---|
