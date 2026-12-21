@@ -60,7 +60,10 @@ const String kLegalLastUpdatedEn = '21 December 2026';
 /// "güncellenmiş" diye gösterirdi — ölçülmeyen bir beyan. (21 Aralık:
 /// davranış kuralları sıfır tolerans, engelleme/şikayet yeri ve yaptırım
 /// sözüyle yeniden yazıldı — App Store 1.2. Telefon cümlesi uygulama
-/// kopyasında YOK; o değişiklik yalnız web ve md kopyalarında.)
+/// kopyasında YOK; o değişiklik yalnız web ve md kopyalarında. Aynı gün
+/// web/md §3'teki iki yasak — tepki bombardımanı, başkasının kişisel
+/// verisi — uygulama kopyasına da girdi: uygulamada kabul edilen şartlar
+/// webdekinden eksikti, sahip onayı 2026-12-21.)
 const String kTermsLastUpdatedTr = '21 Aralık 2026';
 const String kTermsLastUpdatedEn = '21 December 2026';
 const String kLegalContact = 'aslan.mh@gmail.com';
@@ -445,7 +448,9 @@ const LegalSections kTermsOfUseTr = [
         've profil fotoğrafın başka kullanıcılara görünür. Rytho uygunsuz '
         'içeriğe ve kötüye kullanıma sıfır tolerans uygular: adda, kullanıcı '
         'adında ya da fotoğrafta hakaret, nefret söylemi, cinsel ya da şiddet '
-        'içeren içerik ve başka birini taklit etmek yasaktır. Böyle bir '
+        'içeren içerik ve başka birini taklit etmek yasaktır. Tepki '
+        'bombardımanıyla taciz etmek ve başkalarının kişisel verilerini '
+        'izinsiz kullanmak da yasaktır. Böyle bir '
         'kullanıcıyı arkadaş listenden ya da sana gönderdiği arkadaşlık '
         'isteğinden engelleyebilir ve şikayet edebilirsin. Kuralları ihlal '
         'eden hesapları askıya alabilir ya da kapatabiliriz; ağır ihlallerde '
@@ -888,7 +893,9 @@ const LegalSections kTermsOfUseEn = [
         'profile photo are visible to other users. Rytho has zero tolerance '
         'for objectionable content and abusive users: insults, hate speech, '
         'sexual or violent content and impersonating someone else are '
-        'prohibited in names, usernames and photos. You can block and report '
+        'prohibited in names, usernames and photos. Harassment through '
+        'reaction spamming and using other people\'s personal data without '
+        'permission are also prohibited. You can block and report '
         'such a user from your friends list or from a friend request they '
         'sent you. We may suspend or close accounts that break these rules, '
         'without prior notice for serious violations.'

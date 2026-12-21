@@ -209,13 +209,12 @@ kopyaları 58'le).
     değiştirmiyor (kayıt bugün de silinmiyor, artık yazılı); (b) ortağa
     ödemeyi keserdi — para kararı, yetkiyle verilmedi. Sunucu:
     `account_service.py` baş notu ve `_SAKLANAN_KOLEKSIYONLAR` (`reports`,
-    `reportReviews`, `partnerQualifications`). **A4c da girdi — ama A4c
-    yetki listesinde DEĞİLDİ** (yukarıda "acelesi olmayanlar" arasında).
-    Gerekçe: A4a şikayetin iki yönünü ve ortaklık kaydını silme sayfasına
-    yazdırınca uygulamanın silme ekranı (`deleteAccountKeeps` TR/EN) aynı
-    kayıtları eksik sayacaktı; kopya kuralı onu da birlikte değiştirmeyi
-    istiyordu ve denetim izi de o metne girdi. **Sahip onayı bekliyor**;
-    onay gelmezse 58 derlenmeden geri alınır (aynı paket, ek bedeli yok).
+    `reportReviews`, `partnerQualifications`). **A4c da girdi.** Yetki
+    listesinde değildi (yukarıda "acelesi olmayanlar" arasında); gerekçe:
+    A4a şikayetin iki yönünü ve ortaklık kaydını silme sayfasına yazdırınca
+    uygulamanın silme ekranı (`deleteAccountKeeps` TR/EN) aynı kayıtları
+    eksik sayacaktı. **Sahip 2026-12-21'de onayladı** ("ideal olan
+    şekliyle").
 
 **Doğrulama turu (2026-12-21, bağımsız 8 ajan, bulgular ayrıca
 çürütülmeye çalışıldı; 36 bulgudan 30'u doğrulandı).** Yukarıdaki
@@ -270,24 +269,30 @@ yeni bir söz doğurmadan ya da fazla olan bir sözü geri çekerek:
   bağlılığı artık testli (`test_gizlilik_kopyalari.py`,
   `test_honesty.py`, `test_account_deletion.py`, `test_build_ipa.py`).
 
-Doğrulama turunun bulduğu ama bu yetkiye girmeyen, açık kalan: uygulama
-Koşullar'ının "Davranış kuralları" bölümü web/md §3'teki iki yasağı
-(tepki bombardımanıyla taciz, başkalarının kişisel verisini izinsiz
-kullanmak) saymıyor — eski ayrışma, C4 taslağı yalnız sıfır tolerans
-paragrafını ekliyordu. Eklemek hukuk metni değişikliği; sizin kararınız.
+Doğrulama turlarının bulduğu ve sahibin 2026-12-21'de "ideal olan
+şekliyle" onayladığı üç iş (hepsi bu depoda; kod backend deploy'uyla,
+metin 58'le canlı):
 
-İkinci doğrulama turunun bulduğu, bu değişikliğe girmeyen iki kod işi:
-
-- **Eski arkadaşın çift kaydı silmede kalır.** Düzeltme yalnız silme
-  ANINDA arkadaş olanları kapsıyor. Silmeden önce engellenen ya da
-  arkadaşlıktan çıkarılan kişinin sahibi olduğu çift kaydı (silinen kişinin
-  adını taşıyan ilişki okuması dahil) 30 güne kadar durur. Ona ulaşan
-  yol yok, ama kayıt silinmiyor. Kapatmak önbellek kaydına iki uid'i
-  taşıyan bir alan ya da engelle/çıkar akışını sunucuya almak demek.
-- **Çift transitinde "sende" etiketi ikinci açana ters düşüyor
-  (önceden var).** Anahtar iki arkadaş için ortak, içerik ise ilk açana
-  göre: aynı gün ikinci açan arkadaş, ilk açanın gezegenini "sende" diye
-  görüyor (sahte profillerle ölçüldü). Ölçülen şey yanlış adla sunuluyor.
+- **Uygulama Koşullar'ına iki yasak girdi** (TR/EN "Davranış
+  kuralları"): tepki bombardımanıyla taciz ve başkalarının kişisel
+  verisini izinsiz kullanmak — web/md §3'te vardı, uygulamada kabul edilen
+  şartlarda yoktu. Bekçi `test_honesty.py`
+  `test_bes_kopya_da_iki_yasagi_tasir`. Tarih zaten 21 Aralık.
+- **Eski arkadaşın çift kaydı artık silmede bulunuyor.** Her arkadaş
+  çifti kaydı iki uid'i `pairUids` alanında taşıyor; hesap silme
+  `array_contains` ile karşı tarafın açtığı kayıtları da siliyor —
+  silmeden önce engellenen ya da çıkarılan kişininkiler dahil. Sınır:
+  bu alandan ÖNCE yazılmış eski arkadaş kaydı TTL'iyle (en çok 30 gün)
+  düşer; ona ulaşan yol yok.
+- **"Sende" etiketi düzeldi (önceden vardı).** Eksen ve çift transiti
+  anahtarı artık kişiye özel (yönlü): her arkadaş kendi natalini "sende"
+  görüyor. İlişki ve ikili okuma bilerek ORTAK kaldı — ikisi de iki adı
+  açıkça taşıyor. Bedel: eksen hesabı çift başına iki kez (LLM'siz,
+  efemeris); öğle bildirimi yalnız kişinin KENDİ açtığı çift ölçümünü
+  anabilir.
+- Bu iş sırasında testin yakaladığı bir kusur: `core/cache.py` içinde
+  `set` adı modülün kendi işlevi; ilk yazılan `set(...)` her çift
+  yazımını sessizce düşürürdü. Düzeltildi, bekçili.
 
 **Dördüncü soru** (tanıtım satış ekranı kaydın ilk günü açılmıyor,
 `a4ca44d`'nin yan etkisi): sahip 2026-12-21 "Kalsın böyle. Şimdilik." —
@@ -459,7 +464,7 @@ gizlilik tarihi → B1.
 
 #### A4c · Uygulamanın silme ekranı denetim izini saymıyor
 
-> ⏳ **2026-12-21: uygulandı ama yetki listesinde DEĞİLDİ — sahip onayı bekliyor** (madde 12). Onay gelmezse 58'den önce geri alınır.
+> ✅ **Karar 2026-12-21 (sahip):** evet — yetki listesinde değildi, uygulandıktan sonra sahip onayladı (madde 12).
 
 **Sorun.** Uygulamanın silme ekranı "İkisi bilerek kalır" deyip denetim
 izini saymıyor (`app_tr.arb:694`, EN `app_en.arb:683`); web silme sayfası
@@ -1478,7 +1483,7 @@ Her satıra kısa cevap yeterli; "Evet" taslağın olduğu gibi onayı demek.
 - **A3** — a / b (a ise doğrulama yönteminiz bir cümleyle) → 2026-12-21: **b** (a için yönteminiz gerekiyor)
 - **A4a** — Evet / Hayır · ortaklık ödülü kaydı: a / b (silinmeyen kayıtlara süre isterseniz yazın) → 2026-12-21: **Evet · a**, süre yok
 - **A4b** — a / b
-- **A4c** — Evet / Hayır → 2026-12-21: uygulandı, **onayınız bekleniyor** (yetki listesinde değildi, madde 12)
+- **A4c** — Evet / Hayır → 2026-12-21: **Evet** (sahip, uygulandıktan sonra)
 - **B1** — a / b / c → 2026-12-21: **a**
 - **B2** — Uygulama içi: Evet / Hayır · web'e reklam kimliği cümlesi: Evet / Hayır → 2026-12-21: **Evet · Evet**
 - **B3** — a / b → 2026-12-21: **a**

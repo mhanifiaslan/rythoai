@@ -66,6 +66,17 @@ class _Dokuman:
         self._store.silinenler.append(self._yol)
 
 
+def _uyar(veri, alan, op, deger):
+    # Gerçek sorgunun iki işleci: eşitlik ve dizi içeriği (çift kaydı
+    # `pairUids`, 2026-12-21). Bilinmeyen işleç sessizce eşitlik sayılırsa
+    # bekçi kör kalırdı.
+    if op == "==":
+        return veri.get(alan) == deger
+    if op == "array_contains":
+        return deger in (veri.get(alan) or [])
+    raise AssertionError(f"sahte sorgu işleci tanımıyor: {op}")
+
+
 class _Sorgu:
     def __init__(self, store, yol, filtreler=None, limit=None):
         self._store = store
@@ -75,7 +86,8 @@ class _Sorgu:
 
     def where(self, filter=None, **_):
         return _Sorgu(self._store, self._yol,
-                      self._filtreler + [(filter.field_path, filter.value)],
+                      self._filtreler + [(filter.field_path, filter.op_string,
+                                          filter.value)],
                       self._limit)
 
     def limit(self, n):
@@ -87,7 +99,8 @@ class _Sorgu:
             ust, _, kimlik = yol.rpartition("/")
             if ust != self._yol:
                 continue
-            if any(veri.get(alan) != deger for alan, deger in self._filtreler):
+            if not all(_uyar(veri, alan, op, deger)
+                       for alan, op, deger in self._filtreler):
                 continue
             sonuc.append(_Anlik(kimlik, veri, _Dokuman(self._store, yol)))
         return sonuc[:self._limit] if self._limit else sonuc
@@ -520,8 +533,11 @@ def test_arkadasin_cift_onbellegi_silinen_kisiyi_tasimaz(store):
 
     Gün kovası UÇLARIYLA yazılır (T−2 ve T+1): yalnız bugün yazılsaydı
     aralığı `(0,)`a daraltan mutasyon yeşil kalırdı (doğrulama turu
-    bulgusu). Sayım TAM eşitlikle: fikstürde tek arkadaş var, 1 eksen + 2
-    dil + 4 gün × 2 = 11 yazım; `>=` denemeyi de sayan sürümü yakalamıyordu."""
+    bulgusu). Sayım TAM eşitlikle: fikstürde tek arkadaş var; simetrik
+    eski biçim 1 eksen + 2 dil + 4 gün × (transit + ikili) = 11, yönlü
+    biçim 2 eksen + 4 gün × 2 transit = 10 → 21 yazım. `>=` denemeyi de
+    sayan sürümü yakalamıyordu. (Sahte Firestore'da `pairUids`li kayıt yok;
+    o yolun bekçisi aşağıda.)"""
     import datetime as dt
 
     from core import cache
@@ -547,7 +563,7 @@ def test_arkadasin_cift_onbellegi_silinen_kisiyi_tasimaz(store):
     sayac = account_service.delete_account("ben")
     for a in anahtarlar:
         assert cache.get(a) is None, f"çift kaydı kaldı: {a}"
-    assert sayac.get("pairCache") == 11
+    assert sayac.get("pairCache") == 21
 
 
 def test_cift_yer_tutucusunun_sahibi_silinen_kisi(store, monkeypatch):
@@ -562,7 +578,7 @@ def test_cift_yer_tutucusunun_sahibi_silinen_kisi(store, monkeypatch):
         cache, "set",
         lambda anahtar, deger, ttl_seconds=0, owner_uid=None:
         sahipler.append(owner_uid) or True)
-    assert ss.cift_onbellegini_dusur("ben", "arkadas") == 11
+    assert ss.cift_onbellegini_dusur("ben", "arkadas") == 21
     assert set(sahipler) == {"ben"}
 
 
@@ -684,3 +700,20 @@ def test_kova_erisilemezse_silme_TAMAMLANIR(store, monkeypatch):
     sayac = account_service.delete_account("ben")
     assert sayac["user"] == 1
     assert sayac["auth"] == 1
+
+
+def test_eski_arkadasin_cift_kaydi_silmede_gider(store):
+    """Silmeden önce engellenen ya da çıkarılan eski arkadaşın kenarı yok;
+    onun açtığı çift kaydını (silinen kişinin adını taşıyan ilişki okuması)
+    yalnız `pairUids` bulur. İlgisiz çiftin kaydı KALMALI."""
+    from core import config
+    kok = config.CACHE_COLLECTION
+    store.veriler[f"{kok}/eski1"] = {
+        "value": "gezgin ile eski", "ownerUid": "eski",
+        "pairUids": ["ben", "eski"]}
+    store.veriler[f"{kok}/ilgisiz"] = {
+        "value": "x", "ownerUid": "eski", "pairUids": ["baska", "eski"]}
+    sayac = account_service.delete_account("ben")
+    assert f"{kok}/eski1" not in store.veriler
+    assert f"{kok}/ilgisiz" in store.veriler
+    assert sayac.get("pairCache", 0) >= 22  # 21 anahtar + 1 sorgu kaydı

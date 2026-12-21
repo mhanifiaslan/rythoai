@@ -594,6 +594,7 @@ def dyad(req: RelationshipRequest,
         spend=wallet.spender(user.uid, "dyad", lang=lang),
         refund=lambda: wallet.refund_spend(user.uid, "dyad"),
         pair_transits=cift_satirlar,
+        **synastry_service.cift_kaydi_alani(user.uid, karsi),
     )
 
     return {"status": "success", "data": {
@@ -712,7 +713,8 @@ def relationship(req: RelationshipRequest,
                 user.uid, karsi.key,
                 me.get("displayName") or "?",
                 karsi.label, eksenler, lang=lang,
-                relation=karsi.relation)
+                relation=karsi.relation,
+                **synastry_service.cift_kaydi_alani(user.uid, karsi))
             # Her eksen KENDİ cümlesini taşır: kart boş kalmamalı, kullanıcı
             # "neyi soracağım?" durumuna düşmemeli (cihaz turu bulgusu).
             # Cümleyi model o çift için yazar; hazır tablo yok.

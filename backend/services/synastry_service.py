@@ -219,7 +219,8 @@ class Counterpart:
     """
 
     #: Önbellek anahtarına giren kararlı kimlik. Arkadaşta sıralı ikili
-    #: (simetrik — iki taraf aynı kaydı paylaşır), kişide sahibe özel.
+    #: (simetrik — ilişki ve ikili okumayı iki taraf paylaşır; eksen ve
+    #: çift transiti ise `_yonlu_cift` ile YÖNLÜ), kişide sahibe özel.
     key: str
 
     #: astro_service'in beklediği doğum verisi.
@@ -235,6 +236,10 @@ class Counterpart:
     #: belirler (çocukla "çekim" ekseni gösterilmez).
     relation: str | None = None
 
+    #: Yalnız arkadaşta dolu. İki iş görür: yönlü önbellek anahtarı
+    #: (`_yonlu_cift`) ve kayda yazılan `pairUids` (`cift_kaydi_alani`).
+    arkadas_uid: str | None = None
+
 
 def friend_counterpart(uid: str, friend_uid: str) -> Counterpart | None:
     """Arkadaşı karşı tarafa çevirir; doğum verisi yoksa None."""
@@ -244,11 +249,14 @@ def friend_counterpart(uid: str, friend_uid: str) -> Counterpart | None:
     if not friend or not chart_context.has_birth_data(friend):
         return None
     return Counterpart(
-        # Simetrik anahtar KORUNUYOR: mevcut önbellek kayıtları düşmesin.
+        # Simetrik anahtar KORUNUYOR: ilişki ve ikili okuma (LLM, iki adı
+        # da taşıyor) iki tarafça paylaşılır. Yönlü olması gereken eksen ve
+        # çift transiti anahtarı `_yonlu_cift`ten kurulur.
         key="-".join(sorted((uid, friend_uid))),
         birth=profile_service.birth_kwargs(friend),
         label=(friend.get("displayName") or friend.get("username") or "?"),
         sun_sign=friend.get("sunSign"),
+        arkadas_uid=friend_uid,
     )
 
 
@@ -296,7 +304,7 @@ def axes_for(uid: str, other: Counterpart) -> dict[str, Any] | None:
     if not me or not chart_context.has_birth_data(me):
         return None
 
-    anahtar = _rel_axes_key(other.key)
+    anahtar = _rel_axes_key(_yonlu_cift(uid, other))
     eksenler = cache.get(anahtar)
     if eksenler is None:
         ham = astro_service.get_synastry(
@@ -304,7 +312,7 @@ def axes_for(uid: str, other: Counterpart) -> dict[str, Any] | None:
         eksenler = relationship_axes(ham)
         # Natal veriye bağlı: doğum verisi değişmedikçe geçerli.
         cache.set(anahtar, eksenler, ttl_seconds=30 * 24 * 3600,
-                  owner_uid=uid)
+                  owner_uid=uid, **cift_kaydi_alani(uid, other))
     return eksenler
 
 
@@ -354,6 +362,38 @@ def _pair_transits_key(pair_key: str, gun: str) -> str:
     return f"pair-transits-{SYNASTRY_CALC_VERSION}-{pair_key}-{gun}"
 
 
+def _yonlu_cift(uid: str, other: Counterpart) -> str:
+    """Eksen ve çift transiti anahtarının çift kısmı: arkadaşta YÖNLÜ.
+
+    İçerik isteyene göre: eksen dayanağında `p1` isteyenin, `p2` karşı
+    tarafın noktası; çift transitinde `side: "user"` isteyenin natali ve
+    ekranda/fısıltıda "sende" diye basılıyor. Simetrik anahtarla aynı gün
+    ikinci açan arkadaş ilk açanın gezegenini "sende" diye görüyordu
+    (doğrulama turu, 2026-12-21, sahte profillerle ölçüldü) — ölçülen,
+    yanlış adla. `d-` öneki eski simetrik biçimle ÇAKIŞMASIN diye: sıralı
+    ikili isteyen önce geldiğinde yönlü dizeyle aynı olurdu ve karşı
+    tarafın hesapladığı eski kayıt yeni anahtarla okunurdu.
+
+    İlişki okuması ve ikili okuma SİMETRİK kalır: ikisi de iki adı açıkça
+    taşıyor ve ikisine birden hitap ediyor; paylaşılması tasarım.
+    Kişide anahtar zaten sahibe özel (`person_counterpart`).
+    """
+    if other.arkadas_uid:
+        return f"d-{uid}-{other.arkadas_uid}"
+    return other.key
+
+
+def cift_kaydi_alani(uid: str, other: Counterpart | None = None,
+                     arkadas_uid: str | None = None) -> dict[str, Any]:
+    """`cache.set`/`_cached_generate`e eklenecek `pair_uids` (yoksa boş).
+
+    Boş sözlük dönmesi bilinçli: kişi kayıtları ve çift dışı her yol
+    `cache.set`e eskisiyle BİREBİR aynı argümanları geçirir.
+    """
+    diger = arkadas_uid or (other.arkadas_uid if other else None)
+    return {"pair_uids": (uid, diger)} if diger else {}
+
+
 def cift_onbellegini_dusur(uid: str, arkadas_uid: str, bugun=None) -> int:
     """Hesabı silinen kişiyle bir arkadaşı arasındaki ÇİFT önbelleğini düşürür.
 
@@ -365,14 +405,14 @@ def cift_onbellegini_dusur(uid: str, arkadas_uid: str, bugun=None) -> int:
     önbelleğinde 30 güne kadar kalıyordu. Hukuk metni silmede kalanları
     tek tek sayıyor ve bunu saymıyor — metin değil kod düzeltildi.
 
-    ⚠️ SINIR: yalnız silme ANINDA arkadaş olanlar kapsanır (çağıran,
-    silinen kişinin `friends` listesini geziyor). Silmeden önce engellenen
-    ya da arkadaşlıktan çıkarılan kişi o listede yok — iki akış da iki
-    kenarı istemcide siliyor — ve onun sahibi olduğu çift kaydı TTL'ine
-    (en çok 30 gün) kadar kalır. Ona ulaşan yol yok (`are_friends`), ama
-    kayıt durur. Kapatmak çift kaydına sorgulanabilir iki uid alanı ya da
-    engelle/çıkar akışını sunucuya almak ister; açık iş
-    (`docs/sahip-kararlari-2026-12-20.md`, doğrulama turu).
+    Bu işlev yalnız silme ANINDA arkadaş olanlar için çağrılır (silinen
+    kişinin `friends` listesi). Silmeden önce engellenen ya da çıkarılan
+    eski arkadaşın kaydını `account_service._delete_pair_cache` bulur:
+    2026-12-21'den beri her çift kaydı iki uid'i `pairUids`te taşıyor
+    (`cift_kaydi_alani`). O alandan ÖNCE yazılmış ve eski arkadaşa ait
+    kayıt yine TTL'ine (en çok 30 gün) kadar kalır — ulaşan yol yok
+    (`are_friends`), kendiliğinden düşer. Bu işlev ise o alanı taşımayan
+    eski kayıtları ve bu instance'ın bellek kopyasını kapsar.
 
     Anahtarlar deterministik (sıralı ikili + sürüm + dil / gün). Gün
     anahtarlılarda (ikili okuma 24 sa, çift transiti 36 sa) T−2…T+1
@@ -412,11 +452,17 @@ def cift_onbellegini_dusur(uid: str, arkadas_uid: str, bugun=None) -> int:
     pair_key = "-".join(sorted((uid, arkadas_uid)))
     gun0 = bugun or dt.date.today()
     gunler = [gun0 + dt.timedelta(days=k) for k in (-2, -1, 0, 1)]
+    # Yönlü anahtarlar iki yönde (2026-12-21'den beri eksen ve çift
+    # transiti, `_yonlu_cift`); simetrik eski biçim de düşer — 30 günlük
+    # eksen kaydı 2027-01-20'ye dek yaşayabilir.
+    yonlu = [f"d-{uid}-{arkadas_uid}", f"d-{arkadas_uid}-{uid}"]
     anahtarlar = [_rel_axes_key(pair_key)]
+    anahtarlar += [_rel_axes_key(y) for y in yonlu]
     anahtarlar += [report_service.relationship_reading_key(
         SYNASTRY_CALC_VERSION, pair_key, dil) for dil in ("tr", "en")]
     for gun in gunler:
         anahtarlar.append(_pair_transits_key(pair_key, gun.isoformat()))
+        anahtarlar += [_pair_transits_key(y, gun.isoformat()) for y in yonlu]
         anahtarlar.append(report_service.dyad_key_for(pair_key, gun))
     yazilan = 0
     for anahtar in anahtarlar:
@@ -455,7 +501,7 @@ def pair_transits(uid: str, other: Counterpart,
         return None
 
     gun = (today or dt.date.today()).isoformat()
-    anahtar = _pair_transits_key(other.key, gun)
+    anahtar = _pair_transits_key(_yonlu_cift(uid, other), gun)
     mevcut = cache.get(anahtar)
     if mevcut is not None:
         return mevcut
@@ -490,7 +536,8 @@ def pair_transits(uid: str, other: Counterpart,
             vuruslar.append({**v, "side": taraf})
 
     sonuc = {"date": gun, "hits": _mix_hits(vuruslar)}
-    cache.set(anahtar, sonuc, ttl_seconds=PAIR_TTL_SECONDS, owner_uid=uid)
+    cache.set(anahtar, sonuc, ttl_seconds=PAIR_TTL_SECONDS, owner_uid=uid,
+              **cift_kaydi_alani(uid, other))
     return sonuc
 
 
@@ -533,16 +580,19 @@ def pair_transits_cached(uid: str, other: Counterpart,
     """Bugünün çift vuruşları YALNIZ ÖNBELLEKTEN — asla hesaplamaz (OB3).
 
     Öğle bildirimi tüm kullanıcıları tarar; her çift için efemeris
-    koşturmak toplu işte kabul edilemez. Bu okuma organiktir: çift, gün
-    içinde bir ilişki yüzeyi açıldıysa (`pair_transits` önbelleğe yazar)
-    öğlen anılabilir; açılmadıysa o gün sessizce atlanır.
+    koşturmak toplu işte kabul edilemez. Bu okuma organiktir: kullanıcı
+    gün içinde o çiftin bir ilişki yüzeyini KENDİSİ açtıysa
+    (`pair_transits` önbelleğe yazar) öğlen anılabilir; açmadıysa o gün
+    sessizce atlanır. (2026-12-21'e kadar anahtar simetrikti ve arkadaşın
+    açması da sayılıyordu — ama o kayıt arkadaşın tarafından ölçülmüştü,
+    "sende" etiketi ters düşüyordu; `_yonlu_cift`.)
     """
     import datetime as dt
 
     from core import cache
 
     gun = (today or dt.date.today()).isoformat()
-    anahtar = _pair_transits_key(other.key, gun)
+    anahtar = _pair_transits_key(_yonlu_cift(uid, other), gun)
     return cache.get(anahtar)
 
 

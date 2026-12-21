@@ -484,6 +484,23 @@ class TestKullanimSartlariKopyalari:
                     f"anlamı kaymış — {capa!r} bulunamadı. Beş kopya "
                     f"birlikte güncellenir.")
 
+    #: §3'ün yasak listesi (sahip onayı 2026-12-21). Uygulama kopyası bu
+    #: ikisini taşımıyordu: kabul edilen şartlar webdekinden eksikti ve
+    #: hiçbir bekçi bunu görmüyordu (doğrulama turu bulgusu).
+    _YASAKLAR = {
+        "tr": ("bombardıman", "kişisel verilerini izinsiz"),
+        "en": ("reaction spamming", "personal data without permission"),
+    }
+
+    def test_bes_kopya_da_iki_yasagi_tasir(self):
+        for yol, dil, bicim in self._KOPYALAR:
+            duz = self._duzlestir(yol, bicim, dil)
+            for capa in self._YASAKLAR[dil]:
+                kalip = rf"(?<![{self._HARF}]){re.escape(capa)}"
+                assert re.search(kalip, duz), (
+                    f"{yol} ({dil}): §3 yasağı eksik — {capa!r} bulunamadı. "
+                    f"Beş kopya birlikte güncellenir.")
+
     def test_metindeki_15_gun_koddaki_pencereyle_ayni(self):
         """Şartlar "15 gün" diyor; kapı gerçekten 15 günde mi açılıyor?
 

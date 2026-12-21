@@ -35,7 +35,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from typing import Any
+from typing import Any, Sequence
 
 from core import config, firestore as firestore_client
 
@@ -145,7 +145,8 @@ def _firestore_get(key: str) -> tuple[Any, float] | None:
 
 
 def _firestore_set(key: str, value: Any, expires_at: float,
-                   owner_uid: str | None = None) -> bool:
+                   owner_uid: str | None = None,
+                   pair_uids: Sequence[str] | None = None) -> bool:
     doc_ref = _cache_doc(key)
     if doc_ref is None:
         # İstemci YOKKEN yazım atlanıyor ve bu bir hata DEĞİL — ama kalıcı
@@ -165,6 +166,17 @@ def _firestore_set(key: str, value: Any, expires_at: float,
         # üretimlerin de silinmesi gerektiğinden sahiplik ayrı bir alanda
         # tutulur. Paylaşımlı kayıtlarda (burç yorumu, gökyüzü) bu alan yoktur.
         kayit["ownerUid"] = owner_uid
+    if pair_uids:
+        # Arkadaş ÇİFTİNE ait kayıt (eksen, çift transiti, ilişki ve ikili
+        # okuma): sahibi isteyen taraf ama içerik ikisinden türüyor. Hesap
+        # silmede `ownerUid` yalnız silinenin AÇTIĞI kayıtları bulur;
+        # karşı tarafın açtıklarını bulmanın tek yolu bu alan
+        # (`array_contains`). Silmeden önce engellenen ya da çıkarılan eski
+        # arkadaşın kaydı da ancak böyle bulunur: kenar artık yok.
+        # `frozenset`, `set` DEĞİL: bu modülde `set` aşağıdaki genel API
+        # işlevi. İlk sürüm `set(...)` yazdı, her çift yazımı TypeError ile
+        # fail-open düştü (kayıt hiç yazılmadı) — test yakaladı.
+        kayit["pairUids"] = sorted(frozenset(pair_uids))
     doc_ref.set(kayit)
     return True
 
@@ -180,9 +192,10 @@ def _persistent_get(key: str) -> tuple[Any, float] | None:
 
 
 def _persistent_set(key: str, value: Any, expires_at: float,
-                    owner_uid: str | None = None) -> bool:
+                    owner_uid: str | None = None,
+                    pair_uids: Sequence[str] | None = None) -> bool:
     if config.CACHE_BACKEND == "firestore":
-        return _firestore_set(key, value, expires_at, owner_uid)
+        return _firestore_set(key, value, expires_at, owner_uid, pair_uids)
     return _file_set(key, value, expires_at)
 
 
@@ -293,7 +306,8 @@ def get(key: str) -> Any | None:
 
 
 def set(key: str, value: Any, ttl_seconds: int = 24 * 3600,
-        owner_uid: str | None = None) -> bool:
+        owner_uid: str | None = None,
+        pair_uids: Sequence[str] | None = None) -> bool:
     r"""Değeri hem bellek hem kalıcı katmana yazar; KALICI yazımı bildirir.
 
     Kalıcı katmandaki hata isteği düşürmez; loglanır ve ``False`` döner.
@@ -329,7 +343,8 @@ def set(key: str, value: Any, ttl_seconds: int = 24 * 3600,
     expires_at = time.time() + ttl_seconds
     _memory_set(key, value, expires_at)
     try:
-        return _persistent_set(key, value, expires_at, owner_uid)
+        return _persistent_set(key, value, expires_at, owner_uid,
+                               pair_uids)
     except Exception as exc:
         logger.warning("Önbelleğe yazılamadı (%s): %s", config.CACHE_BACKEND, exc)
         return False

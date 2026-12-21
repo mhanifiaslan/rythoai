@@ -282,6 +282,37 @@ def _delete_owned_cache(client, uid: str, sayac: DeletionReport) -> None:
         logger.warning("Kisiye ozel onbellek silinemedi (%s): %s", uid, exc)
 
 
+def _delete_pair_cache(client, uid: str, sayac: DeletionReport) -> None:
+    """Silinen kişiyi `pairUids`te taşıyan çift kayıtlarını siler.
+
+    NEDEN (2026-12-21): çift kaydının sahibi İSTEYEN taraf; karşı taraf
+    açtıysa `_delete_owned_cache` ona girmez. Silme anındaki arkadaşları
+    `synastry_service.cift_onbellegini_dusur` anahtardan bulur, ama silmeden
+    önce engellenen ya da çıkarılan eski arkadaşın kenarı yok — onun
+    kaydını (silinen kişinin adını taşıyan ilişki okuması dahil) yalnız bu
+    alan bulur. Alanı taşımayan, bu tarihten önce yazılmış kayıt TTL'iyle
+    düşer. Best-effort: hata silmeyi durdurmaz (`_delete_owned_cache`
+    emsali).
+    """
+    try:
+        from google.cloud.firestore_v1.base_query import FieldFilter
+
+        while True:
+            belgeler = list(
+                client.collection(config.CACHE_COLLECTION)
+                .where(filter=FieldFilter("pairUids", "array_contains", uid))
+                .limit(_BATCH).stream())
+            if not belgeler:
+                return
+            for belge in belgeler:
+                belge.reference.delete()
+            sayac["pairCache"] = sayac.get("pairCache", 0) + len(belgeler)
+            if len(belgeler) < _BATCH:
+                return
+    except Exception as exc:
+        logger.warning("Cift onbellegi sorgusu silinemedi (%s): %s", uid, exc)
+
+
 def _kova():
     """Cloud Storage kovasını çözer.
 
@@ -358,6 +389,9 @@ def delete_account(uid: str) -> DeletionReport:
 
     # 3. Kişiye özel yapay zeka üretimleri
     _delete_owned_cache(client, uid, sayac)
+
+    # 3.1. Karşı tarafın açtığı çift kayıtları (eski arkadaş dahil)
+    _delete_pair_cache(client, uid, sayac)
 
     # 3.5. Bulut depolamadaki dosyalar (yüklenen profil fotoğrafı). Firestore
     # kaydı gitse bile dosya kovada kalıyordu ve girişli herkes okuyabiliyor.

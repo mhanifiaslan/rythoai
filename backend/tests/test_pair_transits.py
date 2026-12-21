@@ -38,7 +38,7 @@ def bellek(monkeypatch):
     monkeypatch.setattr(cache_mod, "get", depo.get)
     monkeypatch.setattr(
         cache_mod, "set",
-        lambda k, v, ttl_seconds=0, owner_uid=None: depo.update({k: v}))
+        lambda k, v, ttl_seconds=0, owner_uid=None, **_: depo.update({k: v}))
     return depo
 
 
@@ -288,3 +288,173 @@ class TestDyadVeUc:
         veri = yanit.json()["data"]
         assert veri.get("reading_locked") is True
         assert veri.get("today", {}).get("hits"), "ücretsiz katman ölçümü görmeli"
+
+
+class TestYonluCiftKaydi:
+    """Doğrulama turu (2026-12-21): arkadaş çiftinde çift transiti
+    anahtarı simetrikti, içerik isteyene göreydi — aynı gün ikinci açan
+    arkadaş ilk açanın gezegenini "sende" diye görüyordu. Artık eksen ve
+    çift transiti anahtarı YÖNLÜ (`_yonlu_cift`)."""
+
+    @pytest.fixture
+    def iki_kisi(self, monkeypatch, bellek):
+        from services import astro_service, profile_service
+
+        profiller = {"a": {"y": 1980}, "b": {"y": 1990}}
+        monkeypatch.setattr(profile_service, "get_profile",
+                            lambda uid: dict(profiller[uid]))
+        monkeypatch.setattr(chart_context, "has_birth_data", lambda p: True)
+        monkeypatch.setattr(profile_service, "birth_kwargs", lambda p: {
+            "name": "t", "year": p["y"], "month": 1, "day": 1, "hour": 6,
+            "minute": 0, "city": "X", "nation": "TR", "hour_known": True})
+        monkeypatch.setattr(synastry_service, "axes_for",
+                            lambda uid, other: {"axes": []})
+        # Her doğum yılı FARKLI bir natal noktaya vuruş üretir: a'nın
+        # Venüs'ü, b'nin Ay'ı. Kimin noktasının "sende" basıldığı böylece
+        # ölçülebilir.
+        nokta = {1980: "Venus", 1990: "Moon"}
+        monkeypatch.setattr(
+            astro_service, "get_transits",
+            lambda **kw: {"aspects_to_natal": [
+                {"p1": "Saturn", "p2": nokta[kw["year"]],
+                 "aspect": "square", "orbit": 0.5,
+                 "movement": "applying"}]})
+        monkeypatch.setattr(
+            astro_service, "subject_kwargs",
+            lambda b: {k: v for k, v in b.items() if k != "hour_known"})
+        monkeypatch.setattr(astro_service, "hour_is_known", lambda b: True)
+
+    def test_her_taraf_kendi_natalini_sende_gorur(self, iki_kisi):
+        gun = dt.date(2099, 1, 1)
+        kayit = {}
+        for ben, o in (("a", "b"), ("b", "a")):
+            karsi = synastry_service.friend_counterpart(ben, o)
+            vuruslar = synastry_service.pair_transits(ben, karsi,
+                                                      today=gun)["hits"]
+            kayit[ben] = {v["side"]: v["natal"] for v in vuruslar}
+        assert kayit["a"] == {"user": "Venus", "other": "Moon"}
+        # İkinci açan (b) ilk açanın kaydını DEVRALMAMALI.
+        assert kayit["b"] == {"user": "Moon", "other": "Venus"}
+
+    def test_yonlu_anahtar_eski_simetrik_bicimle_cakismaz(self):
+        karsi = synastry_service.Counterpart(
+            key="a-b", birth={}, label="x", arkadas_uid="b")
+        assert synastry_service._yonlu_cift("a", karsi) == "d-a-b"
+        # Sıralı ikili "a-b" isteyen önce gelince yönlüyle AYNI olurdu;
+        # önek olmasa b'nin hesapladığı eski kayıt a'ya okunurdu.
+        assert synastry_service._yonlu_cift("a", karsi) != karsi.key
+
+    def test_kiside_anahtar_degismez(self):
+        assert synastry_service._yonlu_cift("u1", KARSI) == KARSI.key
+        assert synastry_service.cift_kaydi_alani("u1", KARSI) == {}
+
+
+def test_cift_kaydi_pairUids_tasir(monkeypatch):
+    """Firestore kaydı iki uid'i sıralı yazar — hesap silmede karşı tarafın
+    açtığı kayıt `array_contains` ile buradan bulunur."""
+    from core import cache as cache_mod
+    from core import config
+
+    yazilan = {}
+
+    class _Ref:
+        def set(self, kayit):
+            yazilan.update(kayit)
+
+    monkeypatch.setattr(config, "CACHE_BACKEND", "firestore")
+    monkeypatch.setattr(cache_mod, "_cache_doc", lambda k: _Ref())
+    assert cache_mod.set("k", {"x": 1}, ttl_seconds=60, owner_uid="b",
+                         pair_uids=("b", "a"))
+    assert yazilan["pairUids"] == ["a", "b"]
+    assert yazilan["ownerUid"] == "b"
+    yazilan.clear()
+    cache_mod.set("k2", {"x": 1}, ttl_seconds=60, owner_uid="b")
+    assert "pairUids" not in yazilan
+
+
+def test_cift_yazanlari_pairUids_gecirir(monkeypatch):
+    """Arkadaş çiftine yazan HER yol iki uid'i geçirmeli; biri unutursa o
+    kayıt eski arkadaş silindiğinde bulunamaz (mutasyonla ölçüldü: eksen
+    yazımından alan düşürülünce takımın geri kalanı yeşil kalıyordu)."""
+    from core import cache as cache_mod
+    from services import astro_service, profile_service
+
+    yazimlar = []
+    monkeypatch.setattr(cache_mod, "get", lambda k: None)
+    monkeypatch.setattr(
+        cache_mod, "set",
+        lambda k, v, **kw: yazimlar.append((k, kw.get("pair_uids"))) or True)
+    monkeypatch.setattr(profile_service, "get_profile", lambda uid: {"y": 1})
+    monkeypatch.setattr(chart_context, "has_birth_data", lambda p: True)
+    monkeypatch.setattr(profile_service, "birth_kwargs", lambda p: {})
+    monkeypatch.setattr(astro_service, "get_synastry", lambda a, b: {})
+    monkeypatch.setattr(synastry_service, "relationship_axes",
+                        lambda ham: {"axes": []})
+    monkeypatch.setattr(astro_service, "get_transits",
+                        lambda **kw: {"aspects_to_natal": []})
+    monkeypatch.setattr(astro_service, "subject_kwargs", lambda b: {})
+    monkeypatch.setattr(astro_service, "hour_is_known", lambda b: True)
+    karsi = synastry_service.Counterpart(
+        key="a-b", birth={}, label="x", arkadas_uid="b")
+    synastry_service.pair_transits("a", karsi, today=dt.date(2099, 1, 1))
+    onekler = {k.split("-")[0] + "-" + k.split("-")[1] for k, _ in yazimlar}
+    assert onekler == {"rel-axes", "pair-transits"}, onekler
+    assert all(p == ("a", "b") for _, p in yazimlar), yazimlar
+
+
+def _cagri_govdesi(kaynak: str, cagri: str) -> str:
+    assert kaynak.count(cagri) == 1, f"{cagri} sayısı değişti"
+    i = kaynak.index(cagri) + len(cagri)
+    derinlik = 1
+    for j in range(i, len(kaynak)):
+        derinlik += {"(": 1, ")": -1}.get(kaynak[j], 0)
+        if derinlik == 0:
+            return kaynak[i:j]
+    raise AssertionError(f"{cagri} kapanmıyor")
+
+
+def test_uclar_cift_okumasina_iki_uidi_gecirir():
+    """İlişki ve ikili okuma `_cached_generate` üzerinden yazılır; uç
+    `cift_kaydi_alani`nı geçirmezse okuma `pairUids`siz kalır. Davranışla
+    ölçmek uygulamanın tamamını kurmak demek, o yüzden kaynaktan."""
+    import pathlib
+    kaynak = (pathlib.Path(__file__).resolve().parents[1] / "api"
+              / "reports.py").read_text(encoding="utf-8")
+    for cagri in ("report_service.dyad_reading(",
+                  "report_service.relationship_reading("):
+        govde = _cagri_govdesi(kaynak, cagri)
+        assert "cift_kaydi_alani(user.uid, karsi)" in govde, cagri
+
+
+def test_okumalar_iki_uidi_onbellege_tasir(monkeypatch):
+    """İkili ve ilişki okuması `pair_uids`i `_cached_generate`e, o da
+    `cache.set`e taşımalı — zincirin her halkası (mutasyonla ölçüldü:
+    ikili okumada düşürülen alan başka hiçbir testi kızartmıyordu)."""
+    from services import report_service
+    yakalanan = []
+
+    def sahte(cache_key, prompt, fallback, **kw):
+        yakalanan.append(kw.get("pair_uids"))
+        return {"text": "communication: x\nemotional: x\nattraction: x\n"
+                        "bond: x\ntheme: x"}
+
+    monkeypatch.setattr(report_service, "_cached_generate", sahte)
+    monkeypatch.setattr(report_service, "retrieve_context",
+                        lambda *a, **k: "-")
+    import core.cache as cache_mod
+    monkeypatch.setattr(cache_mod, "get", lambda k: None)
+    report_service.dyad_reading(
+        "a", "a-b", "A", "B", {"aspects": [], "person1": {}, "person2": {}},
+        {"moon_phase": {}, "retrogrades": []}, lang="tr",
+        today=dt.date(2099, 1, 1), pair_uids=("a", "b"))
+    report_service.relationship_reading(
+        "a", "a-b", "A", "B", {"axes": [], "calc_version": "4"}, lang="tr",
+        pair_uids=("a", "b"))
+    assert yakalanan == [("a", "b"), ("a", "b")]
+
+    import pathlib
+    kaynak = (pathlib.Path(__file__).resolve().parents[1] / "services"
+              / "report_service.py").read_text(encoding="utf-8")
+    govde = kaynak[kaynak.index("def _cached_generate("):
+                   kaynak.index("\ndef ", kaynak.index("def _cached_generate("))]
+    assert "pair_uids" in _cagri_govdesi(govde, "cache.set(")

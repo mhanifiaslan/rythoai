@@ -11,7 +11,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from core import cache, entitlements, i18n
 from services import (
@@ -47,8 +47,13 @@ def _cached_generate(cache_key: str, prompt: str, fallback: str,
                      spend: Callable[[], None] | None = None,
                      refund: Callable[[], None] | None = None,
                      facts: dict[str, Any] | None = None,
-                     feature: str | None = None) -> dict[str, Any]:
+                     feature: str | None = None,
+                     pair_uids: Sequence[str] | None = None) -> dict[str, Any]:
     """Üretimi önbellekli çalıştırır.
+
+    ``pair_uids`` yalnız arkadaş ÇİFTİNE ait üretimde (ilişki ve ikili
+    okuma) verilir; hesap silmede karşı tarafın açtığı kaydı bulmanın yolu
+    (``core.cache._firestore_set``, ``account_service._delete_pair_cache``).
 
     ``owner_uid`` KİŞİYE ÖZEL üretimlerde verilir (günlük okuma, natal, BaZi,
     I Ching, sinastri, ikili dinamik). Önbellek dokümanının kimliği anahtarın
@@ -136,7 +141,9 @@ def _cached_generate(cache_key: str, prompt: str, fallback: str,
         # üretim, ısıtma yolunda "ısındı" SAYILMAMALI.
         kalici_yazildi = cache.set(cache_key, text,
                                    ttl_seconds=ttl_seconds,
-                                   owner_uid=owner_uid)
+                                   owner_uid=owner_uid,
+                                   **({"pair_uids": pair_uids}
+                                      if pair_uids else {}))
         return {"text": text, "cached": False,
                 "persisted": bool(kalici_yazildi),
                 **({} if grounded else {"ungrounded": True})}
@@ -396,7 +403,8 @@ def dyad_reading(uid_a: str, pair_key: str, name_a: str, name_b: str,
                  spend: Callable[[], None] | None = None,
                  refund: Callable[[], None] | None = None,
                  today: dt.date | None = None,
-                 pair_transits: str = "") -> dict[str, Any]:
+                 pair_transits: str = "",
+                 pair_uids: Sequence[str] | None = None) -> dict[str, Any]:
     """İki arkadaş için GÜNLÜK ikili dinamik okuması.
 
     Kalıcı bir uyum skoru üretilmez. Gerekçe iki katlı: skor ölçüm değil
@@ -469,7 +477,7 @@ def dyad_reading(uid_a: str, pair_key: str, name_a: str, name_b: str,
     result = _cached_generate(cache_key, prompt, fallback,
                               ttl_seconds=24 * 3600, lang=lang,
                               owner_uid=uid_a, spend=spend, refund=refund,
-                              feature="dyad")
+                              feature="dyad", pair_uids=pair_uids)
     result["generated_for"] = today.isoformat()
     return result
 
@@ -477,7 +485,9 @@ def dyad_reading(uid_a: str, pair_key: str, name_a: str, name_b: str,
 def relationship_reading(uid: str, pair_key: str, me_name: str,
                          friend_name: str, axes: dict[str, Any],
                          lang: str | None = None,
-                         relation: str | None = None) -> dict[str, Any]:
+                         relation: str | None = None,
+                         pair_uids: Sequence[str] | None = None
+                         ) -> dict[str, Any]:
     """İlişkinin ÖLÇÜLEN yapısının AI okuması (1.6.0).
 
     ## Neden LLM
@@ -560,7 +570,8 @@ def relationship_reading(uid: str, pair_key: str, me_name: str,
 
     sonuc = _cached_generate(cache_key, prompt, fallback,
                              ttl_seconds=30 * 24 * 3600, lang=lang,
-                             owner_uid=uid, feature="relationship")
+                             owner_uid=uid, feature="relationship",
+                             pair_uids=pair_uids)
     cozum = parse_relationship_reading(sonuc["text"])
 
     # Biçimi tutmayan üretim 30 GÜN KİLİTLENMESİN.
@@ -586,7 +597,9 @@ def relationship_reading(uid: str, pair_key: str, me_name: str,
         # ÖMRÜN KISALTILMASI, yani ayrı bir olgu ve ayrı bir adı olmalı —
         # "ölçülen, yanlış adla sunulmaz".
         kisa_omur_yazildi = cache.set(cache_key, sonuc["text"],
-                                      ttl_seconds=3600, owner_uid=uid)
+                                      ttl_seconds=3600, owner_uid=uid,
+                                      **({"pair_uids": pair_uids}
+                                         if pair_uids else {}))
         if kisa_omur_yazildi:
             logger.warning("İlişki okuması biçimi tutmadı; kısa ömürle "
                            "saklandı (%s)", cache_key)

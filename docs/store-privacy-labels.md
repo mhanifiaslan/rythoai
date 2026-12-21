@@ -56,7 +56,7 @@ verinin nerede toplandığı yazıyor; beyanı değiştirmeden önce o dosyaya b
 > kullanıcının gönderdiği VE onun hakkında yapılan), inceleme notları
 > (`reportReviews`) ve ortaklık ödülü kaydı (`partnerQualifications`).
 > Uygulamadaki silme ekranı (`deleteAccountKeeps`) artık beşini de anıyor
-> (A4c, sahip onayı bekliyor — `docs/sahip-kararlari-2026-12-20.md` madde
+> (A4c, sahip onayı 2026-12-21 — `docs/sahip-kararlari-2026-12-20.md` madde
 > 12); bekçi `test_gizlilik_kopyalari.py`
 > `test_silmede_kalan_kayit_her_yuzeyde_adiyla_yazili`. Kimlik doğrulama
 > istek günlükleri (e-posta, varsa telefon) silmeden sonra da 30 gün
