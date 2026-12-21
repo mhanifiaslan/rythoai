@@ -282,6 +282,20 @@ gizlilik/destek URL'si, telif) — incelemeye HİÇBİR şey gönderilmedi.
 Sahip 57'yi Play'den bir Android cihaza kurdu ve "çalışıyor" dedi;
 aşağıdaki cihaz listesinin maddelerine tek tek bakılmadı.
 
+**Android 59 (Windows, 2026-12-21 gece):** `cc9fe93`'ten derlendi
+(`git diff 32724a5 HEAD -- apps/mobile` BOŞ, ağaç temiz, pubspec
+`+59`); `infra/build-aab.ps1` çıkış 0, altı kapı geçti, "Birlesmis
+manifest bulunamadi" yok, R8 **%37,53** (57 ile aynı), 115,3 MiB.
+Console'da ölçüldü: 57 açık testte 21 Ara 19:08'de kullanıma sunulmuş;
+59 kodu serbestti (paketi sahip seçti), önizleme "Yayınlamaya hazır",
+cihaz kaybı 0, güncelleme 2,14 MB. Sürüm notu yalnız `<tr-TR>`
+(Console artık `<en-US>` kutusu da açıyor; İngilizce not YAZILMADI).
+Sahip onayıyla açık test 59 + mağaza girişinin iki dildeki 59 kareleri
+(tr-TR 7, en-US 6; sahip Mac'ten kaydetti) TEK gönderimde incelemeye
+gitti — **59 YANDI.** ÖLÇÜLMEDİ: Google'ın ön kontrol ve inceleme
+sonucu, 59'un herhangi bir Android cihazda çalıştığı. Eşik ve hosting
+bu turda değişmedi.
+
 KİLİTLİ kalanlar: adım 9 eşik (yazılmadı — 57 hiçbir Android cihazda
 açılmadan eşik yazmak, 57 bozuksa bütün Android kullanıcılarını bozuk
 pakete kilitler; önce cihazda bakılır), adım 10 Veri güvenliği.
