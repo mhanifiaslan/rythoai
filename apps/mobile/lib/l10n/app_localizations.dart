@@ -350,6 +350,18 @@ abstract class AppLocalizations {
   /// **'Doğduğun şehrin adını yazmaya başla — 34 bin şehir arasından bul.'**
   String get citySearchPrompt;
 
+  /// No description provided for @citySearchPromptResidence.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yaşadığın şehrin adını yazmaya başla — 34 bin şehir arasından bul.'**
+  String get citySearchPromptResidence;
+
+  /// No description provided for @citySearchPromptPerson.
+  ///
+  /// In tr, this message translates to:
+  /// **'Doğduğu şehrin adını yazmaya başla — 34 bin şehir arasından bul.'**
+  String get citySearchPromptPerson;
+
   /// No description provided for @citySearchNoResults.
   ///
   /// In tr, this message translates to:
@@ -367,6 +379,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Yaşadığın şehir'**
   String get residenceCityTitle;
+
+  /// No description provided for @residenceCityField.
+  ///
+  /// In tr, this message translates to:
+  /// **'Yaşadığın şehir'**
+  String get residenceCityField;
 
   /// No description provided for @residenceCityRowSubtitle.
   ///

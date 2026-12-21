@@ -157,6 +157,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Doğduğun şehrin adını yazmaya başla — 34 bin şehir arasından bul.';
 
   @override
+  String get citySearchPromptResidence =>
+      'Yaşadığın şehrin adını yazmaya başla — 34 bin şehir arasından bul.';
+
+  @override
+  String get citySearchPromptPerson =>
+      'Doğduğu şehrin adını yazmaya başla — 34 bin şehir arasından bul.';
+
+  @override
   String get citySearchNoResults =>
       'Listede bulunamadı — yazdığın adla da kaydedebilirsin.';
 
@@ -167,6 +175,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get residenceCityTitle => 'Yaşadığın şehir';
+
+  @override
+  String get residenceCityField => 'Yaşadığın şehir';
 
   @override
   String get residenceCityRowSubtitle => 'Yıl haritası buraya kurulur';

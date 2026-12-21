@@ -156,6 +156,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Start typing your birth city — search across 34,000 cities.';
 
   @override
+  String get citySearchPromptResidence =>
+      'Start typing the city you live in — search across 34,000 cities.';
+
+  @override
+  String get citySearchPromptPerson =>
+      'Start typing their birth city — search across 34,000 cities.';
+
+  @override
   String get citySearchNoResults =>
       'Not in the list — you can save it exactly as typed.';
 
@@ -166,6 +174,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get residenceCityTitle => 'Where you live';
+
+  @override
+  String get residenceCityField => 'City you live in';
 
   @override
   String get residenceCityRowSubtitle => 'Your year chart is cast here';

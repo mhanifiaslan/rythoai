@@ -92,12 +92,15 @@ class _ResidenceDialogState extends ConsumerState<_ResidenceDialog> {
           readOnly: true,
           style: RythoType.body,
           decoration: InputDecoration(
-            labelText: l10n.onboardingCity,
+            // Doğum şehri etiketi DEĞİL: bu alan natal veriye dokunmaz,
+            // "Doğum şehri" yazınca kullanıcı onu değiştirdiğini sanıyordu.
+            labelText: l10n.residenceCityField,
             suffixIcon: const Icon(Icons.search_rounded,
                 size: 18, color: RythoColors.lilac),
           ),
           onTap: () async {
             final secim = await showCitySearch(context,
+                amac: SehirAramaAmaci.yasadigiYer,
                 initialQuery: _controller.text);
             if (secim != null && mounted) {
               setState(() => _controller.text = secim.name);

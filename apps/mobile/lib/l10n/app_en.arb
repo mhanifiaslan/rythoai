@@ -43,6 +43,8 @@
   "phoneAppNotVerified": "App verification failed. Update the app and try again.",
   "citySearchHint": "Search for a city…",
   "citySearchPrompt": "Start typing your birth city — search across 34,000 cities.",
+  "citySearchPromptResidence": "Start typing the city you live in — search across 34,000 cities.",
+  "citySearchPromptPerson": "Start typing their birth city — search across 34,000 cities.",
   "citySearchNoResults": "Not in the list — you can save it exactly as typed.",
   "citySearchUseAsTyped": "Save as \"{query}\"",
   "@citySearchUseAsTyped": {
@@ -53,6 +55,7 @@
     }
   },
   "residenceCityTitle": "Where you live",
+  "residenceCityField": "City you live in",
   "residenceCityRowSubtitle": "Your year chart is cast here",
   "residenceCityBody": "A solar return is cast for wherever you are on your birthday — the city changes the Ascendant and the houses. Leave it empty and your birth city is used.",
   "solarReturnTitle": "Year Chart",

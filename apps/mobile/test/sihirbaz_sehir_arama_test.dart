@@ -32,7 +32,8 @@ Widget _sar(Future<CityDirectory> Function() yukle) => MaterialApp(
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-              onPressed: () => showCitySearch(context, yukle: yukle),
+              onPressed: () => showCitySearch(context,
+                  amac: SehirAramaAmaci.kendiDogumYeri, yukle: yukle),
               child: const Text('AÇ')),
         ),
       ),
@@ -106,7 +107,9 @@ void main() {
                 // `secildi?.call(await …)` YAZILMAZ: `?.` boşken argümanı
                 // hiç değerlendirmez, sayfa açılmaz.
                 final secim = await showCitySearch(context,
-                    initialQuery: sorgu, yukle: () async => dizin);
+                    amac: SehirAramaAmaci.kendiDogumYeri,
+                    initialQuery: sorgu,
+                    yukle: () async => dizin);
                 secildi?.call(secim);
               },
               child: const Text('AÇ')),

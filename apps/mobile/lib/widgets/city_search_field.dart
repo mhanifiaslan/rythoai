@@ -1,7 +1,7 @@
 /// Aranabilir şehir seçici (O2).
 ///
-/// Üç yerde aynı bileşen: sihirbazın doğum yeri adımı, profil doğum
-/// kaydı, yaşanan şehir. Serbest TextField'ın yerini alır — yanlış
+/// Dört yerde aynı bileşen: sihirbazın doğum yeri adımı, profil doğum
+/// kaydı, Çevrem'deki kişi formu, yaşanan şehir. Serbest TextField'ın yerini alır — yanlış
 /// yazım kaynağında biter; ama LİSTE DAYATMAZ: aranan yer bulunamazsa
 /// "yazdığım gibi kaydet" kaçışı serbest metni korur (köy doğumlular
 /// kilitlenmez; sunucu bilinmeyen adı fallback + beyanla karşılar).
@@ -28,6 +28,15 @@ String flagEmoji(String iso2) {
   return String.fromCharCodes([0x1F1E6 + a - 65, 0x1F1E6 + b - 65]);
 }
 
+/// Aranan şehrin NE olduğu; arama sayfasının yönerge cümlesini seçer.
+///
+/// Varsayılanı YOK, her çağıran açıkça söyler. Yönerge bir zamanlar tek
+/// cümleydi ("Doğduğun şehrin adını…") ve yaşanan şehir de kişi formu da
+/// onu gösteriyordu: kullanıcı yaşadığı şehri seçerken doğum şehrinin
+/// sorulduğunu sandı (sahip bildirdi, 2026-12-21). Varsayılan bırakılsaydı
+/// yeni bir çağıran aynı kusuru sessizce geri getirirdi.
+enum SehirAramaAmaci { kendiDogumYeri, yasadigiYer, kisininDogumYeri }
+
 /// Tam ekran şehir arama sayfasını açar; seçim ya da null döner.
 ///
 /// Serbest metin kaçışında `CityPick(nation: '', admin1: '')` döner —
@@ -39,18 +48,21 @@ String flagEmoji(String iso2) {
 /// düşürülemez.
 Future<CityPick?> showCitySearch(
   BuildContext context, {
+  required SehirAramaAmaci amac,
   String? initialQuery,
   @visibleForTesting Future<CityDirectory> Function() yukle = CityDirectory.load,
 }) {
   return Navigator.of(context).push<CityPick>(FadeThroughRoute(
-    builder: (_) =>
-        _CitySearchScreen(initialQuery: initialQuery ?? '', yukle: yukle),
+    builder: (_) => _CitySearchScreen(
+        amac: amac, initialQuery: initialQuery ?? '', yukle: yukle),
   ));
 }
 
 class _CitySearchScreen extends StatefulWidget {
-  const _CitySearchScreen({required this.initialQuery, required this.yukle});
+  const _CitySearchScreen(
+      {required this.amac, required this.initialQuery, required this.yukle});
 
+  final SehirAramaAmaci amac;
   final String initialQuery;
   final Future<CityDirectory> Function() yukle;
 
@@ -189,7 +201,14 @@ class _CitySearchScreenState extends State<_CitySearchScreen> {
                 if (sorgu.length < 2)
                   Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(l10n.citySearchPrompt,
+                    child: Text(
+                        switch (widget.amac) {
+                          SehirAramaAmaci.kendiDogumYeri => l10n.citySearchPrompt,
+                          SehirAramaAmaci.yasadigiYer =>
+                            l10n.citySearchPromptResidence,
+                          SehirAramaAmaci.kisininDogumYeri =>
+                            l10n.citySearchPromptPerson,
+                        },
                         textAlign: TextAlign.center,
                         style: RythoText.body(13,
                             color: RythoColors.parchmentDim)),

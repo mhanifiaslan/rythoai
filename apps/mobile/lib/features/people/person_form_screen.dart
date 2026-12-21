@@ -153,7 +153,8 @@ class _PersonFormScreenState extends ConsumerState<PersonFormScreen> {
   }
 
   Future<void> _sehirSec() async {
-    final secim = await showCitySearch(context, initialQuery: _sehir);
+    final secim = await showCitySearch(context,
+        amac: SehirAramaAmaci.kisininDogumYeri, initialQuery: _sehir);
     if (secim == null) return;
     setState(() {
       _sehir = secim.name;

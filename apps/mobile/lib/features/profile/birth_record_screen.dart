@@ -83,7 +83,8 @@ class _BirthRecordScreenState extends ConsumerState<BirthRecordScreen> {
 
   Future<void> _sehirSec() async {
     final secim =
-        await showCitySearch(context, initialQuery: _sehir.text);
+        await showCitySearch(context,
+            amac: SehirAramaAmaci.kendiDogumYeri, initialQuery: _sehir.text);
     if (secim == null) return;
     setState(() {
       _sehir.text = secim.name;

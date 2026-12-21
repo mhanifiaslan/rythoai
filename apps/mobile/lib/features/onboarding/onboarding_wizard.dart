@@ -211,7 +211,8 @@ class SihirbazSeciciler {
       showTimePicker(context: context, initialTime: baslangic);
 
   static Future<CityPick?> _sehirSec(BuildContext context, String? ilkSorgu) =>
-      showCitySearch(context, initialQuery: ilkSorgu);
+      showCitySearch(context,
+          amac: SehirAramaAmaci.kendiDogumYeri, initialQuery: ilkSorgu);
 }
 
 class OnboardingWizard extends ConsumerStatefulWidget {
