@@ -29,13 +29,14 @@ Neden PNG, neden WebP DEĞİL
 Neden mağazanın öne çıkan grafiği
 ---------------------------------
 Görsel `store/play/feature-graphic-{tr,en}.png`'nin PİKSEL PİKSEL aynısı.
-O grafik ekran yakalaması değil, `infra/store-graphics.py`'nin ÜRETTİĞİ bir
-varlık (docs/store-launch.md "Mağaza görselleri"); sitedeki dosya onun
-kopyası. Kopya kaynağıyla birlikte yenilenmez: marka değişip betik yeniden
+O grafik ekran yakalaması değil, `infra/magaza-gorselleri.py`'nin ÜRETTİĞİ
+bir varlık (docs/store-launch.md "Mağaza görselleri"); sitedeki dosya onun
+kopyası ve betik onu da kendisi yazıyor. Kopya kaynağıyla birlikte yenilenmez: marka değişip betik yeniden
 koşulursa `store/play/` güncellenir, site eski kartı göstermeye devam
 ederdi — bu bekçi o gün kızarır. Eşitlik BİREBİR, tolerans
-yok: TR ile EN grafiğin ortalama piksel farkı yalnız 1,09/255 (yıldız alanı
-da farklı üretilmiş; ölçüldü 2026-12-21), yani toleranslı bir karşılaştırma
+yok: TR ile EN grafiğin ortalama piksel farkı yalnız 3,24/255 (iki dilde
+yalnız alt satır ve yıldız alanı farklı; 2026-12-21 tasarımında ölçüldü,
+eskisinde 1,09), yani toleranslı bir karşılaştırma
 TR sayfaya EN kartın konmasını ayırt edemezdi. Sayfanın dili `<html lang>`
 ile okunur; `/i/` ve `/r/` gövdesini JS ile çevirse de önizleme
 çekicisinin JS koşturduğuna dayanılmaz: statik HTML `lang="tr"` ve mevcut

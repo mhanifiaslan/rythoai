@@ -49,7 +49,7 @@ ekran görüntüsü yeniden yakalanır, betik koşulmaz, site ESKİ ekranı
 "WebP güncel mi" sorusu damgasız ölçülemez.
 
 Bağımlılık: Pillow (backend/.venv'de 12.3.0, WebP desteği açık — ölçüldü
-`features.check("webp")`). infra/store-graphics.py ile aynı araç.
+`features.check("webp")`).
 
 Koşum:  backend\.venv\Scripts\python.exe tools\web_gorsel_optimize.py
         --kontrol → yalnız güncellik raporu basar, dosya yazmaz; bayat ya da

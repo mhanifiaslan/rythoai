@@ -328,91 +328,87 @@ ortak yalnız o adı okuyup abonelik fiyatından bir yüzde bekleyebilirdi.
 > bu tuzağa iki kez düşüldü (build kapısı kendi manifest yorumuna, davet
 > sayfası testi kendi HTML yorumuna).
 
-### Mağaza görselleri (KL-turu — üretildi)
+### Mağaza görselleri — iki mağaza, tek tasarım (2026-12-21)
 
-`store/play/` altında, hepsi uygulamanın KENDİ varlıklarından türetildi
-(marka sapması olmasın diye):
+Sahip kararı (2026-12-21): App Store ve Play AYNI görsellerle çıkar. Tek
+üretici: `backend/.venv/bin/python infra/magaza-gorselleri.py --dil tr|en` (macOS; Chrome
+başsız + ffmpeg, uygulamanın kendi Sora/Manrope fontları). Ham kareler
+iPhone 17 Pro Max simülatöründen, iOS 26.5, `simctl status_bar` ile
+09:41 / tam pil, **1.20.0 (58)** tasarımı, demo hesap; git dışı
+`store/app-store/raw/2026-12-21/` (TR) ve `…/2026-12-21-en/` (EN).
 
-| Dosya | Ölçü | Kaynak |
+| Çıktı | Ölçü | Nereye |
 |---|---|---|
-| `app-icon-512.png` | 512×512 | `assets/icon/app_icon.png` — launcher ikonunun aynısı |
-| `feature-graphic-tr.png` | 1024×500 | işaret + `rytho_theme.dart` paleti |
-| `feature-graphic-en.png` | 1024×500 | aynısının İngilizcesi |
+| `store/app-store/ekran/6.3/` | 1206×2622, 7 kare | App Store, iPhone 6.3" — **ZORUNLU** grup |
+| `store/app-store/ekran/6.9/` | 1320×2868, 7 kare | App Store, iPhone 6.9" — isteğe bağlı |
+| `store/play/ekran/tr/` | 1080×1920, 7 kare | Play, Türkçe (tr-TR) giriş — telefon ekran görüntüleri |
+| `store/play/ekran/en/` | 1080×1920, 6 kare | Play, İngilizce (en-US) giriş |
+| `store/play/feature-graphic-{tr,en}.png` | 1024×500 | Play öne çıkan grafik, dil başına; betik aynısını sitenin paylaşım kartına kopyalar (`web/assets/paylasim/onizleme-{tr,en}.png`, bekçi `test_web_paylasim_gorseli`) |
+| `store/play/app-icon-512.png` | 512×512 | Play simgesi — DEĞİŞMEDİ (launcher ikonunun aynısı) |
 
-Üretici betik: `infra/store-graphics.py` (yeniden çalıştırılabilir).
-Yazı tipi Montserrat (Sora'nın geometrik karşılığı — Sora kurulu değil).
+Play kuralları (Play Console Yardım, "Önizleme varlıkları", okundu
+2026-12-21): 2–8 telefon ekran görüntüsü; alfasız JPEG ya da 24 bit PNG;
+kenar 320–3840 px; uzun kenar kısa kenarın en çok 2,3 katı; 8 MB'a kadar.
+Öne çıkarılmaya uygun olmak için en az 4 kare, 9:16 dikey, en az
+1080×1920. Öne çıkan grafik 1024×500, alfasız. App Store kareleri (2,17:1)
+Play'de de geçerdi; 9:16 önerildiği için Play'e aynı tasarımın 9:16
+tuvali üretiliyor. Sayfa, kendi karesi olmayan dilin varsayılan dile
+düşüp düşmediğini söylemiyor — EN girişe EN kareleri ayrıca yüklenir.
 
-**Ekran görüntüsü tuzağı:** Play "16:9 veya 9:16" oranı istiyor; tipik
-telefon ekran görüntüsü 1080×2400, yani **9:20** — olduğu gibi yüklenirse
-REDDEDİLİR. Ham kareler 1080×1920 zemine oturtulmalı.
-
-**⚠️ Ekran görüntüleri BAYAT olabilir (2026-09-18 denetimi).** `store/play/`
-altındaki beş kare 7 Eylül'de çekilmiş ham CİHAZ yakalamalarından üretiliyor
-(`store/play/raw/`), yani ekrandaki metin piksele gömülü: koddaki bir metin
-düzeltmesi kompozit yeniden üretilse bile kareye YANSIMAZ. Bugüne kadar iki
-kare yakalandıktan sonra düzeltilen bir kusuru gösteriyordu:
-
-| Kare | Gösterdiği kusur | Durum |
-|---|---|---|
-| `shot-4-circle.png` | seri rozeti "🔥 **1 days**" (İngilizce ARB'de `streakDays` düz `{count} days`ti) | Kod ICU plural'a geçti. Kare KADRAJLA düzeltildi: kırpım 240→470, rozet çerçeve dışında kaldı ve asıl konu (arkadaş listesi) öne çıktı. |
-| `shot-1-sky.png` | "In your sky today ✦ Nearest exactness: September…" sağdan KIRPILIYOR | Kod düzeltildi (`widgets/common.dart` `SectionHeader` artık `Row`+`Spacer` değil `Wrap`+`spaceBetween`). Kare hâlâ eski hâli gösteriyor; kadrajla kurtarılamaz çünkü kırpılan satır telefon çerçevesinin İÇİNDE. **Yeni cihaz yakalaması gerekiyor.** |
-
-Kural: **piksel ELLE DÜZENLENMEZ** — mağaza karesi gerçek bir yakalama
-olmalı; metni sonradan resme yazmak savunulamaz. Çare ya kadraj (kusur
-çerçeve dışına alınabiliyorsa) ya da yeniden yakalama.
-
-Sonraki AAB bir cihaza kurulduğunda: `store/play/raw/` kareleri yeniden
-çekilir (`adb shell screenrecord`/`screencap`, Git Bash'te
-`MSYS_NO_PATHCONV=1`), sonra `python infra/store-screenshots.py` koşulur ve
-`shot-4`'ün kırpımı 470'ten 240'a geri alınabilir.
-
-### App Store (iOS) — görseller ve metaveri (2026-12-20)
-
-**Görseller** `store/app-store/ekran/` altında, iki boy:
-
-| Klasör | Ölçü | App Store grubu |
-|---|---|---|
-| `6.9/` | 1320×2868 | iPhone, Dynamic Island (large) — 17 Pro Max vb.; isteğe bağlı |
-| `6.3/` | 1206×2622 | iPhone, Dynamic Island (medium) — **ZORUNLU** grup |
-
-Apple'ın ekran görüntüsü sayfası (okundu 2026-12-20) yalnız iPhone
-uygulaması için zorunlu grubu *medium* diye yazıyor ve büyük kümenin onun
-yerine geçtiğini açıkça söylemiyor. O yüzden iki boy da üretildi. Biçim:
-alfa kanalsız PNG, grup başına 1–10 kare.
+**Play karesinde iPhone durum çubuğu YOK.** Yakalamalar iPhone'dan; ham
+kare üstten 160 px kırpılıyor (saat, simgeler ve Dynamic Island 150 px'te
+bitiyor), yerine karenin kendi zemin renginde bir şerit ve nötr bir ön
+kamera deliği geliyor. Arayüz iki platformda aynı Flutter kodu; değişen
+yalnız işletim sisteminin çubuğu. Bu kırpmadır, uygulama arayüzünün
+hiçbir pikseli değişmiyor.
 
 Sıra ve başlıklar (ilk üç kare arama sonucunda görünür):
 
-| # | Kare | Başlık | Ham yakalama |
-|---|---|---|---|
-| 1 | `01-gokyuzu` | Gökyüzü bugün sana ne diyor? | Gökyüzü, karşılama kartı + içgörü rayı |
-| 2 | `02-dayanak` | Bu cümle nereden geliyor? | "Neye dayanıyor?" alt sayfası, ölçüm tablosu büyütülmüş |
-| 3 | `03-dogum-haritasi` | Doğduğun anın gerçek gökyüzü | Atlas çarkı |
-| 4 | `04-sohbet` | Haritanı bilen bir sohbet | Sohbet: "Bu ay beni ne bekliyor?" ve cevabı |
-| 5 | `05-acilar` | Açılar artık anlaşılır | Açılar, ilk kart büyütülmüş |
-| 6 | `06-kisilik` | Astroloji, sade dille | Kişilik, Toprak satırı büyütülmüş |
-| 7 | `07-atlas` | Üç gelenek, tek uygulama | Atlas dizini (Plus karoları kilit + kredi rozetiyle) |
+| # | TR kare | TR başlık | EN kare | Ham yakalama |
+|---|---|---|---|---|
+| 1 | `01-gokyuzu` | Gökyüzü bugün sana ne diyor? | `01-sky` | Gökyüzü, karşılama kartı + içgörü rayı |
+| 2 | `02-dayanak` | Bu cümle nereden geliyor? | `02-basis` | "Neye dayanıyor?" alt sayfası, ölçüm tablosu büyütülmüş |
+| 3 | `03-dogum-haritasi` | Doğduğun anın gerçek gökyüzü | `03-birth-chart` | Atlas çarkı |
+| 4 | `04-sohbet` | Haritanı bilen bir sohbet | — | Sohbet: "Bu ay beni ne bekliyor?" ve cevabı |
+| 5 | `05-acilar` | Açılar artık anlaşılır | `04-aspects` | Açılar, ilk kart büyütülmüş |
+| 6 | `06-kisilik` | Astroloji, sade dille | `05-personality` | Kişilik, Toprak satırı büyütülmüş |
+| 7 | `07-atlas` | Üç gelenek, tek uygulama | `06-atlas` | Atlas dizini (Plus karoları kilit + kredi rozetiyle) |
 
-Üretici: `python3 infra/app-store-gorselleri.py` (Chrome başsız + ffmpeg,
-uygulamanın kendi Sora/Manrope fontları). Ham kareler
-`store/app-store/raw/2026-12-20/` (git dışı), iPhone 17 Pro Max simülatörü,
-iOS 26.5, `simctl status_bar` ile 09:41 / tam pil, 1.20.0 (56) tasarımı.
-Ham kare çerçeveye yalnız ÖLÇEKLENEREK girer; başlık arka plana yazılır,
-"büyütme" aynı karenin değiştirilmemiş bir parçasıdır (yukarıdaki piksel
-kuralı).
+Kural: **piksel ELLE DÜZENLENMEZ** — mağaza karesi gerçek bir yakalama;
+metni sonradan resme yazmak savunulamaz. Ham kare çerçeveye yalnız
+ÖLÇEKLENEREK ve KIRPILARAK girer; başlık arka plana yazılır, "büyütme"
+aynı karenin değiştirilmemiş bir parçasıdır. Koddaki bir metin düzeltmesi
+kareye ancak yeniden yakalamayla yansır.
 
-Sohbet karesinin sorusunu sahip simülatörde kendisi yazdı (2026-12-20);
-mesaj ücretsiz günlük haktan düştü, kredi harcanmadı. Cevap modelin o
-anki üretimidir — yeniden yakalanırsa metin değişir. "Haritanı ve bugünün
-gökyüzünü bilerek" iddiasının dayanağı
-`prompt_composer.compose_chat_message` (hafıza + harita + gökyüzü).
+Sohbet karesi: soruyu sahip simülatörde kendisi yazdı (2026-12-20; ücretsiz
+günlük haktan düştü, kredi harcanmadı); 2026-12-21'de aynı konuşma
+geçmişten yeniden açılıp yakalandı, yeni mesaj gönderilmedi. Cevap modelin
+o anki üretimidir. "Haritanı ve bugünün gökyüzünü bilerek" iddiasının
+dayanağı `prompt_composer.compose_chat_message` (hafıza + harita +
+gökyüzü). **EN sette sohbet karesi YOK:** demo hesabın sohbet geçmişi
+Türkçe; İngilizce bir konuşma kurmak hesaba yeni mesaj yazdırmak demek.
+
+İngilizce Açılar karesi 58'in düzeltmesini gösteriyor: 58'den önceki her
+pakette İngilizce arayüz özel noktaları ham kod adıyla basıyordu
+("True_North_Lunar_Node", "Medium_Coeli"; görsel çekilirken görüldü,
+düzeltme `kNoktaAdiEn`, bekçi `test/nokta_adi_en_test.dart`). Android 57
+(`645c6b2`) bu düzeltmeyi TAŞIMAZ.
 
 Bilerek ALINMAYANLAR: yüz okuma (yalnız cihazda çalışır), Çevrem (başka
 kişilerin adı ve doğum verisi). Ekim yakalamaları (`raw/24-sohbet.png`
-vb.) ESKİ kredi ikonunu taşıyor, yeni setle karıştırılmaz.
+vb.) ESKİ kredi ikonunu taşıyor. Karelerdeki ad ve doğum haritası
+simülatördeki DEMO hesaba ait: sahip kararı (2026-12-20) — ad jenerik,
+kullanılabilir. Hesapta ad "Meltem DOGAN" diye kayıtlı (Ğ yok); düzeltmek
+demo hesabın profilinde bir ad değişikliği ve yeniden yakalama ister.
 
-Karelerdeki ad ("Meltem Doğan") ve doğum haritası simülatördeki DEMO
-hesaba ait: sahip kararı (2026-12-20) — ad jenerik, mağaza görsellerinde
-kullanılabilir.
+Eski Play seti (`shot-1…5`, Eylül yakalaması, İngilizce arayüz) ve
+üreticileri (`infra/store-screenshots.py`, `infra/store-graphics.py`,
+`infra/app-store-gorselleri.py`) 2026-12-21'de kaldırıldı; geçmişte
+dururlar. Sitenin kendi ekran kopyaları (`web/assets/screens/shot-*`)
+AYRI dosyalar ve hâlâ Eylül setini gösteriyor — hosting kilitli olduğu
+için bu turda dokunulmadı.
+
+### App Store (iOS) — metaveri (2026-12-20)
 
 **Metaveri — Türkçe** (birincil dil; karakter sayıları ölçüldü):
 

@@ -665,6 +665,30 @@ class _BirthMissingCard extends StatelessWidget {
   }
 }
 
+/// kerykeion'un ham nokta adının İngilizce GÖSTERİMİ.
+///
+/// Backend'in İngilizce alanı (`name`, `p1`, `p2`) kerykeion'un HAM adı:
+/// gezegende okunur ("Saturn") ama özel noktada değil — İngilizce
+/// arayüzde açı listesi "Saturn — True_North_Lunar_Node", "Ascendant —
+/// Medium_Coeli" yazıyordu (simülatörde görüldü 2026-12-21, mağaza
+/// görseli çekilirken). Türkçe dal `*_tr` alanını okuduğu için kusur
+/// orada hiç görünmedi. Adlar backend `prompts/en.py` `PLANET_NAMES` ile
+/// aynı: okumalar ve sohbet o adı kullanıyor, ekran başkasını demesin.
+/// Tabloda olmayan ad olduğu gibi kalır (gezegenler, Ascendant/Descendant
+/// zaten okunur).
+const Map<String, String> kNoktaAdiEn = {
+  'Mean_Lilith': 'Lilith',
+  'True_North_Lunar_Node': 'North Node',
+  'True_South_Lunar_Node': 'South Node',
+  'Medium_Coeli': 'Midheaven (MC)',
+  'Imum_Coeli': 'IC',
+};
+
+String _ingilizceNoktaAdi(Object? ham) {
+  final ad = (ham ?? '').toString();
+  return kNoktaAdiEn[ad] ?? ad;
+}
+
 /// Gezegen + burç etiketi, arayüz diline göre.
 ///
 /// Backend her iki adı da döndürüyor (`name` İngilizce, `name_tr` Türkçe);
@@ -673,7 +697,9 @@ String planetSignLabel(BuildContext context, Map<String, dynamic> p) {
   final l10n = AppLocalizations.of(context);
   final ingilizce = Localizations.localeOf(context).languageCode == 'en';
   final signIndex = kSignNamesTr.indexOf(p['sign_tr'] ?? '');
-  final gezegen = (ingilizce ? p['name'] : p['name_tr']) ?? p['name'] ?? '';
+  final gezegen = ingilizce
+      ? _ingilizceNoktaAdi(p['name'])
+      : (p['name_tr'] ?? p['name'] ?? '');
   final burc = signIndex >= 0
       ? signDisplayName(l10n, signIndex)
       : (p['sign_tr'] ?? '');
@@ -685,8 +711,11 @@ String planetSignLabel(BuildContext context, Map<String, dynamic> p) {
 /// Natal harita ucu her iki adı da döndürüyor (`p1` İngilizce, `p1_tr`).
 String aspectPairLabel(BuildContext context, Map<String, dynamic> a) {
   final ingilizce = Localizations.localeOf(context).languageCode == 'en';
-  final p1 = (ingilizce ? a['p1'] : a['p1_tr']) ?? a['p1'] ?? '';
-  final p2 = (ingilizce ? a['p2'] : a['p2_tr']) ?? a['p2'] ?? '';
+  if (ingilizce) {
+    return '${_ingilizceNoktaAdi(a['p1'])} — ${_ingilizceNoktaAdi(a['p2'])}';
+  }
+  final p1 = a['p1_tr'] ?? a['p1'] ?? '';
+  final p2 = a['p2_tr'] ?? a['p2'] ?? '';
   return '$p1 — $p2';
 }
 

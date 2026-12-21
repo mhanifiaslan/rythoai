@@ -226,8 +226,7 @@ temiz; `pytest` sonucu o turda kayıtlı değil.
 Betikler macOS'a hazır (ölçüldü): `infra/deploy-backend.ps1` venv düzenini
 iki platformda da buluyor (`Scripts/python.exe` → `bin/python`),
 `infra/build-aab.ps1` flutter'ı önce PATH'ten arıyor. Ama
-`infra/store-screenshots.py`, `infra/store-graphics.py` ve `ads/` altındaki
-betikler **sabit Windows yolu taşıyor** (`D:\...`, `C:\Windows\Fonts`,
+`ads/` altındaki betikler **sabit Windows yolu taşıyor** (`D:\...`, `C:\Windows\Fonts`,
 ffmpeg yolu) — bunlar mağaza görseli ve reklam üretimi içindir, derleme
 yolunda değildir; Mac'te kullanılacaksa yolları parametreleştirilmeli.
 
@@ -1200,12 +1199,16 @@ yok).
   gerekmez.
   → **Üretildi (2026-12-20):** 1.20.0 (56) tasarımından 7 çerçeveli kare,
   iki boy (`store/app-store/ekran/6.9` 1320x2868 ve `6.3` 1206x2622 —
-  Apple'ın sayfası zorunlu grubu *medium* diye yazıyor), üretici
-  `infra/app-store-gorselleri.py`; TR metaveri (alt başlık, anahtar
+  Apple'ın sayfası zorunlu grubu *medium* diye yazıyor); TR metaveri (alt başlık, anahtar
   kelimeler, tanıtım metni, açıklama) `docs/store-launch.md` "App Store
   (iOS)" bölümünde, sınırları ölçülmüş. Ekim karelerinden kullanılan yok
   (eski kredi ikonu). Yüklenmedi. Karelerdeki ad ("Meltem Doğan") demo
   hesabın; sahip kararı 2026-12-20: jenerik ad, kullanılabilir.
+  → **Yenilendi (2026-12-21):** iki mağaza tek tasarım (sahip kararı);
+  1.20.0 (58) tasarımından yeniden yakalandı, Play için 9:16 tuval + TR/EN,
+  üretici `infra/magaza-gorselleri.py`. Hangi klasör hangi mağazaya:
+  `docs/store-launch.md` "Mağaza görselleri". App Store kareleri 58 ile
+  yüklenir.
 - Sürüm sayfası: **Copyright** (ör. "2026 Mehmet Hanifi Aslan" — takım
   Individual), **Support URL** `https://rytho.app` (TR) /
   `https://rytho.app/en/` (TR sayfası canlıda 200 ve iletişim bağlantısı

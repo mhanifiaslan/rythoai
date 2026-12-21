@@ -317,7 +317,14 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
    `app_settings` 7.0.0 + AGP 9.0.1 ilk kez burada derleniyor. r8.json
    10-10 ölçümüne (%37,53) yakın beklenir; 53'ünki kayıtlı değil.
 7. Play: dahili teste yükle → cihazda bak (aşağıda) → yukarı yükselt
-   (§6 "Play Console tuzakları").
+   (§6 "Play Console tuzakları"). Mağaza girişinin görselleri (sahip,
+   Console'da; 2026-12-21, iki mağaza ortak tasarım): telefon ekran
+   görüntüleri tr-TR'ye `store/play/ekran/tr/` (7), en-US'ye
+   `store/play/ekran/en/` (6); öne çıkan grafik
+   `store/play/feature-graphic-{tr,en}.png`; simge değişmedi. Eylül'ün
+   beş eski karesi kaldırılır. EN Açılar karesi 58'in düzeltmesini
+   gösteriyor (özel noktaların İngilizce adı, `kNoktaAdiEn`); Android 57
+   İngilizce arayüzde hâlâ "True_North_Lunar_Node" basar.
 8. Android paketi yayına çıktığı GÜN: önce `git rev-parse --abbrev-ref
    HEAD` → `yuz-okuma-cihaz-usti-olcum` olmalı (`HEAD` yazarsa ağaç hâlâ
    `645c6b2`'de ve deploy 23 Ekim'in eski `web/`'ini yayımlar), sonra
@@ -1056,10 +1063,12 @@ yanlışsa o düzeltilir; ikisi de doğruysa opt-in sayfasındaki isim
 propagasyon gecikmesidir. **Ayarlar sayfasında DEĞİL** (orada yalnız bağlı
 hizmetler, e-posta listeleri ve para kazanma var) — bir kez orada arandı.
 
-**Mağaza görselleri bayat olabilir** — `store/play/` kareleri ham cihaz
-yakalamalarından üretiliyor, yani koddaki metin düzeltmesi kareye
-yansımaz. `shot-1-sky.png` düzeltilmiş bir kusuru göstermeye devam
-ediyor. Kural: **piksel elle düzenlenmez**, ya kadraj ya yeniden yakalama.
+**Mağaza görselleri iki mağazada ORTAK** (sahip, 2026-12-21) — tek
+üretici `infra/magaza-gorselleri.py`, kareler simülatörde 1.20.0 (58)
+tasarımından; klasör → mağaza eşlemesi `docs/store-launch.md` "Mağaza
+görselleri". Kareler ham yakalama olduğu için koddaki metin düzeltmesi
+kareye ancak YENİDEN YAKALAMAYLA yansır. Kural: **piksel elle
+düzenlenmez**, ya kadraj ya yeniden yakalama.
 
 ### Play Console tuzakları (ölçüldü, gün kaybettirdi)
 
