@@ -13,6 +13,9 @@ işlemediği diye okur. Üç kapı sabitleniyor:
    Emülatör koşum düzeneği yok; test_face_consent'teki gibi statik bekçi:
    yorumlar (`//` ve `/* */`) atılır — bekçi kuralı ANLATAN ya da yoruma
    alınmış korumayı görüp geçmesin — ve koruma ilgili dalın İÇİNDE aranır.
+   Dal, koleksiyona uyan TEK bloğun o işlemi veren TEK izninden okunur
+   (`_kural_okuyucu`): izinler VEYA'landığı için ikinci izin ya da ikinci
+   blok kapıyı atlatırdı.
 2. /notify/invite ve /notify/reaction — alıcı göndereni engellediyse push
    atlanır; yanıt engeli ELE VERMEZ (FCM düşüşüyle aynı gövde).
 3. /contacts/match — engelleyenin kartı engellenene dönmez.
@@ -35,6 +38,7 @@ from core import config
 from services import notification_service as ns
 from services import profile_service, push_service
 
+import _kural_okuyucu as kural_okuyucu
 from _sahte_firestore import SahteFirestore
 
 try:
@@ -79,11 +83,29 @@ def _dize_sayisi(ifade: str, deger: str) -> int:
     return len(re.findall(rf"[\"']{re.escape(deger)}[\"']", ifade))
 
 
-def _ifade(kurallar: str, eslesme: str, izin: str) -> str:
-    """`eslesme` bloğundaki `allow <izin>:` ifadesi (`;`e kadar)."""
-    bas = kurallar.index(eslesme)
-    izin_bas = kurallar.index(f"allow {izin}:", bas)
-    return kurallar[izin_bas:kurallar.index(";", izin_bas)]
+def _ifade(kurallar: str, koleksiyon: str, izin: str) -> str:
+    """`users/{uid}/<koleksiyon>` belgelerine uyan TEK bloktaki, `izin`i
+    veren TEK `allow` ifadesinin koşulu.
+
+    Eskiden bloktaki İLK `allow <izin>:` okunuyordu. Firestore'da aynı
+    belgeye uyan izinler VEYA'lanır: bloğa eklenen ikinci bir `allow
+    create` / `allow write`, ya da aynı koleksiyona uyan ikinci bir blok
+    (`users/{uid}` altında başka joker adıyla, `match /{document=**}`,
+    belgeler düzeyinde `/users/{u}/friends/{f}`), aşağıdaki engel
+    kapılarını tek bir `||` gibi atlatırdı. Eski bekçi bunlarda yeşil
+    kaldı (kopyada ölçüldü 2026-12-21: friends'e ikinci `allow create`,
+    nudges'a `allow write`, belgeler düzeyinde `/users/{u}/friends/{f}`,
+    `users/{uid}` altında `{document=**}`). Okuyucu `_kural_okuyucu`: dize
+    farkında, `write`ı create/update/delete diye açar, bloktaki işlevleri
+    (`counterpart()`) izin saymaz."""
+    blok = kural_okuyucu.koleksiyonun_tek_blogu(kurallar,
+                                                ["users", None, koleksiyon])
+    verenler = [kosul for islemler, kosul in
+                kural_okuyucu.izinler(blok["govde"], fonksiyon_serbest=True)
+                if izin in kural_okuyucu.acik_islemler(islemler)]
+    assert len(verenler) == 1, (
+        f"{koleksiyon} bloğunda {izin} izni veren {len(verenler)} ifade var")
+    return verenler[0]
 
 
 _ENGEL_KORUMASI = re.compile(
@@ -100,8 +122,7 @@ def test_kural_engellenen_gelen_davet_kenari_kuramaz():
     derlenir ama alıcının değil GÖNDERENİN listesine bakar — engelleyen
     kişi davet atamaz, engellenen atmaya devam eder.
     """
-    create = _ifade(_kurallar_yorumsuz(), "match /friends/{otherUid}",
-                    "create")
+    create = _ifade(_kurallar_yorumsuz(), "friends", "create")
     assert _ENGEL_KORUMASI.search(create), (
         "friends create'in 'incoming' dalında engel kapısı yok ya da yönü "
         "ters: engellenen kişi yeni davet kenarı kurabilir (U17).\n" + create)
@@ -129,8 +150,7 @@ def test_kural_engelleyen_engelledigine_davet_atamaz():
     ile yazım ÖNCESİ durumu görür — `exists` yazılsa kural derlenir ama
     meşru engel kaldırma daveti de düşerdi.
     """
-    create = _ifade(_kurallar_yorumsuz(), "match /friends/{otherUid}",
-                    "create")
+    create = _ifade(_kurallar_yorumsuz(), "friends", "create")
     assert _ENGELLEYEN_KORUMASI.search(create), (
         "friends create'in 'outgoing' dalında engelleyen kapısı yok, yönü "
         "ters ya da existsAfter değil (U17).\n" + create)
@@ -161,8 +181,7 @@ def test_kural_kabul_engel_dururken_yapilamaz():
     (`request.auth.uid`) aramalı. İkisinden biri ters yazılsa kural
     derlenir ama engelleyenin değil engellenenin listesine bakar.
     """
-    update = _ifade(_kurallar_yorumsuz(), "match /friends/{otherUid}",
-                    "update")
+    update = _ifade(_kurallar_yorumsuz(), "friends", "update")
     assert _SAHIP_KABULU.search(update), update
     assert _KARSI_KABULU.search(update), update
     # 'accepted' yazabilen iki dal da korumalı; korumasız üçüncüsü yok.
@@ -174,8 +193,7 @@ def test_kural_durtme_kabul_edilmis_arkadaslik_istiyor():
     Bu şartın koruduğu şey arkadaş OLMAYAN herkesin herkese tepki
     yazamaması (H2); engelleneni ayrıca engel kapısı tutuyor
     (`test_kural_engellenen_tepki_yazamaz`)."""
-    create = _ifade(_kurallar_yorumsuz(), "match /nudges/{nudgeId}",
-                    "create")
+    create = _ifade(_kurallar_yorumsuz(), "nudges", "create")
     assert ("get(/databases/$(database)/documents/users/$(uid)/friends/"
             "$(request.auth.uid)).data.status == 'accepted'") in create, create
 
@@ -185,8 +203,7 @@ def test_kural_engellenen_tepki_yazamaz():
     "engel + accepted" hâlinde `accepted` şartı tutuyor; tepki yazımı engel
     kaydına ayrıca bakmalı. `uid` tepkinin ALICISI, yazan
     `request.auth.uid` — alıcının listesinde yazan aranır."""
-    create = _ifade(_kurallar_yorumsuz(), "match /nudges/{nudgeId}",
-                    "create")
+    create = _ifade(_kurallar_yorumsuz(), "nudges", "create")
     assert ("!exists(/databases/$(database)/documents/users/$(uid)/blocked/"
             "$(request.auth.uid))") in create, create
     # Kapı bir `&&` zincirinin halkası; `||` girerse koşulun yanında
@@ -194,18 +211,46 @@ def test_kural_engellenen_tepki_yazamaz():
     assert "||" not in create, create
 
 
+def _engel_izinleri() -> list[tuple[frozenset[str], str]]:
+    """`users/{uid}/blocked` koleksiyonuna uyan TEK bloğun izinleri."""
+    blok = kural_okuyucu.koleksiyonun_tek_blogu(_kurallar_yorumsuz(),
+                                                ["users", None, "blocked"])
+    return kural_okuyucu.izinler(blok["govde"])
+
+
 def test_kural_engel_kaydi_yeniden_yazilabilir():
     """İstemci engeli kenar silimiyle tek batch'te yazar. Zaten engelli
     birine `set` motor için update'tir; update kapalıyken batch'in tamamı
-    düşer ve arkadaşlık kenarları da silinmezdi."""
-    kurallar = _kurallar_yorumsuz()
-    acilis = "match /blocked/{targetUid} {"
-    bas = kurallar.index(acilis) + len(acilis)
-    blok = kurallar[bas:kurallar.index("}", bas)]
-    izinler = re.search(r"allow ([a-z, ]+): if isOwner\(uid\)", blok)
-    assert izinler, blok
-    assert {"read", "create", "update", "delete"} <= {
-        s.strip() for s in izinler.group(1).split(",")}, blok
+    düşer ve arkadaşlık kenarları da silinmezdi. Sahip kendi listesini
+    okuyabilmeli (Engellenenler ekranı) ve silebilmeli (engeli kaldır)."""
+    sahibe_acik: set[str] = set()
+    for islemler, kosul in _engel_izinleri():
+        if kosul == "isOwner(uid)":
+            sahibe_acik |= kural_okuyucu.acik_islemler(islemler)
+    assert {"get", "list", "create", "update", "delete"} <= sahibe_acik
+
+
+def test_kural_engel_kaydina_yalniz_sahibi_erisir():
+    """Engel kaydını yalnız sahibi okur ve yazar. Başkası yazabilseydi
+    A'nın listesine B'yi koyup B'nin A'ya davetini ve tepkisini keser,
+    /notify uçlarında B'nin push'unu düşürürdü (`has_blocked`);
+    okuyabilseydi kimin kimi engellediği görünürdü.
+
+    Eski bekçi bloğun İLK `isOwner(uid)` ile BAŞLAYAN allow'unu okuyordu.
+    Aynı belgeye uyan izinler VEYA'landığı için bloğa eklenen ikinci bir
+    `allow write: if signedIn()`, ek bir `allow read: if signedIn()`,
+    `isOwner(uid) || signedIn()` ya da koleksiyona uyan ikinci bir blok
+    (`users/{uid}` altında başka joker adıyla `match /blocked/{x}` ya da
+    `match /{document=**}`, belgeler düzeyinde `/users/{u}/blocked/{t}`)
+    kilidi açar — eski bekçi bunların altısında da yeşil kaldı (kopyada
+    ölçüldü 2026-12-21). Şimdi: koleksiyona TEK blok uyar
+    (`_engel_izinleri`), blokta TEK yazma izni var ve bloktaki her iznin
+    koşulu tam olarak `isOwner(uid)`. Koşul yazımı değişirse (aynı anlamda
+    bile) bu test kırmızı olur ve bilerek güncellenir."""
+    izinler = _engel_izinleri()
+    yazanlar = [i for i, _ in izinler if i & kural_okuyucu.YAZMA]
+    assert len(yazanlar) == 1, izinler
+    assert {kosul for _, kosul in izinler} == {"isOwner(uid)"}, izinler
 
 
 # --------------------------------------------------------------------------

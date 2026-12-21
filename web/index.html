@@ -10,14 +10,28 @@
   <link rel="alternate" hreflang="en" href="https://rytho.app/en/">
   <link rel="alternate" hreflang="x-default" href="https://rytho.app/">
   <link rel="icon" href="/assets/rytho_logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <meta property="og:title" content="RythoAI — Yıldızlar herkese aynı, sen değilsin.">
   <meta property="og:description" content="Kadim bilgelik, hassas gökyüzü hesabıyla buluşur. Haritan çizilir, yolun aydınlanır.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://rytho.app/">
+  <meta property="og:site_name" content="Rytho">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:image" content="https://rytho.app/assets/paylasim/onizleme-tr.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="500">
+  <meta property="og:image:alt" content="Rytho AI — Kişisel astroloji rehberin, gerçek gökyüzü hesabıyla.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Manrope:wght@400;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Manrope:wght@400;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet"></noscript>
+  <script>
+    // Kademeli girişin gizlemesi yalnız onu açacak gözcü varken kurulur;
+    // JS kapalıyken ya da gözcü yokken gövde baştan görünür.
+    if ('IntersectionObserver' in window) document.documentElement.classList.add('kademeli');
+  </script>
   <link rel="stylesheet" href="/assets/rytho.css?v=4">
   <link rel="preload" as="image" type="image/webp" href="/assets/space/hero-nebula.webp" media="(max-width: 980px)" fetchpriority="high">
   <link rel="preload" as="image" type="image/webp" href="/assets/space/hero-nebula.webp" media="(min-width: 981px)" fetchpriority="high">
@@ -41,7 +55,7 @@
       </nav>
       <div class="sag">
         <a class="dil-sec" href="/en/">EN</a>
-        <a class="buton kucuk" href="https://play.google.com/store/apps/details?id=ai.rytho">Uygulamayı indir</a>
+        <a class="buton kucuk" href="https://play.google.com/store/apps/details?id=ai.rytho">Google Play'den indir</a>
         <details class="mobil-menu">
           <summary aria-label="Menüyü aç"><span class="menu-cizgileri" aria-hidden="true"><i></i><i></i><i></i></span></summary>
           <nav class="mobil-menu-panel" aria-label="Mobil gezinme">
@@ -431,7 +445,7 @@ I Ching      1/16 · 5/16 · 7/16 · 3/16</div>
       </div>
       <div class="satir">
         <span>© 2026 RythoAI · Efemeris: Swiss Ephemeris (© Astrodienst AG)</span>
-        <a class="buton kucuk" href="https://play.google.com/store/apps/details?id=ai.rytho">Uygulamayı indir</a>
+        <a class="buton kucuk" href="https://play.google.com/store/apps/details?id=ai.rytho">Google Play'den indir</a>
       </div>
     </div>
   </footer>
@@ -445,6 +459,15 @@ I Ching      1/16 · 5/16 · 7/16 · 3/16</div>
     // prefers-reduced-motion'da CSS zaten her şeyi görünür kılıyor.
     (function () {
       'use strict';
+      var ogeler = document.querySelectorAll('.acil');
+      // Gözcü yoksa <head>'deki betik gizlemeyi hiç kurmadı. Bu dal ikinci
+      // kilit: o koşul bir gün ayrışırsa gövde yine görünür kalır.
+      if (!('IntersectionObserver' in window)) {
+        Array.prototype.forEach.call(ogeler, function (el) {
+          el.classList.add('gorunur');
+        });
+        return;
+      }
       var gozcu = new IntersectionObserver(function (girisler) {
         girisler.forEach(function (g) {
           if (g.isIntersecting) {
@@ -453,7 +476,7 @@ I Ching      1/16 · 5/16 · 7/16 · 3/16</div>
           }
         });
       }, { threshold: 0.12 });
-      document.querySelectorAll('.acil').forEach(function (el) {
+      Array.prototype.forEach.call(ogeler, function (el) {
         gozcu.observe(el);
       });
     })();

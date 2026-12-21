@@ -31,6 +31,9 @@
       '<path d="M10 20a2 2 0 0 0 4 0"/>',
     geribildirim: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5z"/>' +
       '<path d="M8.5 9h7M8.5 12.5h4"/>',
+    /* Şikayetler — uygulamadaki şikayet düğmesinin bayrağı (flag_outlined). */
+    bayrak: '<path d="M5 21V4"/>' +
+      '<path d="M5 4.5h11.5l-2 4 2 4H5"/>',
     ortaklar: '<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/>' +
       '<path d="M2 20c1-3.5 3.5-5 6-5s5 1.5 6 5M12 20c1-3.5 3.5-5 6-5"/>',
     sistem: '<circle cx="12" cy="12" r="3"/>' +

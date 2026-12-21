@@ -107,6 +107,76 @@ def _count(sorgu) -> int:
         return -1
 
 
+#: Moderasyon durumu AYRI koleksiyonda: `reportReviews/{rid}` (rid = şikayet
+#: belgesinin kimliği). Neden `reports/{rid}`in içinde değil: o belgeyi
+#: istemci doğrudan yazıyor (`apps/mobile/lib/core/safety.dart`
+#: `submitReport`) ve CANLI create kuralı (2026-10-03, `2d0bfeb`) alan
+#: kümesini kilitlemiyor — değiştirilmiş bir istemci şikayeti oluştururken
+#: `status: 'resolved'` ya da sahte bir yönetici notu yazıp kaydı panelde
+#: "çözülmüş" gösterebilirdi. Depodaki kural artık `hasOnly` ile beş alana
+#: kilitli, ama o yalnız DAĞITIMDAN SONRA yazılan belgeleri korur; öncesinde
+#: yazılmış bir belge o alanları taşımaya devam eder. Ayrıca kanıt (kullanıcının
+#: yazdığı belge) hiç değiştirilmeden kalır.
+#:
+#: `reportReviews` istemciye kapalı: depodaki kurallarda açık bir
+#: `allow read, write: if false` bloğu var, canlı kurallarda blok henüz yok
+#: ama genel bir eşleşme de yok — yani varsayılan olarak zaten kapalı ve bu
+#: koruma kural dağıtımını beklemiyor. Depodaki blok yalnız biri genel bir
+#: eşleşme eklerse burası görünür kalsın diye.
+SIKAYET_INCELEME = "reportReviews"
+
+#: Şikayet kümesinin alt sınırı: `createdAt` bu andan büyük ya da eşit bir
+#: ZAMAN DAMGASI olan belgeler. Firestore'da aralık süzgeci yalnız aynı
+#: türdeki değerleri eşler, yani bu süzgeç createdAt'ı OLMAYAN, null olan
+#: ya da dizge/sayı/bayt/başvuru taşıyan belgeyi dışlar. Uygulama
+#: `FieldValue.serverTimestamp()` yazıyor; o değer hiçbir zaman 1970'in
+#: gerisine düşmez.
+SIKAYET_ZAMAN_TABANI = dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)
+
+
+def sikayet_sorgusu(client):
+    """Şikayet kümesinin TEK tanımı: panel listesi
+    (`admin_service.reports_list`), dikkat zilinin açık sayımı ve
+    istatistikteki `reportsTotal` hepsi bu sorgudan.
+
+    Neden: canlı create kuralı createdAt'ın türüne bakmıyor. Bayt ya da
+    başvuru taşıyan tek bir belge DESC sıralamada listenin başına çıkar
+    (tür sırası zaman damgasının üstünde) ve yanıtın JSON'a çevrilmesini
+    500'e düşürürdü; alanı hiç olmayan belge ise `order_by` yüzünden listeye
+    girmez ama süzgeçsiz `count()` onu sayardı — zil "1 açık" der, liste
+    boş kalır, kayıt çözülemez. Üç tüketici aynı kümeyi görsün diye süzgeç
+    burada, bir kez.
+
+    Dizin: aynı alanda aralık süzgeci + o alana göre sıralama tek alanlı
+    otomatik dizinle çalışır, bileşik dizin istemez.
+    """
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    return client.collection("reports").where(
+        filter=FieldFilter("createdAt", ">=", SIKAYET_ZAMAN_TABANI))
+
+
+def acik_sikayet_sayisi(client) -> int:
+    """Açık şikayet = şikayet kümesi (`sikayet_sorgusu`) − çözülmüş
+    inceleme; ikisinden biri ölçülemezse -1.
+
+    Firestore'dan çekilmeden `count()` ile. Konsoldan elle silinmiş bir
+    şikayetin incelemesi kalırsa, ya da kümenin DIŞINDAKİ bir şikayet
+    kimliğiyle doğrudan açılıp çözülürse (panel listesi onu göstermez)
+    sayı bir eksik çıkabilir; 0'ın altına inmez. Şikayet belgeleri
+    uygulamadan silinemiyor (kural `delete: false`) ve hesap silmede de
+    kalıyor (`account_service`).
+    """
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    toplam = _count(sikayet_sorgusu(client))
+    cozulen = _count(client.collection(SIKAYET_INCELEME)
+                     .where(filter=FieldFilter("status", "==", "resolved")))
+    if toplam < 0 or cozulen < 0:
+        return -1
+    return max(0, toplam - cozulen)
+
+
 def _iter_users(client):
     """Tüm kullanıcı dokümanlarını sayfalayarak dolaşır (notify emsali).
 
@@ -313,7 +383,8 @@ def _snapshot_users(client, tarih: dt.date,
         .where(filter=FieldFilter("status", "==", "accepted")))
     if arkadaslik > 0:
         arkadaslik //= 2  # çift taraflı yazım — tek ilişki iki doküman
-    sikayet = _count(client.collection("reports"))
+    sikayet = _count(sikayet_sorgusu(client))
+    acik_sikayet = acik_sikayet_sayisi(client)
     onbellek = _count(client.collection("aiCache"))
     konusma = _count(client.collection_group("conversations"))
     kullanici_adi = _count(client.collection("usernames"))
@@ -350,7 +421,16 @@ def _snapshot_users(client, tarih: dt.date,
         },
         "social": {
             "friendships": arkadaslik,
-            "reportsOpen": sikayet,
+            # `reportsTotal` taşımayan dokümanlarda `reportsOpen` TOPLAMDI
+            # (süzgeçsiz `count`, adı yanlış) — bu sürüm dağıtılana dek
+            # canlı backend öyle yazmaya devam ediyor, yani ayrım tarihle
+            # değil o alanın VARLIĞIYLA yapılır. İki dönemi aynı seride
+            # çizen biri iki ayrı ölçüyü birleştirmiş olur.
+            # Toplam artık `reportsTotal`; açık = toplam − çözülmüş.
+            # İkisi de AYNI kümeden (`sikayet_sorgusu`: createdAt'ı
+            # zaman damgası olanlar) — panel listesiyle birlikte.
+            "reportsTotal": sikayet,
+            "reportsOpen": acik_sikayet,
         },
         "system": {
             "aiCacheCount": onbellek,

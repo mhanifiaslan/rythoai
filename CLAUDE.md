@@ -247,10 +247,10 @@ Ondan beri her şey Mac'te yapıldı ve bu dalda. Ölçüm: reflog +
 
 | Kaynak | Canlı | Depoda bekleyen |
 |---|---|---|
-| Cloud Run | `00112-dtj` = `439af06` | 23 backend dosyası: U06 `POST /api/v1/account/ai-consent` (canlıda **404**), U16 iade/geri alma + ortak hakedişi (`partner_service.hakedisi_dusurur_mu`: paket iadesi artık ortak ödülünü düşürmez), U17 engelleme, U29 platform başına eşik, TRANSFER yedeği |
-| Firestore kuralları | 2026-10-03 (`2d0bfeb`) | U17 `blocked` kontrolleri + U29 `platform` sunucu alanı (84 satır) |
+| Cloud Run | `00112-dtj` = `439af06` | 23 backend dosyası: U06 `POST /api/v1/account/ai-consent` (canlıda **404**), U16 iade/geri alma + ortak hakedişi (`partner_service.hakedisi_dusurur_mu`: paket iadesi artık ortak ödülünü düşürmez), U17 engelleme, U29 platform başına eşik, TRANSFER yedeği, U37 şikayet uçları (`/api/v1/admin/reports`) + dikkat zilinde açık şikayet ve iOS eşik altı |
+| Firestore kuralları | 2026-10-03 (`2d0bfeb`) | U17 `blocked` kontrolleri + U29 `platform` sunucu alanı + U37 `reports` create alan kilidi ve `reportReviews` kapalı bloğu (deploy sonrası cihazda bir "Şikayet et" dene) |
 | Firestore dizinleri | 28 READY | eksik tek dizin `users(platform, appBuild)`. Canlıda depoda OLMAYAN 4 dizin var (`posts`×3, `chats`): CLI silmeyi sorarsa **hayır**, `--force` yok — silme ayrı karar |
-| Hosting | `e8cc253` (10-19) | yeni gizlilik TR/EN, AASA Team ID + `/r/*`, panel U16/U29 — **kilitli** (A + C): Android paketinin yayın günü |
+| Hosting | `e8cc253` (10-19) | yeni gizlilik TR/EN, AASA Team ID + `/r/*`, panel U16/U29 + şikayet ekranı, site onarımları (davet iPhone dalı, kademeli giriş kapısı, başlıklar) — **kilitli** (A + C): Android paketinin yayın günü |
 | Scheduler | 10 iş, betikle birebir | yok (aşağıdaki "create-scheduler KOŞMALI" notu bayattı, 10-17'de koşmuş) |
 | Secret Manager | `GEMINI_API_KEY`, `NOTIFY_SCHEDULER_SECRET`, `REVENUECAT_WEBHOOK_SECRET` | `REVENUECAT_API_KEY` + `REVENUECAT_PROJECT_ID` YOK → TRANSFER yedeği deploy'da KAPALI çıkar |
 
@@ -282,7 +282,10 @@ yapılabilir (sahip onayıyla). Hosting yine Android yayın gününde.
 5. `.\infra\deploy-backend.ps1` — TRANSFER bölümü PS 5.1'de İLK kez
    koşuyor, çıktıyı gözle izle. Doğrulama: `GET
    /api/v1/account/ai-consent` artık **405** (404 değil); bir iOS
-   açılışından sonra `private/aiConsent` oluşuyor mu.
+   açılışından sonra `private/aiConsent` oluşuyor mu. Hosting çıkana dek
+   ESKİ panel yeni dikkat anahtarlarını (`openReports`, `belowMinIos`)
+   ve iz eylemlerini (`report.update`, `billing.*`) ham adla gösterir —
+   kusur değil, beklenen ara hâl.
 6. `.\infra\build-aab.ps1` (düz `flutter build appbundle` ASLA).
    Önerilen numara **57**: iOS 57 `13ac059`'dan çıktı; derlemeden önce
    `git diff --stat 13ac059 HEAD -- apps/mobile` BOŞ olmalı, yani içerik

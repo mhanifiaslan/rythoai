@@ -27,6 +27,7 @@
     { ad: 'kullanim', baslik: 'Kullanım & AI', ikon: 'ai' },
     { ad: 'bildirimler', baslik: 'Bildirimler', ikon: 'bildirim' },
     { ad: 'geribildirim', baslik: 'Geri bildirimler', ikon: 'geribildirim' },
+    { ad: 'sikayetler', baslik: 'Şikayetler', ikon: 'bayrak' },
     { ad: 'ortaklar', baslik: 'Ortaklar', ikon: 'ortaklar' },
     { ad: 'sistem', baslik: 'Sistem', ikon: 'sistem' }
   ];
@@ -40,7 +41,24 @@
 
   function $(id) { return document.getElementById(id); }
 
+  /* Ekran değişimi. Uygulama DIŞI bir ekrana (giriş, "bulunamadı") geçerken
+     açık diyaloglar (yan panel, modal, onay, palet) da kapanır. NEDEN:
+     diyalog <body>'ye takılı ve açıkken body'nin öteki çocuklarını inert
+     yapıyor (bilesenler.js `inertGuncelle`) — #giris de onlardan biri; bu
+     fonksiyon ise yalnız `hidden` çeviriyor. Oturum kapanınca
+     (`onAuthStateChanged` null) ya da 401'de (`RY.yetkisiz`) açık kalan
+     panel giriş ekranının üstünde durur, giriş formu tıklanamazdı (kodda
+     okundu). Rota değişiminde aynı işi `rota()` yapıyor; oturum kapanışı
+     rota değiştirmediği için oradan geçmez.
+
+     Rota bağlamı burada BİLEREK iptal edilmez: `RY.yetkisiz` (ry-api.js)
+     bu fonksiyonu 401 hatasını fırlatmadan ÖNCE çağırıyor; iptal, rotanın
+     kendi isteği 401 aldığında `rota()`nun `yetkisiz` dalını ölü bırakırdı.
+     Bedeli: bağlam canlı olduğu için kapanan panelin `onKapat`ı adresi
+     listeye çevirir (`#/sikayetler/{id}` → `#/sikayetler`); yeniden girişte
+     panel değil liste açılır (kodda okundu). */
   function goster(id) {
+    if (id !== 'uygulama') b.diyaloglariKapat();
     ['bulunamadi', 'giris', 'uygulama'].forEach(function (ad) {
       $(ad).hidden = ad !== id;
     });
@@ -351,6 +369,12 @@
       aktif: function () { return sira === rotaSayaci && !denetleyici.signal.aborted; }
     };
     cekmeceKapat();
+    // Eski görünümün açık diyalogları (yan panel, modal, onay) yeni sayfanın
+    // üstünde kalmasın — gerekçe bilesenler.js `diyaloglariKapat`. Eski
+    // bağlam yukarıda iptal edildikten SONRA çağrılır: kapanan panelin
+    // `onKapat`ı `baglam.aktif()`e bakar ve adresi (artık yeni rotanın)
+    // yazmaz. Palet de bir diyalog; `paletKapat` yine durur, kapalıysa boş geçer.
+    b.diyaloglariKapat();
     paletKapat();
     zilKapat();
 
@@ -449,7 +473,7 @@
     var girdi = govde.querySelector('input');
     var liste = govde.querySelector('.palet-sonuclar');
     var secenekler = [], secili = -1, sonQ = '';
-    var kullanicilar = [], kullaniciYukleniyor = false;
+    var kullanicilar = [], kullaniciYukleniyor = false, kullaniciAramaHatasi = '';
     var zamanlayici = null, denetleyici = null;
 
     function ciz() {
@@ -478,6 +502,10 @@
         }) });
       } else if (kullaniciYukleniyor) {
         gruplar.push({ ad: 'Kullanıcılar', liste: [], not: 'Aranıyor…' });
+      } else if (kullaniciAramaHatasi) {
+        // Düşen arama "eşleşen yok" DEĞİL: kişi aranıp bulunamamış gibi
+        // görünür ve yönetici var olan bir hesabı yok sanardı.
+        gruplar.push({ ad: 'Kullanıcılar', liste: [], not: kullaniciAramaHatasi });
       } else if (q.length >= 2) {
         gruplar.push({ ad: 'Kullanıcılar', liste: [], not: 'Eşleşen kullanıcı yok' });
       }
@@ -525,6 +553,7 @@
     function kullaniciAra(q) {
       if (denetleyici) denetleyici.abort();
       kullanicilar = [];
+      kullaniciAramaHatasi = '';
       if (q.length < 2) { kullaniciYukleniyor = false; ciz(); return; }
       denetleyici = new AbortController();
       kullaniciYukleniyor = true;
@@ -544,7 +573,12 @@
             return { etiket: ad, alt: alt, href: '#/kullanicilar/' + encodeURIComponent(u.uid || u.id) };
           });
         })
-        .catch(function () { /* iptal/ağ: sessiz */ })
+        .catch(function (h) {
+          // İptal (yeni tuş vuruşu) sessiz; gerçek hata satırda söylenir.
+          if (buDenetleyici.signal.aborted || (h && h.iptal)) return;
+          kullaniciAramaHatasi = 'Kullanıcı araması yapılamadı: ' +
+            (RY.hataMetni(h) || 'tekrar dene.');
+        })
         .then(function () {
           if (buDenetleyici.signal.aborted) return;
           kullaniciYukleniyor = false;
@@ -619,7 +653,10 @@
      kalem zilde "Bayat rollup", Genel'de başka bir altyazıyla çıkıyordu. */
   function dikkatSablonu(k) { return RY.sozluk.dikkat(k); }
 
-  RY.dikkat = { veri: null, maddeler: [] };
+  /* `hata`: SON deneme düştü. `veri` yalnız başarılı denemede dolu; düşen
+     denemede boşaltılır ki Genel'in yedeği (genel.js `dikkatListesi`)
+     bayat ya da hiç alınmamış bir listeyi "güncel" sanmasın. */
+  RY.dikkat = { veri: null, maddeler: [], hata: false };
 
   /* Sunucu şekli (admin_service.attention): [{tur, sayi, rota, seviye}] —
      çıplak liste ya da {status:'ok', items|attention|kalemler:[…]} sargısı.
@@ -659,7 +696,33 @@
     }).filter(Boolean);
   }
 
-  function zilCiz(maddeler) {
+  /* `hata`: liste alınamadı. Eskiden düşen istek boş listeyle çiziliyordu:
+     zil "bekleyen madde yok" diyor, menü sayaçları sönüyordu — açık şikayet
+     ve bayat özet DURURKEN "temiz" görünüyordu. Ölçülemeyen sayının
+     paneldeki tek karşılığı "—" (bkz. `olculemedi`); sıfır değil. */
+  function zilCiz(maddeler, hata) {
+    if (hata) {
+      $('zil-sayac').textContent = '—';
+      $('zil').setAttribute('aria-label', 'Dikkat: liste yüklenemedi');
+      $('sistem-sayac').textContent = '—';
+      $('sikayet-sayac').textContent = '—';
+      $('zil-liste').innerHTML = '<div class="palet-bos">Dikkat listesi yüklenemedi. ' +
+        '<button type="button" class="buton sade kucuk" id="zil-tekrar">' + RY.ikon('yenile', 14) +
+        'Tekrar dene</button></div>';
+      var tekrar = $('zil-tekrar');
+      if (tekrar) tekrar.addEventListener('click', function () {
+        tekrar.disabled = true;
+        dikkatYukle().then(function () {
+          // Menü açıksa odak yeni ilk kaleme (ya da yeniden çizilen
+          // düğmeye) geçsin; silinen düğmede kalmasın.
+          if (!$('zil-menu').hidden) {
+            var ilk = $('zil-menu').querySelector('a, button');
+            if (ilk) ilk.focus();
+          }
+        });
+      });
+      return;
+    }
     var aktif = maddeler.filter(function (m) { return m.sayi > 0; });
     var sayac = $('zil-sayac');
     sayac.textContent = aktif.length ? String(aktif.length) : '';
@@ -667,6 +730,14 @@
       ? 'Dikkat: ' + aktif.length + ' madde' : 'Dikkat: bekleyen madde yok');
     var sistemSayisi = aktif.filter(function (m) { return /^#\/sistem/.test(m.href); }).length;
     $('sistem-sayac').textContent = sistemSayisi ? String(sistemSayisi) : '';
+    // Şikayet sayacı MADDE değil ŞİKAYET sayısını gösterir (Sistem sayacı
+    // madde sayar): moderasyon kuyruğunun boyu menüden okunabilsin.
+    // Ölçülemeyen sayımda "—", sayı uydurulmaz.
+    var sikayet = aktif.filter(function (m) {
+      return m.anahtar === 'openReports' || m.anahtar === 'openReportsUnmeasured';
+    })[0];
+    $('sikayet-sayac').textContent = !sikayet ? ''
+      : (sikayet.olculemedi ? '—' : b.sayi(sikayet.sayi));
     $('zil-liste').innerHTML = aktif.length ? aktif.map(function (m) {
       return '<a href="' + b.e(m.href) + '"><span class="nokta ' + b.e(m.tur) + '"></span>' +
         '<span class="metin">' + b.e(m.etiket) + (m.alt ? '<span>' + b.e(m.alt) + '</span>' : '') +
@@ -677,14 +748,18 @@
   function dikkatYukle() {
     return RY.get('/api/v1/admin/attention').then(function (res) {
       RY.dikkat.veri = res;
+      RY.dikkat.hata = false;
       RY.dikkat.maddeler = dikkatNormalize(res);
       zilCiz(RY.dikkat.maddeler);
       document.dispatchEvent(new CustomEvent('ry:dikkat', { detail: RY.dikkat.maddeler }));
       return RY.dikkat.maddeler;
     }).catch(function () {
-      // Uç yoksa/ düştüyse zil sessiz kalır — panel çalışmaya devam eder.
+      // Uç yoksa/düştüyse panel çalışmaya devam eder, ama zil SESSİZ
+      // kalmaz: "yüklenemedi" der (gerekçe `zilCiz`).
+      RY.dikkat.veri = null;
+      RY.dikkat.hata = true;
       RY.dikkat.maddeler = [];
-      zilCiz([]);
+      zilCiz([], true);
       return [];
     });
   }
@@ -699,7 +774,9 @@
     if (acik) { zilKapat(); return; }
     $('zil-menu').hidden = false;
     $('zil').setAttribute('aria-expanded', 'true');
-    var ilk = $('zil-menu').querySelector('a');
+    // Liste alınamadıysa menüde bağlantı yok, yalnız "Tekrar dene" var:
+    // odak oraya gitmezse klavyeyle açan kişi düğmeyi bulamaz.
+    var ilk = $('zil-menu').querySelector('a, button');
     if (ilk) ilk.focus();
   });
   document.addEventListener('click', function (ev) {

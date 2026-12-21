@@ -100,7 +100,7 @@
 <body>
   <div class="gokyuzu"></div>
   <main>
-    <div class="brand"><span class="glyph">✦</span><span>Rytho</span></div>
+    <div class="brand"><span class="glyph" aria-hidden="true">✦</span><span>Rytho</span></div>
 
     <!-- Durum: yukleniyor -->
     <div class="card" id="state-loading">
@@ -135,7 +135,7 @@
 
     <!-- Durum: basari -->
     <div class="card hidden" id="state-done">
-      <div class="big-glyph">🌙</div>
+      <div class="big-glyph" aria-hidden="true">🌙</div>
       <h1 id="done-title"></h1>
       <p class="sub az" id="done-body"></p>
       <a class="buton ikincil store hidden" id="store-link"
@@ -144,7 +144,7 @@
 
     <!-- Durum: hata (gecersiz/suresi dolmus baglanti) -->
     <div class="card hidden" id="state-invalid">
-      <div class="big-glyph">🔗</div>
+      <div class="big-glyph" aria-hidden="true">🔗</div>
       <h1 id="invalid-title"></h1>
       <p class="sub sik" id="invalid-body"></p>
     </div>
@@ -170,7 +170,10 @@
 
     var T = {
       tr: {
-        pageTitle: 'Rytho — Şifre yenileme',
+        pageTitle: 'Rytho — Hesap işlemi',
+        titleReset: 'Rytho — Şifre yenileme',
+        titleVerify: 'Rytho — E-posta doğrulama',
+        titleRecover: 'Rytho — E-posta geri alma',
         loading: 'Bağlantı doğrulanıyor…',
         formTitle: 'Yeni şifreni belirle',
         formSub: '{email} hesabı için yeni bir şifre oluştur.',
@@ -198,7 +201,10 @@
         footer: 'Bu sayfa Rytho hesap işlemleri içindir. Şifren yalnızca Firebase kimlik servisine iletilir; Rytho sunucularında saklanmaz.'
       },
       en: {
-        pageTitle: 'Rytho — Reset password',
+        pageTitle: 'Rytho — Account action',
+        titleReset: 'Rytho — Reset password',
+        titleVerify: 'Rytho — Verify email',
+        titleRecover: 'Rytho — Revert email change',
         loading: 'Verifying the link…',
         formTitle: 'Choose a new password',
         formSub: 'Set a new password for {email}.',
@@ -238,12 +244,36 @@
         });
     }
 
+    // ---- Play düğmesi Apple mobil cihazda GÖSTERİLMEZ.
+    // Play ne iPhone'a ne iPad'e uygulama kurabilir: şifresini orada
+    // yenileyen kişiye gösterilen tek düğme, kuramayacağı bir mağaza
+    // olurdu. Yerine bir şey konmuyor, çünkü doneBody zaten kişiyi yeni
+    // şifresiyle uygulamada girişe yönlendiriyor — ve e-postasını iPhone'da
+    // açan bir Android kullanıcısı için de doğru kalıyor (ayrı bir
+    // "uygulamaya dön" cümlesi ona yanlış olurdu). App Store düğmesi bilerek YOK: uygulama App Store'da
+    // yayında değil (yalnız TestFlight), /r/'deki APPSTORE_ID de bu yüzden
+    // boş; var olmayan bir mağaza sayfasına göndermek tutulamayacak söz.
+    // ⚠️ Bu yalnız "Play'i gizle" kararı, /r/ ile PARİTE kararı DEĞİL: /r/
+    // iPhone'a ÖZEL bir akış (App Store + "bir kez daha dokun") gösterdiği
+    // için iPad'i masaüstü dalında tutar (sahip kararı 1). Burada iPhone'a
+    // özel içerik yok; saklanan şey Play ve Play iPad'de de çıkmaz sokak.
+    // iPadOS 13+ Safari kendini Mac diye tanıtır (UA "Macintosh", platform
+    // 'MacIntel'); onu çok noktalı dokunma ayırır. Yanılma yönü zararsız:
+    // dokunmatik bir Mac düğmeyi görmezse kaybettiği şey, o Mac'e zaten
+    // kurulamayan bir uygulamanın mağaza sayfası.
+    function appleMobil(ua, platform, dokunmaNoktasi) {
+      return /iPhone|iPad|iPod/.test(ua) ||
+        (platform === 'MacIntel' && dokunmaNoktasi > 1);
+    }
+    var playGosterilir = !appleMobil(navigator.userAgent || '',
+      navigator.platform || '', navigator.maxTouchPoints || 0);
+
     function done(title, body, withStore) {
       document.getElementById('done-title').textContent = title;
       document.getElementById('done-body').textContent = body;
       var store = document.getElementById('store-link');
       store.textContent = T.store;
-      store.classList.toggle('hidden', !withStore);
+      store.classList.toggle('hidden', !(withStore && playGosterilir));
       show('state-done');
     }
 
@@ -269,17 +299,23 @@
     if (window.RY_appCheckKur) RY_appCheckKur();
     var auth = firebase.auth();
 
+    // Sekme başlığı kipe göre: üç kip aynı sayfayı paylaşıyor ve tek
+    // başlık, e-postasını doğrulayana da "Şifre yenileme" diyordu. Kipsiz
+    // ya da tanınmayan bağlantı genel başlıkta (T.pageTitle) kalır.
     if (!oobCode || !mode) {
       invalid();
     } else if (mode === 'resetPassword') {
+      document.title = T.titleReset;
       auth.verifyPasswordResetCode(oobCode).then(function (email) {
         setupForm(email);
       }).catch(invalid);
     } else if (mode === 'verifyEmail') {
+      document.title = T.titleVerify;
       auth.applyActionCode(oobCode).then(function () {
         done(T.verifiedTitle, T.verifiedBody, false);
       }).catch(invalid);
     } else if (mode === 'recoverEmail') {
+      document.title = T.titleRecover;
       auth.applyActionCode(oobCode).then(function () {
         done(T.recoveredTitle, T.recoveredBody, false);
       }).catch(invalid);

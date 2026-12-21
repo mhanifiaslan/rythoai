@@ -754,6 +754,29 @@
   function modal(o) { return diyalog(o, 'modal'); }
   function yanPanel(o) { return diyalog(o, 'yan'); }
 
+  /* Açık bütün diyalogları (yan panel, modal, onay) üstten alta kapatır;
+     her birinin `onKapat`ı çalışır — `onayla` vazgeçilmiş gibi `null` ile
+     çözülür, yani yarıda kalan onay hiçbir işlem yapmaz. Yönlendirici
+     (app.js `rota`) her rota çiziminde çağırır.
+
+     NEDEN merkezde: diyalog <body>'ye takılı, açıkken sayfanın geri
+     kalanını inert yapıyor ve yönlendirici yalnız #icerik'i değiştiriyor;
+     yani görünüm değişince diyalog KENDİLİĞİNDEN kapanmaz. Şikayet ve geri
+     bildirim panelindeki "Ayrıntı" (Kullanıcı 360) bağlantısı, geri tuşu
+     ya da palet rotayı değiştirince panel yeni sayfanın üstünde kalır, o
+     sayfa tıklanamazdı; geri tuşuyla #/…/{id}'ye dönüşte yeni görünüm
+     İKİNCİ bir panel açardı. Onarım bir tur görünüm başına yapıldı
+     (şikayetler, rota sinyaline bağlı dinleyici) ve aynı kusuru taşıyan
+     geri bildirim paneli açıkta kaldı: görünüm başına onarımda her yeni
+     diyalog yeniden unutulabilir.
+
+     Liste kopyalanır: her `kapat` kendini `diyaloglar`dan çıkarıyor.
+     `onKapat` içinde açılan yeni bir diyalog bu çağrıda kapanmaz (döngü
+     kendini beslemesin). */
+  function diyaloglariKapat() {
+    diyaloglar.slice().reverse().forEach(function (d) { d.kapat(); });
+  }
+
   /* onayla({baslik, mesaj, gerekce, yazili:'SİL'|null, tehlike, onaylaMetin,
      vazgecMetin, aciklama}) → Promise<{gerekce}|null> */
   function onayla(o) {
@@ -1454,7 +1477,7 @@
     kivilcimlariCiz: kivilcimlariCiz,
     // v3 etkileşimli
     veriTablosu: veriTablosu, modal: modal, yanPanel: yanPanel,
-    onayla: onayla, toast: toast, filtreCipleri: filtreCipleri,
+    diyaloglariKapat: diyaloglariKapat, onayla: onayla, toast: toast, filtreCipleri: filtreCipleri,
     suzgecSecicileri: suzgecSecicileri,
     secimCipleri: secimCipleri, donemSecici: donemSecici, tazeleyici: tazeleyici,
     sekmeler: sekmeler, form: form, segmentler: segmentler

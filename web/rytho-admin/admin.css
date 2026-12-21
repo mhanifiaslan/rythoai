@@ -9,7 +9,9 @@
    rytho.css çakışmaları: body{overflow-x:hidden} yapışkan konumu bozar
    (body kaydırma kabı sayılır) → clip; html{scroll-behavior:smooth}
    rota geçişinde sıçratır → auto; çıplak `section` site dolgusu alır →
-   panelde sıfırlanır; .cip/.rozet/.satir/.marka/.buton için ya
+   panelde sıfırlanır (içerikte VE modal/yan panelde: yan panel `.icerik`
+   dışında, body'de açılıyor — yalnız `.icerik` sıfırlanınca geri bildirim
+   panelindeki kişi bölümü 82 px üst/alt dolguyla açılıyordu, 2026-12-20); .cip/.rozet/.satir/.marka/.buton için ya
    panel-özel ad (.adm-cip) ya da burada ezme. */
 
 :root {
@@ -162,8 +164,9 @@ html { scroll-behavior: auto; }
 
 /* ================= İçerik ================= */
 .icerik { padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 20px; max-width: none; width: 100%; }
-.icerik section { padding: 0; scroll-margin-top: 0; }
-.icerik section.modul, .icerik section.kimlik-bas { padding: 18px; }
+.icerik section, .modal-perde section { padding: 0; scroll-margin-top: 0; }
+.icerik section.modul, .icerik section.kimlik-bas,
+.modal-perde section.modul, .modal-perde section.kimlik-bas { padding: 18px; }
 .icerik h1:focus { outline: none; }
 .sayfa-bas { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .sayfa-bas h1 { font-size: 22px; font-weight: 700; line-height: 1.2; }

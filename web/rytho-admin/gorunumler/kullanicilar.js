@@ -18,7 +18,9 @@
      email, username, plan, language, platform, appBuild, createdAt,
      lastSeenDaily, streakCount, authDisabled, onboardingCompleted,
      hasPush}], nextCursor, mode:'search'|'filter'}
-   - GET  /api/v1/admin/min-build → {min_build} (eşik altı çipi)
+   - GET  /api/v1/admin/min-build → {min_build, min_build_ios} (sürüm çipi
+     varsayılan eşikten; satırdaki "eşik altı" rozeti satırın platformunun
+     eşiğinden — U29)
    - GET  /api/v1/admin/users/{uid} → {profile, subscription, wallet,
      ledger, quota, attribution, device, notifications, revenueEvents,
      timeline, usage:{recent, calls, estCostUsd, byFeature, totals},
@@ -176,6 +178,39 @@
     var mb = await RY.get('/api/v1/admin/min-build').catch(function () { return null; });
     if (baglam && !baglam.aktif()) return;
     var minBuild = mb && Number(mb.min_build) > 0 ? Number(mb.min_build) : 0;
+    // U29: eşik PLATFORM BAŞINA. Eskiden yalnız `min_build` okunuyor ve
+    // "eşik altı" her satıra Android eşiğiyle basılıyordu: iOS kullanıcısı
+    // kilitlenmediği hâlde işaretli, iOS eşiğinin altındaki ise işaretsiz
+    // görünürdü — sahip eşik kararını bu listeye bakarak veriyor. Alan 0
+    // ise iOS kapısı kapalı: iOS satırına rozet basılmaz. Alan HİÇ yoksa
+    // sunucu U29 öncesidir ve orada tek eşik vardı, iOS dahil herkese
+    // uygulanıyordu (`439af06` `app_gate`, koddan okundu) — iOS satırı da
+    // o eşikle değerlendirilir; "rozet yok" demek kilitli iOS kullanıcısını
+    // işaretsiz bırakırdı.
+    var minBuildIos = !mb || mb.min_build_ios == null ? minBuild
+      : (Number(mb.min_build_ios) > 0 ? Number(mb.min_build_ios) : 0);
+
+    /* Satırın tabi olduğu eşik. iOS kümesi sunucunun profil kümesiyle
+       BİREBİR (`app_gate.IOS_AYNA_DEGERLERI`, tam eşleşme): Sistem'deki ve
+       zildeki "eşiğin altında" sayımı (`count_below`) ile eşik doğrulaması
+       profili bu kümeyle ayırıyor; rozet o sayımın saydığı kişileri
+       işaretlemeli, yoksa iki ekran aynı soruya iki cevap verir. Geri kalan
+       her şey (Android, platformsuz, tanınmayan) varsayılan eşiğe tabi —
+       sunucu da öyle sayıyor. Sözlüğün `platformAdi` büyük/küçük harf
+       yedeğiyle "iOS" adını daha geniş bir kümeye verir: kümede olmayan bir
+       yazım ("Ios") ancak U29 öncesi ham `_claim` kaydında olabilir (o
+       kayıtlar sayılmadı); öyle bir satır Platform'da "iOS" görünür ama
+       sunucu gibi varsayılan eşikle değerlendirilir. Kapının kendisi
+       profile değil isteğin başlığına bakar, yani rozet "kilitlendi"
+       demez, sayımla aynı şeyi söyler. */
+    var IOS_YAZIMLARI = ['iOS', 'ios', 'IOS'];
+    function satirEsigi(u) {
+      return IOS_YAZIMLARI.indexOf(u && u.platform) >= 0 ? minBuildIos : minBuild;
+    }
+    function esikAltinda(u) {
+      var esik = satirEsigi(u);
+      return !!esik && u.appBuild != null && Number(u.appBuild) < esik;
+    }
 
     var eylemler = '<button type="button" class="buton ikincil" id="kul-segment-kaydet">' + b.ik('yildiz', 16) + 'Segmenti kaydet</button>' +
       (sahip ? '<button type="button" class="buton ikincil" id="kul-csv">' + b.ik('indir', 16) + 'CSV indir</button>' : '');
@@ -214,8 +249,9 @@
         { ad: 'platform', baslik: 'Platform', bicim: function (u) { return b.e(platformAdi(u.platform)); } },
         { ad: 'appBuild', baslik: 'Sürüm', hizala: 'sag', bicim: function (u) {
           if (u.appBuild == null) return '<span class="dipnot">—</span>';
-          var altinda = minBuild && Number(u.appBuild) < minBuild;
-          return '<span class="mono">' + b.e(String(u.appBuild)) + '</span>' + (altinda ? ' ' + b.rozet('eşik altı', 'uyari') : '');
+          return '<span class="mono">' + b.e(String(u.appBuild)) + '</span>' +
+            (esikAltinda(u) ? ' <span title="' + b.e('Bu platformun eşiği: ' + satirEsigi(u)) + '">' +
+              b.rozet('eşik altı', 'uyari') + '</span>' : '');
         } },
         { ad: 'createdAt', baslik: 'Kayıt', siralanir: true, bicim: function (u) { return b.e(b.tarih(u.createdAt)); } },
         { ad: 'lastSeenDaily', baslik: 'Son görülme', siralanir: true, bicim: function (u) {
@@ -230,7 +266,7 @@
       satirHref: function (u) { return RY.rotaBagi('kullanicilar', [u.uid]); },
       satirSinif: function (u) {
         if (u.authDisabled) return 'durum-pasif';
-        if (minBuild && u.appBuild != null && Number(u.appBuild) < minBuild) return 'durum-uyari';
+        if (esikAltinda(u)) return 'durum-uyari';
         return '';
       },
       siralama: { ad: durum.sort || 'createdAt', yon: 'desc' },
@@ -255,7 +291,7 @@
       if (durum.platform) parcalar.push(platformAdi(durum.platform));
       if (durum.disabled) parcalar.push('devre dışı');
       if (durum.aktif) parcalar.push('son ' + durum.aktif + ' günde aktif');
-      if (durum.belowBuild) parcalar.push('sürüm < ' + durum.belowBuild);
+      if (durum.belowBuild) parcalar.push('sürüm < ' + durum.belowBuild + ', tüm platformlar');
       return parcalar.length
         ? 'Bu süzgeçle eşleşen kullanıcı yok (' + parcalar.join(' · ') + ') — aramayı kısalt ya da süzgeci gevşet.'
         : 'Henüz kullanıcı yok.';
@@ -324,9 +360,12 @@
     function cipSecenekleri() {
       var aktifSec = [7, 30];
       if (durum.aktif && aktifSec.indexOf(durum.aktif) < 0) aktifSec.push(durum.aktif);
-      var esikEtiket = durum.belowBuild && durum.belowBuild !== minBuild
-        ? 'Sürüm < ' + durum.belowBuild
-        : (minBuild ? 'Eşik altı (< ' + minBuild + ')' : 'Eşik altı (eşik yok)');
+      // Sunucunun `belowBuild` süzgeci yalnız `appBuild < N` — platforma
+      // bakmaz (admin_service.list_users) ve başka süzgeçle birleşmez.
+      // "Eşik altı" adı Android eşiğiyle iOS satırlarını da "kilitli"
+      // diye getirirdi; etiket ölçüleni söyler: sayı + tüm platformlar.
+      var esikN = durum.belowBuild || minBuild;
+      var esikEtiket = esikN ? 'Sürüm < ' + esikN + ' (tüm platformlar)' : 'Eşik altı (eşik yok)';
       // Dil: uygulamanın arayüz dili yalnız tr/en (`backend/core/i18n.py`
       // SUPPORTED). Yedi dillik sözlük listesi süzgeçte sıfır sonuç veren
       // beş seçenek basıyordu. Adresten başka bir değer gelirse görünür
@@ -447,7 +486,7 @@
       if (d.platform) p.push('Platform: ' + platformAdi(d.platform));
       if (d.disabled) p.push('Devre dışı');
       if (d.aktif) p.push('Son ' + d.aktif + ' gün aktif');
-      if (d.belowBuild) p.push('Sürüm < ' + d.belowBuild);
+      if (d.belowBuild) p.push('Sürüm < ' + d.belowBuild + ' (tüm platformlar)');
       return p.join(' · ');
     }
 
@@ -1161,8 +1200,11 @@
               } },
               { ad: 'action', baslik: 'Eylem', bicim: function (k) {
                 var a = String(k.action || '?');
-                var tur = /delete|disable/.test(a) ? 'hata' : (/credit|enable/.test(a) ? 'altin' : 'notr');
-                return b.rozet(S().eylemAdi(a), tur);
+                // Rozet rengi de Sistem → Denetim izi ile AYNI kaynaktan. Burada
+                // ayrı, daha dar bir kalıp vardı: aynı kayıt iki ekranda iki
+                // renk alabiliyordu ve bu kullanıcıyı hedefleyen webhook izi
+                // (ör. parası alınıp kredisi yüklenmemiş paket) gri kalırdı.
+                return b.rozet(S().eylemAdi(a), RY.denetimEylemTuru(a));
               } },
               // Sonuç ve ayrıntı Sistem → Denetim izi ile AYNI çizim (sistem.js):
               // aynı kayıt iki ekranda iki dille görünmesin.

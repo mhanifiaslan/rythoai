@@ -14,7 +14,16 @@
   <meta property="og:description"
         content="Gerçek gökyüzü hesabına dayanan günlük okuma.">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rytho">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:image" content="https://rytho.app/assets/paylasim/onizleme-tr.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="500">
+  <meta property="og:image:alt" content="Rytho AI — Kişisel astroloji rehberin, gerçek gökyüzü hesabıyla.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/assets/rytho_logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -39,12 +48,12 @@
 <body>
   <div class="gokyuzu"></div>
   <main>
-    <div class="glyph">&#9790;</div>
+    <div class="glyph" aria-hidden="true">&#9790;</div>
     <h1 id="baslik">Rytho</h1>
     <p id="govde">Mağazaya yönlendiriliyorsun…</p>
 
     <!-- Kod kullanıcıya gösterilmez, bilinçli — docs/web-notlari.md §Ortak bağlantısı -->
-    <a class="buton" id="magaza" href="https://play.google.com/store/apps/details?id=ai.rytho">Uygulamayı indir</a>
+    <a class="buton" id="magaza" href="https://play.google.com/store/apps/details?id=ai.rytho">Google Play’den indir</a>
     <a class="buton" id="uygulamada" hidden>Uygulamada aç</a>
     <p class="not" id="not"></p>
   </main>
@@ -77,7 +86,7 @@
     var METIN = {
       tr: {
         yonlendir: 'Mağazaya yönlendiriliyorsun…',
-        indir: 'Uygulamayı indir',
+        playIndir: 'Google Play’den indir',
         android: 'Kurulum bittiğinde bağlantı kendiliğinden tanınır; kod yazman gerekmez.',
         digerBaslik: 'Rytho',
         diger: 'Rytho Android için Google Play’de, şimdilik Türkiye’de. iOS sürümü hazırlanıyor.',
@@ -91,7 +100,7 @@
       },
       en: {
         yonlendir: 'Taking you to the store…',
-        indir: 'Get the app',
+        playIndir: 'Get it on Google Play',
         android: 'The link is recognised automatically after install — nothing to type.',
         digerBaslik: 'Rytho',
         diger: 'Rytho is on Google Play for Android, in Turkey for now. The iOS version is on the way.',
@@ -202,7 +211,8 @@
     var android = /Android/.test(navigator.userAgent);
     // Yalnız iPhone: uygulama iPhone'a özel (sahip kararı 1). iPadOS
     // Safari kendini masaüstü diye tanıtıyor; o ziyaretçi masaüstü dalında
-    // kalır.
+    // kalır. /auth/action'ın iPad'i de yakalaması bununla ÇELİŞMEZ: orada
+    // iPhone'a özel bir akış gösterilmiyor, yalnız Play düğmesi saklanıyor.
     var ios = /iPhone|iPod/.test(navigator.userAgent);
     // "Uygulamada aç" uygulama kurulu DEĞİLKEN sayfayı diğer host'ta yeniden
     // açar; o ikinci yükleme yeni bir tıklama değildir.
@@ -217,8 +227,12 @@
         + '&utm_campaign=' + encodeURIComponent(kod);
       magaza += '&referrer=' + encodeURIComponent(referrer);
     }
+    // Etiket mağazayı ADIYLA anar: bu bağlantı Android dalında olduğu gibi
+    // masaüstü ve (App Store kimliği yokken) iPhone dalında da Play'e
+    // gidiyor. Genel "Uygulamayı indir" iPhone'daki kişiye, dokununca
+    // kuramayacağı bir mağaza açılacağını söylemiyordu.
     el('magaza').setAttribute('href', magaza);
-    el('magaza').textContent = t.indir;
+    el('magaza').textContent = t.playIndir;
 
     if (!gecerli) {
       // Geçersiz kodda ping ATILMAZ. ⚠️ Gerekçe "çöp doküman" DEĞİL: uç

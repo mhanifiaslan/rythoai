@@ -383,6 +383,25 @@
       if (bulundu) vt.guncelle(yeni, sayfaObj);
     }
 
+    /* Panel açılınca `satirGuncelle` listeyi yeniden çiziyor; paneli açan
+       satır bağlantısı belgeden düşünce bilesenler.js odağı ona geri
+       veremiyor ve kapanışta odak sayfa başına (body) iniyordu — klavyeyle
+       gezen yönetici listedeki yerini kaybediyordu (ölçüldü 2026-12-21,
+       tarayıcıda, sahte uçlu düzenekle). Odak gerçekten boşa düştüyse
+       aynı kaydın YENİ satırının bağlantısına döner; başka bir yere
+       gitmişse (ör. 360 bağlantısı) dokunulmaz. */
+    function satiraOdakDondur(id) {
+      var ae = document.activeElement;
+      if (ae && ae !== document.body) return;
+      var satirlar = vt.el.querySelectorAll('tr[data-id]');
+      for (var i = 0; i < satirlar.length; i++) {
+        if (satirlar[i].getAttribute('data-id') !== id) continue;
+        var bag = satirlar[i].querySelector('a[href]');
+        if (bag) bag.focus();
+        return;
+      }
+    }
+
     function panelAc(id, satir) {
       if (acikPanel && acikPanel.acikMi()) acikPanel.kapat();
       urlYaz(id);
@@ -390,7 +409,16 @@
         onDegis: satirGuncelle,
         onKapat: function () {
           acikPanel = null;
-          if (RY.rotaMevcut().ad === 'geribildirim') urlYaz(null);
+          // Panel rota değiştiği için de kapanır (yönlendirici, bilesenler.js
+          // `diyaloglariKapat`); o an bağlam ölüdür ve adres ARTIK yeni
+          // rotanındır. Rota ADI bunu ayırmaz: paletin "Yeni geri
+          // bildirimler"i ya da geri tuşu yine 'geribildirim'e gidebilir ve
+          // `urlYaz(null)` yeni adresi eski görünümün süzgeciyle sessizce
+          // ezer, yönlendiricinin `mevcut` kaydını da bozardı.
+          if (!baglam || baglam.aktif()) urlYaz(null);
+          // Rota değiştiyse eski satırlar birazdan gidecek; odak yeni
+          // sayfanındır.
+          if (!baglam || baglam.aktif()) satiraOdakDondur(id);
         }
       });
     }

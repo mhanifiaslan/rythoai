@@ -355,7 +355,7 @@ main > section.sarici + section.sarici { margin-top: clamp(48px, 5vw, 80px); }
   font-size: 12.5px; color: var(--parchment-dim);
 }
 .guven-satiri span { display: inline-flex; align-items: center; gap: 7px; }
-.guven-satiri span::before { content: '✦'; color: var(--gold); font-size: 10px; }
+.guven-satiri span::before { content: '✦'; content: '✦' / ''; color: var(--gold); font-size: 10px; }
 
 /* ---- Yüzen uyarı kartları (hero) ---- */
 .uyarilar { display: grid; gap: 12px; }
@@ -441,11 +441,11 @@ main > section.sarici + section.sarici { margin-top: clamp(48px, 5vw, 80px); }
 }
 .akordiyon summary::-webkit-details-marker { display: none; }
 .akordiyon summary::before {
-  content: '+'; width: 22px; height: 22px; flex: none;
+  content: '+'; content: '+' / ''; width: 22px; height: 22px; flex: none;
   border-radius: 50%; border: 1px solid var(--lilac); color: var(--lilac);
   display: grid; place-items: center; font-size: 13px; font-weight: 400;
 }
-.akordiyon details[open] summary::before { content: '−'; }
+.akordiyon details[open] summary::before { content: '−'; content: '−' / ''; }
 .akordiyon p {
   color: var(--parchment-dim); font-size: 14px;
   margin: 10px 0 0 34px;
@@ -530,7 +530,12 @@ main > section.sarici + section.sarici { margin-top: clamp(48px, 5vw, 80px); }
   .cip.c2 { right: 3%; top: 8%; }
   .cip.c3 { left: 7%;  bottom: 20%; }
   .cip.c4 { right: 5%; bottom: 14%; }
-  .cip.c5 { left: 50%; transform: translateX(-50%); bottom: 2%; }
+  /* Ortalama transform ile DEĞİL kenar boşluğuyla: kademeli girişin
+     açılış kuralı (`.acil.gorunur`, aynı özgüllük, dosyada sonra)
+     `transform: none` yazıyor ve translateX(-50%)'yi siliyordu — çip
+     açıldıktan sonra yarı genişliği (116 px) kadar sağa kayıyordu
+     (ölçüldü 2026-12-21, 1280 px; HEAD'deki koşulsuz kapıda da aynı). */
+  .cip.c5 { left: 0; right: 0; margin-left: auto; margin-right: auto; bottom: 2%; }
 }
 @media (max-width: 899px) {
   .kure-sahne { min-height: 0; }
@@ -634,18 +639,32 @@ footer .marka-blok p { max-width: 320px; }
   font-size: 15.5px; list-style: none;
 }
 .sss summary::-webkit-details-marker { display: none; }
-.sss summary::after { content: ' ✦'; color: var(--gold); font-size: 11px; }
+.sss summary::after { content: ' ✦'; content: ' ✦' / ''; color: var(--gold); font-size: 11px; }
 .sss p { color: var(--parchment-dim); margin-top: 10px; font-size: 14.5px; }
 
-/* ---- Kaydırmayla kademeli giriş (RythoReveal'in web aynası) ---- */
-.acil {
+/* ---- Kaydırmayla kademeli giriş (RythoReveal'in web aynası) ----
+   Gizleme `kademeli` sınıfına bağlı; o sınıfı sayfanın <head>'indeki
+   betik, yalnız gözcü (IntersectionObserver) varken <html>'e koyar.
+   Koşulsuz yazıldığında JS kapalı, betik engelli ya da gözcüsüz
+   tarayıcıda H1 dahil gövdenin tamamı görünmez kalıyordu. Panel de bu
+   dosyayı yüklüyor ve hata toast kabı `acil` sınıfını taşıyor: sınıfsız
+   kural onu da görünmez yapıyordu.
+   :where() BİLEREK — özgüllüğü sınıfsız `.acil` ile aynı (0,1,0) tutar,
+   yani aşağıdaki hareket-azaltma kuralı (aynı özgüllük, daha sonra)
+   kazanır. `.kademeli .acil` (0,2,0) yazılsaydı o kural kaybederdi;
+   ölçüldü (2026-12-21, başsız Chrome, hareket azaltma öykünmesi, ana
+   sayfa): 51 öğenin hepsi (H1 dahil) gizli doğdu, 48'i kaydırılana
+   dek gizli kaldı, 51'inde geçiş açık kaldı. Gözcü öğeleri yine açıyor — gövde görünmez KALMIYOR — ama kayarak; bozulan,
+   "hareket hiç kurulmaz" kuralı. :where() tanımayan tarayıcı kuralı
+   atar; içerik görünür kalır. */
+:where(.kademeli) .acil {
   opacity: 0; transform: translateY(16px);
   transition:
     opacity var(--slow) var(--enter),
     transform var(--slow) var(--enter);
   transition-delay: calc(var(--i, 0) * var(--stagger));
 }
-.acil.gorunur { opacity: 1; transform: none; }
+:where(.kademeli) .acil.gorunur { opacity: 1; transform: none; }
 
 /* ---- Footer ---- */
 footer {

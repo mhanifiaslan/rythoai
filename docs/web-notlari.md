@@ -94,6 +94,26 @@ alfa varyantı; hex bekçisi onları saymaz. Bekçi: `test_web_stil.py`
 (`:root` dışı hex sıfır — rytho.css ve 15 sayfanın kendi CSS'i; `style=""`
 yalnız `--i:N`).
 
+### Kaydırmayla kademeli giriş bir KAPIYA bağlı (2026-12-21)
+
+`.acil` öğelerini gizleyen kural `:where(.kademeli) .acil`; `kademeli`
+sınıfını `<head>`deki betik yalnız `IntersectionObserver` varken
+`<html>`e koyar. Eskiden gizleme koşulsuzdu: JS kapalı, betik engelli ya
+da gözcüsüz tarayıcıda H1 dahil gövdenin tamamı görünmezdi; panelin
+hata toast kabı da `acil` taşıdığı için o da görünmüyordu. `:where`
+özgüllüğü (0,1,0) tutar ki hareket azaltma kuralı kazansın —
+`.kademeli .acil` (0,2,0) yazılınca hareket azaltan kullanıcıda öğeler
+yine kayarak giriyordu (ölçüldü, gerekçe `rytho.css` yorumunda). Açılış
+kuralı `transform: none` yazdığı için `.acil` öğesinin KENDİ
+`transform`u silinir: ana sayfadaki ortadaki çip bu yüzden açıldıktan
+sonra 116 px kayıyordu, artık kenar boşluğuyla ortalanıyor. Bekçi
+`test_web_kademe.py` (sınırları başlığında: kapalı gizleme yazım
+listesi, medya koşulu).
+
+Süs glifleri (`::before`/`::after` ile `✦`, `+`, `−`) `content: X / ''`
+ile ekran okuyucudan gizli; desteklemeyen tarayıcı ikinci bildirimi atar
+ve glifi eskisi gibi okur.
+
 ### Dört küçük sayfa kabuğa geçti
 
 Davet (`/i/`), ortak bağlantısı (`/r/`), hesap işlemi (`/auth/action/`) ve
@@ -217,6 +237,18 @@ gördüğü ilk yüzey.
 gitmiyordu (`href="#"`) ve Android'de de görünüyordu. Çalışmayan bir
 düğme, çevrilmemiş metinden daha kötü bir ilk izlenim.
 
+**Üç dal (2026-12-21).** iPhone: Play düğmesi GİZLİ (iPhone'luya çıkmaz
+sokak), "iPhone sürümü hazırlanıyor" satırı ve "Uygulamada aç"; App
+Store düğmesi yalnız `APPSTORE_ID` sayısal olunca. Android: Play +
+"bir kez daha dokun" notu. Masaüstü ve iPad (iPadOS Safari masaüstü
+UA'sı bildirir): durum satırı yalnız kimlik boşken, Play kalır, "bu
+bağlantıyı telefonda aç" notu yalnız adlı davette. Görünürlük `hidden`
+niteliğiyle; sayfa `[hidden]{display:none !important}` taşır, çünkü
+`.buton`un `display`ı `hidden`ı ezerdi (bekçi
+`test_hidden_ile_gizlenen_dugme_gercekten_gizlenir`). Sayfa sunucuda
+olmayan bir istek ya da arkadaşlık beyan etmez ("seni ekledi" gibi) —
+sözcük bekçisi, sınırı test başlığında.
+
 **Dil.** Asıl sinyal `navigator.language`: davet bağlantısı (`inviteLinkFor`)
 bilerek `?lang=` taşımıyor, çünkü GÖNDERENİN dili alıcının dili değil.
 `?lang=` elle QA ve sayfadaki dil pili için okunuyor.
@@ -236,6 +268,12 @@ gösterip "kurulumdan sonra gir" demek, girilecek bir yer olmadığı için
 düpedüz yanlış yönlendirme olurdu — sayfanın ilk hâli tam bunu yapıyordu.
 Android'de kod mağaza bağlantısında (`referrer=utm_campaign`) taşınıyor;
 kullanıcının yazması gerekmiyor.
+
+**Masaüstü metni App Store günü değişmeli (2026-12-21).** Buradaki
+masaüstü dalı kimlik dolduğunda da "iOS sürümü hazırlanıyor" der (kapı
+yalnız iPhone dalında); `/i/` o gün bu cümleyi bastırıyor. İki sayfanın
+masaüstü metni App Store günü birlikte değişir. Bu sayfa iPhone'da hâlâ
+Play düğmesini gösteriyor (`/i/` gizliyor) — aynı gün.
 
 **Mağaza düğmesi JS'siz de gerçek adrese gider.** `href="#"` idi ve JS
 koşmazsa ölü kalıyordu; artık statik Play adresi, JS yalnız `referrer`
@@ -261,6 +299,12 @@ sınıflarından en az ikisi.
 `applyActionCode`, `confirmPasswordReset`) identitytoolkit'e gidiyor ve o
 servis ZORLANIYOR (2026-09-26); App Check kimliği olmadan şifre sıfırlama
 çalışmaz. Kurulum `web/assets/appcheck.js`.
+
+**Play düğmesi Apple mobilde açılmaz (2026-12-21).** Düğme `hidden`
+doğar; JS yalnız Apple mobil OLMAYAN cihazda ve yalnız şifre yenileme
+başarısında açar. Bekçi `test_web_platform_dugmeleri.py`: kaynak
+bekçisi her makinede, davranış testi node varsa (Windows'ta node'un
+kurulu olduğu ölçülmedi).
 
 **Kart GlassPanel reçetesi:** blur yok (tasarım sistemi kuralı; eski sayfa
 `backdrop-filter: blur(6px)` çiziyordu).

@@ -105,12 +105,18 @@
      "1 kullanıcı" okunmasın, kalem de "yok" diye kaybolmasın. */
   function dikkatSayisi(b, m) { return m.olculemedi ? '—' : b.sayi(m.sayi); }
 
+  /* `null` döner = liste ALINAMADI. Boş liste ile ayrı tutulur: eskiden uç
+     düşünce zilin boş listesine düşülüyor ve kart "Bekleyen madde yok —
+     gökyüzü sakin" diyordu; ölçülemeyen şey "temiz" diye sunuluyordu. */
   function dikkatListesi(res) {
     var kaynak = Array.isArray(res) ? res
       : (res && (res.items || res.attention || res.kalemler)) || null;
     if (!Array.isArray(kaynak)) {
-      // Uç düştüyse zilin son bildiği liste (app.js normalize etmiştir).
-      return (RY.dikkat && RY.dikkat.maddeler || []).map(function (m) {
+      // Uç düştüyse zilin son bildiği liste (app.js normalize etmiştir) —
+      // ama yalnız zil SON denemesinde listeyi gerçekten aldıysa (`veri`
+      // dolu; düşen denemede app.js onu boşaltır).
+      if (!RY.dikkat || RY.dikkat.veri == null) return null;
+      return (RY.dikkat.maddeler || []).map(function (m) {
         return { anahtar: m.anahtar, etiket: m.etiket, alt: m.alt, sayi: m.sayi,
                  href: m.href, tur: m.tur, olculemedi: m.olculemedi === true };
       });
@@ -129,6 +135,7 @@
   }
 
   function dikkatHtml(b, maddeler) {
+    if (maddeler == null) return b.hataDurum('Dikkat listesi alınamadı.', { kimlik: 'genel-dikkat-tekrar' });
     if (!maddeler.length) return b.bosDurum('Bekleyen madde yok — gökyüzü sakin.', { ikon: 'basari' });
     return '<div class="liste">' + maddeler.map(function (m) {
       return '<a href="' + b.e(m.href) + '"><span class="nokta ' + b.e(m.tur) + '" aria-hidden="true"></span>' +
@@ -353,7 +360,9 @@
       RY.sorgu('/api/v1/admin/stats', { days: 181 }, { sinyal: baglam && baglam.sinyal }),
       RY.get('/api/v1/admin/live').catch(function () { return {}; }),
       RY.get('/api/v1/admin/attention').catch(function () { return null; }),
-      RY.sorgu('/api/v1/admin/audit', { limit: 8 }).catch(function () { return { entries: [] }; }),
+      // Düşen denetim isteği BOŞ liste değil: "Henüz denetim kaydı yok"
+      // demek, okunamayan izi hiç yazılmamış gibi sunardı. Hata elde tutulur.
+      RY.sorgu('/api/v1/admin/audit', { limit: 8 }).catch(function (h) { return { hata: h || true }; }),
       RY.sorgu('/api/v1/admin/notify-runs', { days: 2 }).catch(function () { return { runs: [] }; })
     ]);
     if (baglam && !baglam.aktif()) return;
@@ -363,6 +372,7 @@
       canli: canli,
       dikkat: dikkatListesi(hepsi[2]),
       izler: Array.isArray((hepsi[3] || {}).entries) ? hepsi[3].entries : [],
+      izHata: (hepsi[3] || {}).hata || null,
       kosular: Array.isArray((hepsi[4] || {}).runs) ? hepsi[4].runs : []
     };
     var son = veri.gunler[veri.gunler.length - 1] || null;
@@ -420,7 +430,9 @@
   function veriCiz(alan, veri, durum) {
     var b = RY.b;
     var N = durum.aralik;
-    var gunler = veri.gunler, canli = veri.canli, dikkat = veri.dikkat;
+    // `veri.dikkat` null = liste alınamadı (dikkatListesi): bant çizilmez,
+    // kart hata durumunu gösterir.
+    var gunler = veri.gunler, canli = veri.canli, dikkat = veri.dikkat || [];
     var son = gunler[gunler.length - 1];
     var bugun = b.utcGun(0), dun = b.utcGun(1);
 
@@ -531,12 +543,13 @@
       '<span id="hero-metrik"></span>',
       { alt: METRIKLER[durum.metrik].ad + ', son ' + N + ' tam gün', kimlik: 'genel-hero' });
 
-    var dikkatModul = b.modul('Dikkat', dikkatHtml(b, dikkat),
+    var dikkatModul = b.modul('Dikkat', dikkatHtml(b, veri.dikkat),
       dikkat.length ? b.rozet(String(dikkat.length), dikkat[0].tur === 'hata' ? 'hata' : 'uyari') : '',
       { alt: 'Bugün bakılması gerekenler' });
     var islemModul = b.modul('Son işlemler',
-      veri.izler.length ? '<div class="liste">' + veri.izler.map(function (k) { return islemHtml(b, k); }).join('') + '</div>'
-                        : b.bosDurum('Henüz denetim kaydı yok.', { ikon: 'denetim' }),
+      veri.izHata ? b.hataDurum(RY.hataMetni(veri.izHata) || 'Son işlemler alınamadı.', { kimlik: 'genel-islem-tekrar' })
+        : veri.izler.length ? '<div class="liste">' + veri.izler.map(function (k) { return islemHtml(b, k); }).join('') + '</div>'
+        : b.bosDurum('Henüz denetim kaydı yok.', { ikon: 'denetim' }),
       '<a class="buton sade" href="#/sistem">Tümü</a>', { alt: 'Denetim izi · son 8' });
 
     /* ---- Sağ ray ---- */
@@ -586,6 +599,36 @@
       '<p class="dipnot">Sayılar saatlik istatistik özetinden (son gün ' + b.e(b.tarih(son.date)) + '); ' +
       '"Yeni kayıt" canlı sayımdır. Dönem sayıları tamamlanmış günlerden, bugün ayrı gösterilir. ' +
       'Gelir yalnız gerçek alımlar; maliyetler tahmini.</p>';
+
+    /* Düşen iki küçük istek kendi kartında yeniden denenir: tek kart için
+       bütün sayfayı (stats 181 gün dahil) yeniden çekmek gereksiz. Cevap
+       gelince veri bölgesi yeniden çizilir; o arada rota değiştiyse bölge
+       DOM'dan çıkmıştır ve çizim atlanır. */
+    function tekrarBagla(kimlik, istek) {
+      var dugme = alan.querySelector('#' + kimlik);
+      if (!dugme) return;
+      dugme.addEventListener('click', function () {
+        dugme.disabled = true;
+        istek().then(function () {
+          if (alan.isConnected) veriCiz(alan, veri, durum);
+        });
+      });
+    }
+    tekrarBagla('genel-dikkat-tekrar', function () {
+      // Zil de aynı ucu okuyor; onu da tazele ki ikisi aynı şeyi söylesin.
+      if (RY.dikkat && RY.dikkat.yukle) RY.dikkat.yukle();
+      return RY.get('/api/v1/admin/attention')
+        .then(function (res) { veri.dikkat = dikkatListesi(res); })
+        .catch(function (h) { veri.dikkat = null; hataToast(h); });
+    });
+    tekrarBagla('genel-islem-tekrar', function () {
+      return RY.sorgu('/api/v1/admin/audit', { limit: 8 })
+        .then(function (res) {
+          veri.izler = Array.isArray((res || {}).entries) ? res.entries : [];
+          veri.izHata = null;
+        })
+        .catch(function (h) { veri.izHata = h || true; hataToast(h); });
+    });
 
     /* ---- Hero (fetch'siz) ---- */
     var heroKap = alan.querySelector('#genel-hero').closest('.modul');

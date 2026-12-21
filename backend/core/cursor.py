@@ -28,7 +28,16 @@ def _yaz(deger: Any) -> Any:
 
 def _oku(deger: Any) -> Any:
     if isinstance(deger, dict) and set(deger) == {"$ts"}:
-        return dt.datetime.fromtimestamp(float(deger["$ts"]), dt.timezone.utc)
+        # Kurcalanmış zaman değeri ValueError'dan BAŞKA türle düşüyordu ve
+        # uçlar yalnız ValueError'ı 400'e çevirdiği için 500 oluyordu:
+        # `1e300` / `Infinity` → OverflowError (bu makinede ölçüldü;
+        # platforma göre OSError de olabilir, Python belgesi), `null` /
+        # liste → TypeError. `NaN` zaten ValueError veriyordu.
+        try:
+            return dt.datetime.fromtimestamp(float(deger["$ts"]),
+                                             dt.timezone.utc)
+        except (TypeError, ValueError, OverflowError, OSError) as exc:
+            raise ValueError("Geçersiz imleç.") from exc
     return deger
 
 

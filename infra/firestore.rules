@@ -392,16 +392,50 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // ---------- Şikayetler (yalnızca konsoldan incelenir) ----------
+    // ---------- Şikayetler ----------
+    // İstemci yazar, panel admin uçlarından okur (U37; Admin SDK kuralı
+    // aşar). Moderasyon durumu bu belgede DEĞİL, reportReviews'te.
+    //
+    // Alan kümesi TAM BEŞ alan: safety.dart submitReport'un yazdığı küme
+    // (bekçi: test_sikayetler, iki küme birebir). Mobil yeni bir alan
+    // eklerse önce bu liste genişler — yoksa yayın paketinde "Şikayet et"
+    // reddedilir ve kullanıcı yalnız "gönderilemedi" görür.
+    // createdAt == request.time: istemci serverTimestamp yazıyor, bu ancak
+    // o zaman tutar. Türü serbest olsaydı bayt/dizge createdAt panel
+    // listesini 500'e, imleci 400'e düşürüyordu; alanı olmayan belge
+    // zilde sayılıp listede görünmüyordu.
+    // targetId '/' taşımaz ve ≤128 (Firebase uid tavanı): '/' taşıyan
+    // kimlik toplu okumayı düşürür ya da başka bir yola (users/A/blocked/V
+    // — kullanıcının kendi yazdığı belge) çözülürdü. matches tam eşleşme
+    // ister (RE2); [^/] satır sonunu da kapsar, '.*/.*' gibi bir yasak
+    // satır sonu taşıyan kimliği kaçırırdı ('.' onu kapsamaz).
     match /reports/{reportId} {
       allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'reporterId', 'targetType', 'targetId', 'reason', 'createdAt'
+        ])
         && request.resource.data.reporterId == request.auth.uid
         && request.resource.data.targetType == 'user'
         && request.resource.data.targetId is string
         && request.resource.data.targetId.size() > 0
+        && request.resource.data.targetId.size() <= 128
+        && request.resource.data.targetId.matches('[^/]+')
         && request.resource.data.reason is string
-        && request.resource.data.reason.size() <= 500;
+        && request.resource.data.reason.size() <= 500
+        && request.resource.data.createdAt == request.time;
       allow read, update, delete: if false;
+    }
+
+    // Şikayetin moderasyon durumu (admin_service.reports_update). Ayrı
+    // koleksiyon: kullanıcının yazdığı kanıt hiç değiştirilmeden kalır, ve
+    // yukarıdaki hasOnly yalnız bu kuralın DAĞITIMINDAN sonra yazılan
+    // belgeleri korur — canlıdaki eski kural (2026-10-03) alan kümesini
+    // kilitlemiyordu, öncesinde yazılmış bir şikayet status ya da sahte not
+    // taşıyabilir. Durum orada okunsaydı o kayıt panelde "çözülmüş" görünürdü.
+    // Kurallarda genel eşleşme olmadığı için bu blok olmasa da kapalıydı;
+    // açık yazıldı ki biri genel bir eşleşme eklerse burası görünür kalsın.
+    match /reportReviews/{reportId} {
+      allow read, write: if false;
     }
 
     // ---------- AI önbelleği (core/cache.py) ----------

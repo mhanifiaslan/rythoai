@@ -41,7 +41,13 @@
 
   function S() { return RY.sozluk; }
 
+  /* Denetim rozetinin rengi. Önce sözlüğün açık kararı (EYLEMLER beşinci
+     öğesi): webhook izlerinin (`billing.*`) adı hiçbir kalıba uymuyor ve
+     gri "sıradan kayıt" rozeti alıyordu — oysa her biri elle bakılacak
+     bir para/abonelik durumu. Sözlükte tür yoksa koddan tahmin. */
   function eylemTuru(a) {
+    var tur = S().eylem(a)[4];
+    if (tur) return tur;
     if (/delete|disable/.test(a)) return 'hata';
     if (/min_build|payout|export|recompute/.test(a)) return 'uyari';
     if (/credit|enable|create|code/.test(a)) return 'altin';
@@ -60,24 +66,51 @@
   }
 
   /* Dizin yoklamasının adı ("adminAudit(action, at DESC)") koleksiyon ve
-     alan adlarından oluşan bir iç tanımdır. Ekranda okunur karşılığı
-     gösterilir; ham ad yalnız `title`da kalır (operatör konsolda aynı
-     dizini arıyorsa). */
+     alan adlarından oluşan bir iç tanımdır (`admin_service._index_probes`).
+     Ekranda okunur karşılığı gösterilir; ham ad yalnız `title`da kalır
+     (operatör konsolda aynı dizini arıyorsa). Parça biçimleri: `alan`
+     (koşulu adda YAZILMAMIŞ alan), `alan DESC` (sıralama) ve `alan >=
+     taban` (aralık süzgeci — şikayet listesinin kendi sorgusu). Çıplak
+     `alan` her zaman eşitlik DEĞİL: çoğu yoklamada `==` ama
+     `users(platform, appBuild)` `platform in […]` ve `appBuild >= 1`
+     kuruyor (admin_service). Ekran o yüzden çıplak alana koşul eklemez
+     ("Kullanıcılar: platform + sürüm"), aralık sözünü yalnız adda yazılı
+     koşula basar; koşulu ekranda görünmesi gereken yoklama onu adında
+     taşır. Tanınmayan parça HAM basılır: eskiden her parçanın yalnız ilk
+     kelimesi okunuyordu ve aralık satırı
+     "reports: kayıt tarihi + kayıt tarihi (yeniden eskiye)" diye — koşulu
+     kaybolmuş, koleksiyonu İngilizce — görünüyordu. Kapsam bekçisi `backend/tests/test_panel_sozluk_kapsami.py`. */
   var KOLEKSIYON = { adminAudit: 'Denetim izi', revenueEvents: 'Gelir olayları', usageEvents: 'Kullanım olayları',
-                     phoneAttempts: 'Telefon denemeleri', users: 'Kullanıcılar', feedback: 'Geri bildirimler' };
+                     phoneAttempts: 'Telefon denemeleri', users: 'Kullanıcılar', feedback: 'Geri bildirimler',
+                     reports: 'Şikayetler' };
   var ALAN = { action: 'eylem', adminUid: 'yönetici', targetUid: 'hedef', uid: 'kullanıcı', at: 'zaman',
                environment: 'ortam', eventType: 'olay türü', plan: 'plan', createdAt: 'kayıt tarihi',
                lastSeenDaily: 'son görülme', streakCount: 'seri', language: 'dil', platform: 'platform',
                authDisabled: 'devre dışı', status: 'durum', type: 'tür',
                appBuild: 'sürüm' };
+  var ARALIK = { '>=': 1, '>': 1, '<=': 1, '<': 1 };
+  /* "yeniden eskiye" yalnız zaman alanında doğru; seri sayısında
+     (`streakCount DESC`) azalan sıra "büyükten küçüğe"dir. */
+  var ZAMAN_ALANI = { createdAt: 1, at: 1, lastSeenDaily: 1 };
+  function kendiAdi(harita, k) {
+    return Object.prototype.hasOwnProperty.call(harita, k) ? harita[k] : k;
+  }
   function dizinAdi(ham) {
     var m = /^(\w+)\((.*)\)$/.exec(String(ham || ''));
     if (!m) return String(ham || '—');
     var alanlar = m[2].split(',').map(function (x) {
-      var p = x.trim().split(/\s+/);
-      return (ALAN[p[0]] || p[0]) + (p[1] === 'DESC' ? ' (yeniden eskiye)' : '');
+      var parca = x.trim();
+      var p = parca.split(/\s+/);
+      var ad = kendiAdi(ALAN, p[0]);
+      if (p.length === 1) return ad;
+      if (p.length === 2 && p[1] === 'DESC') {
+        return ad + (Object.prototype.hasOwnProperty.call(ZAMAN_ALANI, p[0])
+          ? ' (yeniden eskiye)' : ' (büyükten küçüğe)');
+      }
+      if (p.length >= 3 && Object.prototype.hasOwnProperty.call(ARALIK, p[1])) return ad + ' aralığı';
+      return parca;
     });
-    return (KOLEKSIYON[m[1]] || m[1]) + ': ' + alanlar.join(' + ');
+    return kendiAdi(KOLEKSIYON, m[1]) + ': ' + alanlar.join(' + ');
   }
 
   /* Cloud Run revizyonu "rytho-backend-00110-7q7" → "00110-7q7": servis
@@ -400,6 +433,7 @@
   }
   RY.denetimFazRozeti = fazRozeti;
   RY.denetimAyrinti = ayrintiHtml;
+  RY.denetimEylemTuru = eylemTuru;
 
   var SUZGEC_ALANLARI = ['action', 'adminUid', 'targetUid', 'from', 'to'];
   var GUN_DESENI = /^\d{4}-\d{2}-\d{2}$/;
@@ -430,9 +464,11 @@
 
     /* Tek eylem kontrolü. Eskiden yanında bir de serbest metin kutusu vardı
        ve doluysa seçiciyi SESSİZCE eziyordu: seçicide "Kredi verme" görünür
-       dururken liste başka bir eylemle süzülüyordu. Sözlük sunucunun tüm
-       `_audit` eylemlerini taşıyor; adresten bilinmeyen bir eylem gelirse
-       seçiciye o adla eklenir ki seçim görünür kalsın. */
+       dururken liste başka bir eylemle süzülüyordu. Sözlük denetim izine
+       yazan iki yerin eylemlerini taşıyor — `api/admin.py` `_audit` ve
+       `api/billing.py` webhook izi (`backend/tests/test_panel_sozluk_kapsami.py`
+       tutuyor); adresten bilinmeyen bir eylem gelirse seçiciye o adla
+       eklenir ki seçim görünür kalsın. */
     var bilinen = S().EYLEMLER.some(function (x) { return x[0] === suzgec.action; });
     var secenekler = '<option value="">Tümü</option>' + S().EYLEMLER.map(function (x) {
       return '<option value="' + b.e(x[0]) + '">' + b.e(x[1]) + '</option>';

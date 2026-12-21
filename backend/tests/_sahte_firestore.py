@@ -9,9 +9,32 @@ sıralamanın yönünde), `start_after` (liste / sözlük / anlık görüntü),
 
 Sadakat sınırı: gerçek Firestore'un davranışı taklit edilir ama İNDEKS
 ihtiyacı kontrol edilmez — indeksler infra/firestore.indexes.json'da ve
-canlı dumanla doğrulanır. Sıralama alanı olmayan doküman gerçek
-Firestore'da olduğu gibi sonuç dışı kalır; karışık tiplerde tip sırası
-(None < bool < sayı < zaman < dizgi) uygulanır.
+canlı dumanla doğrulanır. Sıralama alanı OLMAYAN doküman gerçek
+Firestore'da olduğu gibi sonuç dışı kalır; alanı olup değeri null olan
+doküman ise sonuca GİRER (gerçekte de girer, tip sırasında en başta).
+Eskiden ikisi birden dışlanıyordu ve null yolunu test eden bir bekçi
+sahtede yeşil, gerçekte kırmızı kalırdı. Karışık tiplerde tip sırası
+(None < bool < sayı < zaman < dizgi < diğer) uygulanır.
+
+Aralık süzgeci (`<`, `<=`, `>`, `>=`) alanı olmayan, null ya da başka
+türden değeri EŞLEMEZ — gerçekte de aralık yalnız aynı türü eşler
+(şikayet kümesi `stats_service.sikayet_sorgusu` buna dayanıyor). Burada bu
+Python'un karşılaştırma `TypeError`'ı ile oluyor, yani Python'un
+karşılaştırabildiği karışık türlerde sahte SAPAR: sayı aralığı bool
+değeri eşler (Python `True`yu 1 sayar; gerçekte bool sayı değildir).
+Python'un karşılaştıramadığı ama Firestore'un sıralayabildiği türlerde
+(harita gibi) davranış ölçülmedi. tz'siz datetime ise gerçek SDK gibi UTC
+sayılır — süzgeçte de sıralamada da (`_zaman_utc`). Eskiden yalnız
+sıralama öyle sayıyordu, süzgeç tz'siz değeri `TypeError` yüzünden
+sessizce düşürüyordu: tz'siz createdAt yazan bir test belgesi şikayet
+kümesinden sahtede düşer, gerçekte düşmezdi. Bu eşitlemeden sonra zaman
+damgası süzgeci bool sapmasından etkilenmez: datetime Python'da başka
+hiçbir türle (`date` dahil) aralık karşılaştırması yapamıyor.
+
+Ek olarak (U37 şikayet turu): `ArrayUnion` dönüşümü, gerçek SDK'nın
+`document('a/b')` için verdiği tek-sayılı-yol ValueError'ı ve gerçek
+`firestore.transactional` süsleyicisiyle çalışan bir işlem
+(`SahteIslem`) — sınırları kendi yorumlarında.
 
 Kullanım:
     depo = SahteFirestore()
@@ -25,7 +48,8 @@ from functools import cmp_to_key
 from typing import Any
 
 try:  # Dönüşüm nesneleri gerçek kitaplıktan — üretim kodu onları yazar.
-    from google.cloud.firestore_v1.transforms import DELETE_FIELD, Increment
+    from google.cloud.firestore_v1.transforms import (
+        DELETE_FIELD, ArrayUnion, Increment)
 except Exception:  # pragma: no cover - kitaplık yoksa
     DELETE_FIELD = object()
 
@@ -33,26 +57,57 @@ except Exception:  # pragma: no cover - kitaplık yoksa
         def __init__(self, value):
             self.value = value
 
+    class ArrayUnion:  # type: ignore[no-redef]
+        def __init__(self, values):
+            self.values = list(values)
+
 try:
     from google.api_core.exceptions import NotFound
 except Exception:  # pragma: no cover
     class NotFound(Exception):  # type: ignore[no-redef]
         pass
 
+try:  # İşlemde yazımdan sonra okuma: gerçek SDK'nın kendi hatası.
+    from google.cloud.firestore_v1._helpers import ReadAfterWriteError
+except Exception:  # pragma: no cover
+    class ReadAfterWriteError(Exception):  # type: ignore[no-redef]
+        pass
+
+#: `_alan_oku`nun "alan YOK" işareti — değeri null olan alandan ayrı.
+_YOK = object()
+
 
 # ---------------------------------------------------------------------------
 # Yardımcılar
 # ---------------------------------------------------------------------------
 
-def _alan_oku(veri: dict, yol: str) -> Any:
-    """Noktalı alan yolu ("a.b") — yoksa None."""
+def _alan_oku(veri: dict, yol: str, yoksa: Any = None) -> Any:
+    """Noktalı alan yolu ("a.b") — yoksa `yoksa` (varsayılan None).
+
+    Sıralama `yoksa=_YOK` ile çağırır: alanı OLMAYAN doküman sonuçtan
+    düşer, değeri null olan kalır (gerçek Firestore)."""
     if yol == "__name__":
-        return None
+        return yoksa
     deger: Any = veri
     for parca in yol.split("."):
         if not isinstance(deger, dict) or parca not in deger:
-            return None
+            return yoksa
         deger = deger[parca]
+    return deger
+
+
+def _zaman_utc(deger: Any) -> Any:
+    """tz'siz datetime → UTC'li; başka her değer olduğu gibi.
+
+    Gerçek SDK tz'siz datetime'ı UTC sayar — hem yazılan alan değerinde hem
+    süzgeç değerinde (ikisi de `_helpers.encode_value` →
+    `_microseconds_from_datetime`; kaynakta okundu ve yerel saat dilimi
+    UTC / Europe/Istanbul / America/New_York yapılarak aynı saniyeyi
+    verdiği ölçüldü, 2026-12-21). Sahte de öyle saymazsa Python tz'siz ile
+    tz'liyi karşılaştıramadığı için (`TypeError`) aralık süzgeci o belgeyi
+    sessizce düşürür, `==` ise eşit anı "farklı" sayar."""
+    if isinstance(deger, dt.datetime) and deger.tzinfo is None:
+        return deger.replace(tzinfo=dt.timezone.utc)
     return deger
 
 
@@ -74,12 +129,23 @@ def _sira_anahtari(deger: Any) -> tuple:
 
 
 def _donustur(mevcut: Any, yeni: Any) -> Any:
-    """Tek alanın yazım dönüşümü: Increment toplar, düz değer ezer."""
+    """Tek alanın yazım dönüşümü: Increment toplar, ArrayUnion eksik
+    öğeleri sona ekler, düz değer ezer.
+
+    ArrayUnion gerçek Firestore gibi: alan dizi değilse (yok ya da başka
+    tür) yalnız verilen öğelerden kurulur; dizide eşiti olan öğe ikinci
+    kez eklenmez (verilen listenin kendi içindeki tekrar da)."""
     if isinstance(yeni, Increment):
         try:
             return (mevcut or 0) + yeni.value
         except TypeError:
             return yeni.value
+    if isinstance(yeni, ArrayUnion):
+        sonuc = list(mevcut) if isinstance(mevcut, list) else []
+        for oge in yeni.values:
+            if oge not in sonuc:
+                sonuc.append(oge)
+        return sonuc
     return yeni
 
 
@@ -150,6 +216,8 @@ class Dokuman:
         return self.path.rsplit("/", 1)[-1]
 
     def get(self, transaction=None):
+        if isinstance(transaction, SahteIslem):
+            transaction._okuma_denetle()
         return Anlik(self._depo, self.path, self._depo.docs.get(self.path))
 
     def set(self, veri: dict, merge: Any = False):
@@ -209,9 +277,12 @@ class Sorgu:
                                   filter.value)
         else:
             alan, islem, deger = args
+        # tz'siz datetime iki yanda da UTC (`_zaman_utc`: gerçek SDK gibi).
+        deger = ([_zaman_utc(d) for d in deger] if islem == "in" and deger
+                 else _zaman_utc(deger))
 
         def uyar(satir) -> bool:
-            x = _alan_oku(satir[1], alan)
+            x = _zaman_utc(_alan_oku(satir[1], alan))
             if islem == "==":
                 return x == deger
             if islem == "!=":
@@ -219,7 +290,7 @@ class Sorgu:
             if islem == "in":
                 return x in (deger or [])
             if islem == "array_contains":
-                return isinstance(x, list) and deger in x
+                return isinstance(x, list) and deger in [_zaman_utc(o) for o in x]
             if x is None:
                 return False
             try:
@@ -272,8 +343,10 @@ class Sorgu:
 
     def _cozumle(self):
         siralar = self._etkin_siralar()
+        # Alanı OLMAYAN düşer, null değerli kalır (modül başı: sadakat).
         satirlar = [s for s in self._satirlar
-                    if all(a == "__name__" or self._deger(s, a) is not None
+                    if all(a == "__name__"
+                           or _alan_oku(s[1], a, yoksa=_YOK) is not _YOK
                            for a, _ in siralar)]
 
         def kiyasla(x, y) -> int:
@@ -343,7 +416,111 @@ class Koleksiyon(Sorgu):
         if ad is None:
             Koleksiyon._oto += 1
             ad = f"oto-{Koleksiyon._oto}"
-        return Dokuman(self._depo, f"{self._yol}/{ad}")
+        yol = f"{self._yol}/{ad}"
+        # Gerçek SDK kimliği '/' ile böler ve tek sayılı yolu reddeder
+        # (`document('a/b')` → ValueError; `'a/b/c'` ise alt koleksiyondaki
+        # GEÇERLİ bir başvurudur). Sahte bunu sessizce `users/a/b` diye
+        # kurup "belge yok" diyordu: kimlik süzgeci olmayan kod sahtede
+        # "silinmiş hesap" görünür, gerçekte toplu okumayı düşürürdü.
+        # Sunucunun ek kuralları ('.', '..', `__.*__`, 1500 bayt) taklit
+        # EDİLMEZ — onlar istek anında INVALID_ARGUMENT olur, burada değil.
+        if len(yol.split("/")) % 2:
+            raise ValueError(
+                "A document must have an even number of path elements")
+        return Dokuman(self._depo, yol)
+
+
+# ---------------------------------------------------------------------------
+# İşlem
+# ---------------------------------------------------------------------------
+
+class SahteIslem:
+    """`client.transaction()` — GERÇEK `firestore.transactional`
+    süsleyicisiyle çalışır; testin onu kimliğe indirmesi GEREKMEZ (diğer
+    sahteler öyle yapıyor ve o zaman "okuma işlemin içinde mi" hiç
+    ölçülmüyor).
+
+    Gerçeğe yakın olan: yazımlar `_commit`e kadar tamponda durur, işlev
+    fırlatırsa süsleyici `_rollback` çağırır ve tampon atılır — doğrulama
+    hatasıyla dönen bir yol hiçbir yazım bırakmaz. Yazımdan SONRA okuma
+    gerçek SDK'daki gibi `ReadAfterWriteError`; işlem dışı okuma bu işleme
+    sayılmaz. Commit ortasında bir yazım düşerse önceki hâl geri yüklenir.
+
+    Sadakat SINIRI: çakışma (`Aborted`) ve yeniden deneme yok — sahte tek
+    iş parçacıklı. Eşzamanlı iki isteğin yarışı burada ÖLÇÜLEMEZ; ölçülen
+    yalnız okuma ile yazımın AYNI işlemde yapıldığıdır (`islem_okumalari`,
+    `islem_yazimlari`: commit'le giden yolların listesi — işlevin içinden
+    işlemi atlayıp doğrudan `ref.set` yazan kod orada görünmez).
+    """
+
+    def __init__(self, depo):
+        self._depo = depo
+        self._read_only = False
+        self._max_attempts = 1
+        self._id: bytes | None = None
+        self._write_pbs: list = []
+
+    @property
+    def in_progress(self) -> bool:
+        return self._id is not None
+
+    @property
+    def id(self):
+        return self._id
+
+    def _okuma_denetle(self) -> None:
+        if not self.in_progress:
+            raise ValueError("Transaction not in progress, cannot be used "
+                             "in API requests.")
+        if self._write_pbs:
+            raise ReadAfterWriteError(
+                "Attempted read after write in a transaction.")
+        self._depo.islem_okumalari += 1
+
+    def _clean_up(self) -> None:
+        self._write_pbs = []
+        self._id = None
+
+    def _begin(self, retry_id=None) -> None:
+        if self.in_progress:
+            raise ValueError("Transaction already in progress.")
+        self._id = b"sahte-islem"
+
+    def _rollback(self) -> None:
+        if not self.in_progress:
+            raise ValueError("Transaction not in progress, cannot be "
+                             "rolled back.")
+        self._clean_up()
+
+    def _commit(self) -> list:
+        if not self.in_progress:
+            raise ValueError("Transaction not in progress, cannot be "
+                             "committed.")
+        yedek = dict(self._depo.docs)
+        iz_yedek = list(self._depo.yazimlar)
+        islem_yedek = list(self._depo.islem_yazimlari)
+        try:
+            for yol, yaz in self._write_pbs:
+                yaz()
+                self._depo.islem_yazimlari.append(yol)
+        except Exception:
+            self._depo.docs.clear()
+            self._depo.docs.update(yedek)
+            self._depo.yazimlar[:] = iz_yedek
+            self._depo.islem_yazimlari[:] = islem_yedek
+            raise
+        self._depo.islem_commitleri += 1
+        self._clean_up()
+        return []
+
+    def set(self, ref, veri: dict, merge: Any = False):
+        self._write_pbs.append((ref.path, lambda: ref.set(veri, merge=merge)))
+
+    def update(self, ref, veri: dict):
+        self._write_pbs.append((ref.path, lambda: ref.update(veri)))
+
+    def delete(self, ref, option=None):
+        self._write_pbs.append((ref.path, ref.delete))
 
 
 # ---------------------------------------------------------------------------
@@ -352,11 +529,19 @@ class Koleksiyon(Sorgu):
 
 class SahteFirestore:
     """`docs`: yol -> veri. `yazimlar`: (tür, yol, veri, merge) izi —
-    backfill'lerin "ikinci koşuda 0 yazım" sözü buradan ölçülür."""
+    backfill'lerin "ikinci koşuda 0 yazım" sözü buradan ölçülür.
+    `islem_okumalari` / `islem_commitleri` / `islem_yazimlari`:
+    `SahteIslem` izleri."""
 
     def __init__(self, docs: dict[str, dict] | None = None):
         self.docs: dict[str, dict] = dict(docs or {})
         self.yazimlar: list[tuple] = []
+        self.islem_okumalari = 0
+        self.islem_commitleri = 0
+        self.islem_yazimlari: list[str] = []
+
+    def transaction(self, **_secenekler):
+        return SahteIslem(self)
 
     def collection(self, ad: str):
         return Koleksiyon(self, ad)

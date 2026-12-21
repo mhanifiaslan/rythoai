@@ -18,7 +18,7 @@ ama hesap silinmiş" durumu imkânsızlaşır; yarım kalan eylem de izde
 
 | Uç | Kapı |
 |---|---|
-| okumalar, kredi, cihaz kilidi, auth-link, bildirim prova/test | admin (owner+support) |
+| okumalar, kredi, cihaz kilidi, auth-link, bildirim prova/test, geri bildirim ve şikayet işaretleme | admin (owner+support) |
 | sil, devre dışı, eşik, ortak yazımları, dışa aktarım, yeniden hesapla, duyuru, collect | owner |
 """
 from __future__ import annotations
@@ -801,6 +801,134 @@ def feedback_reply(fid: str, req: FeedbackReply,
            target_uid=(sonuc.get("item") or {}).get("uid"),
            params={"fid": fid, "pushSent": sonuc["pushSent"]})
     return {"status": "ok", **sonuc}
+
+
+# ---------------------------------------------------------------------------
+# Şikayetler (U37) — destek de okur ve işaretler
+# ---------------------------------------------------------------------------
+
+#: Şikayet işlemi tamamlanamadığında (503) panelin göstereceği metin.
+_SIKAYET_YAZILAMADI = ("Şikayet şu an kaydedilemedi (veritabanı işlemi "
+                       "tamamlanamadı). Birazdan yeniden dene.")
+
+
+def _kok_neden(exc: BaseException) -> BaseException:
+    """Zincirin en dibindeki hata. SDK (2.32.0 `_Transactional.__call__`)
+    asıl hatayı dıştaki `ValueError`ın içine koyuyor: işlem başlatılamadıysa
+    `__context__`e (hata dalındaki `_rollback()` kimliksiz işlemde kendi
+    "…cannot be rolled back" hatasını atıyor), çakışmada denemeler
+    tükendiyse `__cause__`e. Dıştaki metin yalnız sarmalayıcı; log onu
+    basıp bırakırsa `PermissionDenied` gibi bir neden hiçbir yerde
+    görünmezdi."""
+    gorulen = {id(exc)}
+    while True:
+        alt = exc.__cause__ or exc.__context__
+        if alt is None or id(alt) in gorulen:
+            return exc
+        gorulen.add(id(alt))
+        exc = alt
+
+
+_SikayetDurumu = Literal["open", "resolved"]
+_SikayetCozumu = Literal["no_action", "account_disabled", "account_deleted",
+                         "other"]
+
+
+class ReportPatch(BaseModel):
+    """Durum, çözüm ve/veya not; üçü de boşsa 400. Not kısa (≤300): kayıt
+    hesap silmede de kalan bir koleksiyonda duruyor, uzun serbest metin
+    asgari veri ilkesini aşındırır. Şikayet başına not sayısı da tavanlı
+    (`admin_service.SIKAYET_NOT_TAVANI`, aşılırsa 400): notlar tek dizide
+    ve belge 1 MiB'ı aşamaz."""
+    status: _SikayetDurumu | None = None
+    resolution: _SikayetCozumu | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.get("/reports")
+def reports_list(status: Literal["open", "resolved", "all"] = Query(default="open"),
+                 limit: int = Query(default=50, ge=1, le=100),
+                 cursor: str | None = Query(default=None, max_length=512),
+                 user: AuthUser = Depends(require_admin)):
+    """Şikayet listesi: createdAt DESC, cursor; durum süzgeci bellekte."""
+    try:
+        sonuc = admin_service.reports_list(status=status, limit=limit,
+                                           cursor=cursor)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return {"status": "ok", **sonuc}
+
+
+@router.get("/reports/{rid}")
+def report_detail(rid: str, user: AuthUser = Depends(require_admin)):
+    try:
+        kayit = admin_service.reports_get(rid)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    if kayit is None:
+        raise HTTPException(status_code=404, detail="Şikayet bulunamadı.")
+    return {"status": "ok", "item": kayit}
+
+
+@router.patch("/reports/{rid}")
+def report_patch(rid: str, req: ReportPatch,
+                 user: AuthUser = Depends(require_admin)):
+    """Durum/çözüm/not; iz `report.update` (hedef = şikayet edilen kişi).
+
+    Notun METNİ ize yazılmaz, yalnız varlığı: iz paneldeki bütün
+    yöneticilere görünen bir liste ve not kişisel bilgi taşıyabilir
+    (`feedback.update` ile aynı).
+
+    Hata kodları: isteğin kendisi kaydın o anki hâliyle çelişiyorsa
+    (`SikayetDogrulamaHatasi`) 400; Firestore işlemi tamamlanamadıysa
+    (SDK'nın düz `ValueError`ı: çakışmada denemeler tükendi ya da işlem
+    başlatılamadı) 503 ve Türkçe kısa metin — kayıt yazılmadı. SDK'nın
+    İngilizce sarmalayıcısı ve kök neden yanıta konmaz, loga yazılır.
+    İkisinde de iz yazılmaz. 503'ün "yeniden dene" sözü yalnız geçici
+    nedende doğru; ayrım yapılmıyor (aşağıdaki yorum)."""
+    not_metni = (req.note or "").strip()
+    if not req.status and not req.resolution and not not_metni:
+        raise HTTPException(status_code=400,
+                            detail="Durum, çözüm ya da not gerekli.")
+    try:
+        kayit = admin_service.reports_update(
+            rid, status=req.status, resolution=req.resolution,
+            note=not_metni or None, admin_uid=user.uid,
+            admin_email=user.email)
+    except admin_service.SikayetDogrulamaHatasi as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except ValueError as exc:
+        # Kalıcı/geçici ayrımı YAPILMIYOR. İşlem başlatılamadığında SDK
+        # nedeni ne olursa olsun — geçici `ServiceUnavailable` da, kalıcı
+        # `PermissionDenied` / `Unauthenticated` da — aynı ValueError'a
+        # sarıyor ve bu dal hepsine 503 + "birazdan yeniden dene" diyor;
+        # kalıcı nedende o söz yanlış ve ayırt eden tek iz bu log satırının
+        # kök nedeni (üretimde zincirin dibi çoğu kez api_core'un altındaki
+        # gRPC hatasıdır; durum kodu onun repr'inde, tam zincir exc_info'da). İşlem BAŞLADIKTAN sonraki hatalar (okuma, Aborted
+        # dışı commit hatası) sarılmıyor: SDK yalnız Aborted'ı yeniden
+        # deneyip sarıyor, gerisi kendi türüyle genel 500'e düşüyor.
+        logger.warning("report.update işlemi tamamlanamadı (%s): %r; "
+                       "kök neden: %r", rid, exc, _kok_neden(exc),
+                       exc_info=True)
+        raise HTTPException(status_code=503, detail=_SIKAYET_YAZILAMADI)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    if kayit is None:
+        raise HTTPException(status_code=404, detail="Şikayet bulunamadı.")
+    # Geçersiz hedef (`gecersiz`: Firestore belge kimliği olamayan
+    # `targetId`) ize KULLANICI olarak yazılmaz: Genel'in son işlemleri
+    # (`genel.js`) ve Sistem'in denetim izi (`sistem.js`) her `targetUid`'i
+    # Kullanıcı 360 bağlantısına çeviriyor; kırpılmış geçersiz dizge orada
+    # var olmayan bir hesaba giden 404 bağlantısı olurdu. Hangi şikayet
+    # olduğu `params.rid`de duruyor.
+    hedef = kayit.get("target") or {}
+    _audit(user, "report.update",
+           target_uid=None if hedef.get("gecersiz") else hedef.get("uid"),
+           params={"rid": rid, "status": req.status,
+                   "resolution": req.resolution, "hasNote": bool(not_metni)})
+    return {"status": "ok", "item": kayit}
 
 
 # ---------------------------------------------------------------------------

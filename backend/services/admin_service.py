@@ -996,8 +996,10 @@ def attention() -> list[dict[str, Any]]:
     try'ında — biri düşerse listeden düşer, zil susmaz.
 
     Kalemler: bugün başarısız push, 7 günde ödeme sorunu, 3 gün içinde
-    biten deneme, eşiğin altındaki istemci, devre dışı hesap, bayat
-    rollup (>30 saat). Sıfır olan kalem listelenmez; ölçülemeyen eşik
+    biten deneme, eşiğin altındaki istemci (Android/varsayılan ve iOS
+    ayrı), devre dışı hesap, yeni geri bildirim, açık şikayet, bayat
+    rollup (`ROLLUP_STALE_HOURS`).
+    Sıfır olan kalem listelenmez; ölçülemeyen eşik
     sayımı sıfıra ÇEVRİLMEZ, "ölçülemedi" kalemi olur.
     """
     from google.cloud.firestore_v1.base_query import FieldFilter
@@ -1082,10 +1084,69 @@ def attention() -> list[dict[str, Any]]:
                                             "dizini hazır mı? (Sistem → "
                                             "Veritabanı dizinleri). Yandaki "
                                             "1 kullanıcı sayısı değil.")})
-            else:
-                ekle("belowMin", int(n), "#/sistem", "bilgi")
+            elif n > 0:
+                # Varsayılan eşiğin sayımı iOS'u DIŞLIYOR (`count_below`:
+                # toplam − iOS) ve platformu kaydedilmemiş profili içeriyor
+                # — kapıda da başlıksız istek varsayılana düşüyor. Ad o
+                # yüzden "Android ve platform bildirmeyenler"; eskiden
+                # yalnız "eşik altı" deniyordu ve iOS eşiği yazıldığında o
+                # kullanıcılar bu sayıda sanılırdı. `label`/`detail` bu
+                # kalemde yalnız ucun kendi açıklaması: iki panelin
+                # sözlüğünde de `belowMin` var, sözlük önce gelir. Canlı
+                # panelin (`e8cc253`) sözlüğü hâlâ "eşiğin altındaki
+                # kullanıcılar" der ve sunucuyu okumaz; daraltma orada
+                # hosting dağıtılana kadar görünmez.
+                kalemler.append({
+                    "tur": "belowMin", "sayi": int(n), "rota": "#/sistem",
+                    "seviye": "bilgi",
+                    "label": ("Eşik altı sürüm (Android ve platform "
+                              "bildirmeyen)"),
+                    "detail": ("Android ve platformunu bildirmeyen, "
+                               "zorunlu güncelleme eşiğinin altındaki "
+                               "kullanıcılar")})
     except Exception as exc:
         logger.warning("attention/build: %s", exc)
+
+    # iOS eşiği AYRI kalem (PANEL-5): U29'dan beri iki platformun eşiği ayrı
+    # ve varsayılan sayım iOS'u dışlıyor, yani iOS eşiğinin altında kalıp
+    # güncelleme ekranına kilitlenen kullanıcılar başka hiçbir kalemde
+    # görünmezdi. Ayrı try yalnız bu fonksiyonun "her kalem kendi try'ında"
+    # kuralı — bugün yakalayacağı bir şey yok: `current_min_build` ve
+    # `count_below` hatayı kendileri yutar, sayım düşünce None döner. İki
+    # kalem birbirinden BAĞIMSIZ da değil: varsayılan sayı toplamdan iOS'u
+    # ÇIKARARAK bulunuyor, yani iOS dizini (`_ios_suzgeci`) yokken o da None
+    # olur ve iki kalem BİRLİKTE "ölçülemedi"ye döner (ölçüldü, bekçi:
+    # test_sikayetler `test_zil_ios_dizini_yokken_iki_esik_kalemi_olculemedi`).
+    # `label`/`detail` ESKİ panel için (gerekçe yukarıda,
+    # `belowMinUnmeasured`): canlı panelin sözlüğünde bu iki anahtar yok —
+    # zil `label` + `detail` basar, Genel listesi `label`'ı OKUMAZ (ham
+    # anahtar) ama `detail`'ı basar. Yeni panelde sözlük önce gelir;
+    # `label` sözlükteki etiketle AYNI (bekçi: test_sikayetler).
+    try:
+        esik_ios = app_gate.current_min_build(app_gate.PLATFORM_IOS)
+        if esik_ios > 0:
+            n = app_gate.count_below(esik_ios, app_gate.PLATFORM_IOS)
+            if n is None:
+                # `sayi` 1 kullanıcı sayısı değil — `belowMinUnmeasured`
+                # ile aynı kural (0'a çevrilmez, "—" basılır).
+                kalemler.append({
+                    "tur": "belowMinIosUnmeasured", "sayi": 1,
+                    "rota": "#/sistem", "seviye": "uyari",
+                    "olculemedi": True,
+                    "label": "Eşik altı iOS sürümü ölçülemedi",
+                    "detail": ("Sayım yürütülemedi — veritabanı dizini "
+                               "hazır mı? (Sistem → Veritabanı "
+                               "dizinleri). Yandaki 1 kullanıcı sayısı "
+                               "değil.")})
+            elif n > 0:
+                kalemler.append({
+                    "tur": "belowMinIos", "sayi": int(n),
+                    "rota": "#/sistem", "seviye": "bilgi",
+                    "label": "Eşik altı iOS sürümü",
+                    "detail": ("iOS zorunlu güncelleme eşiğinin altındaki "
+                               "iOS kullanıcıları")})
+    except Exception as exc:
+        logger.warning("attention/build-ios: %s", exc)
 
     try:
         n = _count(client.collection("users")
@@ -1100,6 +1161,50 @@ def attention() -> list[dict[str, Any]]:
         ekle("newFeedback", n, "#/geribildirim?status=new", "bilgi")
     except Exception as exc:
         logger.warning("attention/feedback: %s", exc)
+
+    try:
+        n = stats_service.acik_sikayet_sayisi(client)
+        if n < 0:
+            # Sayım yürümedi: 0'a ÇEVRİLMEZ (zil "açık şikayet yok"
+            # demiş olurdu). `sayi` 1 şikayet sayısı değil, süzgeçten
+            # geçme işareti — `belowMinUnmeasured` ile aynı kural.
+            kalemler.append({"tur": "openReportsUnmeasured", "sayi": 1,
+                             "rota": "#/sikayetler", "seviye": "uyari",
+                             "olculemedi": True,
+                             "label": "Açık şikayet sayısı ölçülemedi",
+                             "detail": ("Sayım yürütülemedi. Yandaki 1 "
+                                        "şikayet sayısı değil.")})
+        else:
+            # `label`/`detail` ESKİ panel için (gerekçe yukarıda,
+            # `belowMinUnmeasured`): canlı panelde (hosting `e8cc253`)
+            # şikayet listesi yok, hosting Android yayın gününe kilitli.
+            # O güne dek zil `label` + sayı + `detail` basar; `detail`
+            # listenin nerede olduğunu söyler.
+            #
+            # Genel sayfası ise bu kalemi BOZUK gösterir ve sunucudan
+            # düzeltilemez (koddan okundu, `e8cc253` `genel.js`
+            # `dikkatListesi`): sözlükte karşılığı olmayan anahtarda
+            # etiket ham anahtara düşer, `label` HİÇ okunmaz — listede ve
+            # kalem başa çıkarsa üst bantta "openReports: N — …" yazar.
+            # `belowMinUnmeasured`dan farkı: o yalnız sayım düşünce, bu
+            # ise TEK bir açık şikayet varken çıkar ve ilk dağıtımda hiçbir
+            # şikayetin inceleme kaydı olmadığı için hepsi açık sayılır.
+            # Kalem `uyari`: hata kalemi yoksa ve öteki uyarı kalemlerinin
+            # sayısı daha küçükse bandın başına geçer. Bandın "Git"
+            # düğmesi `#/sikayetler`e gider; eski yönlendirici bu rotayı
+            # tanımadığı için Genel'e geri düşer. Geçici: yeni panel
+            # dağıtılınca sözlük ve rota gelir. Yeni panelde sözlük önce
+            # gelir, bu alanlar görünmez.
+            if n > 0:
+                kalemler.append({
+                    "tur": "openReports", "sayi": int(n),
+                    "rota": "#/sikayetler", "seviye": "uyari",
+                    "label": "Açık şikayet",
+                    "detail": ("Kullanıcı şikayetleri. Bu panelde liste "
+                               "yoksa: Firebase konsolu › Firestore › "
+                               "reports.")})
+    except Exception as exc:
+        logger.warning("attention/reports: %s", exc)
 
     try:
         son = gunler[0] if gunler else None
@@ -1336,6 +1441,494 @@ def feedback_reply(fid: str, *, text: str, admin_uid: str,
 
 
 # ---------------------------------------------------------------------------
+# Şikayetler (U37) — okuma/işaretleme admin (destek dahil)
+# ---------------------------------------------------------------------------
+
+#: Moderasyon durumunun koleksiyonu — tek kaynak ve gerekçesi
+#: `stats_service.SIKAYET_INCELEME`.
+SIKAYET_INCELEME = stats_service.SIKAYET_INCELEME
+
+#: "Açık" bir ALAN değil, türetilir: inceleme kaydı yok ya da durumu
+#: `resolved` değil. Mevcut şikayet belgelerinin hiçbiri durum taşımıyor;
+#: Firestore'da `== 'open'` süzgeci onların HEPSİNİ kaçırır, `!=` de alanı
+#: olmayan belgeyi dışlar. Süzme bu yüzden bellekte yapılır.
+SIKAYET_DURUMLARI = ("open", "resolved")
+
+#: Çözüm kapalı bir kümeden seçilir (serbest metin değil): kayıt hesap
+#: silmede de kalan bir koleksiyonda duruyor ve asgari veri ilkesi gereği
+#: "ne yapıldı" sorusu bir kodla cevaplanır. Ad/fotoğraf sıfırlama gibi
+#: henüz olmayan bir eylemin kodu bilerek YOK — ölçülmeyen söylenmez.
+SIKAYET_COZUMLERI = ("no_action", "account_disabled", "account_deleted",
+                     "other")
+
+#: Bellekte süzme için tek istekte en çok taranan şikayet; aşılırsa liste
+#: "devamı var" imleciyle döner, sessizce kesilmez.
+SIKAYET_TARAMA_TAVANI = 500
+_SIKAYET_PARTI = 100
+
+#: Bir şikayete yazılabilecek en çok not. Notlar `reportReviews/{rid}`te tek
+#: dizide duruyor ve Firestore belgesi 1 MiB'ı aşamaz: sınırsız dizi bir gün
+#: belgeyi yazılamaz kılar ve o şikayetin durumu da artık değiştirilemez.
+#: 200 × (≤300 karakterlik not + yönetici kimliği) ≈ 150 KB — tavanın çok
+#: altında; aşılırsa 400 döner, eski notlar silinmez.
+SIKAYET_NOT_TAVANI = 200
+
+
+class SikayetDogrulamaHatasi(ValueError):
+    """İstek kaydın O ANKİ hâliyle çelişiyor: açık kayda çözüm, dolu not
+    tavanı. Uç YALNIZ bunu 400'e çevirir.
+
+    Neden ayrı sınıf: Firestore SDK'sı da işlemden `ValueError` fırlatıyor
+    ve onlar isteğin kusuru değil. `transactional` süsleyicisi çakışmada
+    (`Aborted`) işlemi `max_attempts` (varsayılan 5) kez dener, sonra
+    `ValueError('Failed to commit transaction in 5 attempts.')` fırlatır;
+    BeginTransaction düşerse geri alma kimliksiz kaldığı için yine
+    `ValueError` yükselir ("…cannot be rolled back"). İkisi de SDK 2.32.0
+    `Transaction` sınıfıyla, RPC katmanı taklit edilerek ölçüldü
+    (2026-12-21); commit'te `Aborted` dışındaki bir RPC hatası ise
+    `ValueError` OLMADAN kendi türüyle yükselir. Düz `ValueError → 400`
+    eskiden ilk ikisini istemci hatası sayıyordu: yanıt SDK'nın İngilizce
+    metnini taşıyordu, panel ise Türkçe olmayan ayrıntıyı göstermediği
+    için (`web/assets/ry-api.js` `hataMetni`) 400'ün genel metnini
+    basıyordu — "İstek geçersiz — girdiyi kontrol edip tekrar dene." Geçici
+    bir çakışma yöneticiye girdisi yanlışmış gibi görünüyordu.
+    """
+
+
+#: Geçersiz kimliğin panelde gösterilen en çok karakteri. Canlı create
+#: kuralı `targetId`e boy sınırı koymuyor (depodaki kural 128 diyor ama
+#: dağıtımdan önce yazılmış belgeyi korumaz): sayfadaki 50 satırın her biri
+#: megabaytlık bir dizge taşıyabilirdi.
+_GECERSIZ_KIMLIK_GOSTERIM = 128
+
+#: Hedefin fotoğrafı panelde YALNIZ bu iki kaynaktan yüklenir.
+#: `users/{uid}.photoUrl`u kullanıcının kendisi yazıyor (kural alanın
+#: varlığına izin veriyor, değerini sınırlamıyor); rastgele bir adres
+#: yöneticinin tarayıcısında açılırsa izleme pikseli olur (yöneticinin IP'si
+#: ve açılış anı sızar). Uygulamanın yazdığı iki kaynak: Storage indirme
+#: bağlantısı (`avatar_editor.dart` `getDownloadURL`) ve Google hesap
+#: fotoğrafı (`onboarding_wizard.dart` `user.photoURL`).
+_FOTO_GOOGLE = "lh3.googleusercontent.com"
+_FOTO_STORAGE = "firebasestorage.googleapis.com"
+
+
+def _foto_guvenli(url: Any) -> str | None:
+    """Fotoğraf bağlantısı yalnız iki bilinen kaynaktaysa döner; dönen
+    adres ayrıştırılmış parçalardan YENİDEN kurulur.
+
+    Ana makine karşılaştırması tek başına yetmiyordu: Python'un
+    ayrıştırıcısı ile tarayıcınınki (WHATWG) aynı dizgede FARKLI ana makine
+    okuyabiliyor. Ölçülen vaka: `https://kotu.com` + ters bölü +
+    `@firebasestorage.googleapis.com/p.gif` (inceleme ölçtü, Node ile
+    yeniden ölçüldü 2026-12-20) — Python userinfo'yu `@`dan
+    ayırıp ana makineyi Google sanıyordu, tarayıcı ters bölüyü yol ayracı
+    sayıp resmi kotu.com'dan çekiyordu. O yüzden iki ayrıştırıcının
+    ayrışabildiği her şey REDDEDİLİR:
+
+    - ters bölü (https'te tarayıcı için yol ayracı, Python için değil);
+    - ASCII dışı karakter (tarayıcı ana makineye IDNA eşlemesi uygular,
+      Python uygulamaz) ve boşluk/kontrol karakteri (tarayıcı siler);
+    - `netloc != hostname`: userinfo (`@`), port ve büyük harfli ana makine
+      (Python `hostname`i küçük harfe indirir, `netloc`u indirmez);
+    - nokta parçası (`.`, `..`, yüzde kodlu `%2e` biçimleri): tarayıcı
+      yolu çözer, Python çözmez — `/v0/b/<kova>/o/../../baska/o/p` kova
+      önek denetimini geçer ama tarayıcıda `/v0/b/baska/o/p` olur (Node
+      `new URL` ile ölçüldü 2026-12-20).
+      Uygulamanın yazdığı adreslerin hiçbiri bunları taşımıyor.
+
+    Storage ana makinesi YALNIZ bu projenin kovasında kabul edilir:
+    firebasestorage.googleapis.com herhangi bir Firebase projesinin
+    kovasını sunar, yani ana makine kendi başına "uygulamanın yazdığı
+    kaynak" demek değildir. Kova `config.STORAGE_BUCKET` (hesap silmenin
+    temizlediği kova; uygulama `google-services.json`daki varsayılan kovaya
+    yüklüyor).
+    """
+    if not isinstance(url, str) or not url or not url.isascii():
+        return None
+    if chr(92) in url or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in url):
+        return None
+    from urllib.parse import urlsplit, urlunsplit
+
+    try:
+        parca = urlsplit(url)
+        ana = parca.hostname
+        parca.port  # geçersiz port ValueError fırlatır
+    except ValueError:
+        return None
+    if parca.scheme != "https" or not ana or parca.netloc != ana:
+        return None
+    if any(p.lower().replace("%2e", ".") in (".", "..")
+           for p in parca.path.split("/")):
+        return None
+    if ana == _FOTO_STORAGE:
+        if not parca.path.startswith(f"/v0/b/{config.STORAGE_BUCKET}/o/"):
+            return None
+    elif ana != _FOTO_GOOGLE:
+        return None
+    # Parça (#...) atılır: sunucuya gitmez, panelde işe yaramaz.
+    return urlunsplit(("https", ana, parca.path, parca.query, ""))
+
+
+def _belge_kimligi_gecerli(kimlik: Any) -> bool:
+    """Firestore belge kimliği kuralları: boş değil, '/' yok, '.' ya da
+    '..' değil, `__.*__` biçiminde değil, UTF-8'de ≤1500 bayt.
+
+    Neden bu kadar geniş (Firebase uid deseni `[A-Za-z0-9]{28}` değil):
+    Admin SDK ile açılmış ya da başka sağlayıcıdan taşınmış hesapların
+    uid'i 128 karaktere kadar başka karakterler taşıyabilir; dar desen
+    gerçek bir hesabı "geçersiz" gösterirdi. Burada amaç yalnız Firestore'un
+    reddedeceği ya da BAŞKA bir yola çözeceği kimliği okumaya sokmamak:
+    `document('a/b')` gerçek SDK'da ValueError (toplu okuma düşer, sayfadaki
+    HERKES "okunamadı" görünür), `document('A/blocked/V')` ise başka bir
+    belgeye çözülür (`users/A/blocked/V`) ve o belgeyi kullanıcı kendisi
+    yazıyor — kart sahtelenirdi.
+    """
+    if not isinstance(kimlik, str) or not kimlik:
+        return False
+    if "/" in kimlik or kimlik in (".", ".."):
+        return False
+    if kimlik.startswith("__") and kimlik.endswith("__") and len(kimlik) >= 4:
+        return False
+    try:
+        return len(kimlik.encode("utf-8")) <= 1500
+    except UnicodeEncodeError:  # eşsiz vekil karakter: UTF-8 değil
+        return False
+
+
+def _sikayet_kisileri(client, uidler: list[str]) -> dict[str, dict[str, Any]] | None:
+    """`users` get_all ile toplu kart; okuma düşerse None.
+
+    None ile boş sözlük AYRI anlamlıdır: boş sözlük "hiçbiri yok" (hepsi
+    silinmiş) demek, None "bilinmiyor". Panel ilkinde "silinmiş hesap",
+    ikincisinde "—" basar; okuma hatası silinmiş hesap diye gösterilmez.
+    E-posta bilerek YOK: şikayet edenin ve hedefin e-postası moderasyon
+    için gerekmiyor (asgari veri); gerekirse Kullanıcı 360 açılır.
+
+    Geçersiz kimlik (`_belge_kimligi_gecerli`) okumaya HİÇ girmez: tek bir
+    bozuk `targetId` bütün sayfanın kartlarını düşürmesin. O kimliğin kartı
+    `_sikayet_kisi`de `gecersiz` olur. Sonuç anlık görüntünün `id`siyle
+    değil İSTENEN YOLLA eşlenir: `id` yolun son parçasıdır ve başka bir
+    yoldaki belge aynı kimliği taşıyabilir.
+    """
+    yol_uid = {f"users/{u}": u for u in uidler if _belge_kimligi_gecerli(u)}
+    if not yol_uid:
+        return {}
+    try:
+        refs = [client.collection("users").document(u) for u in yol_uid.values()]
+        sonuc: dict[str, dict[str, Any]] = {}
+        for anlik in client.get_all(refs):
+            uid = yol_uid.get(getattr(getattr(anlik, "reference", None),
+                                      "path", None))
+            if uid is None or not getattr(anlik, "exists", False):
+                continue
+            veri = anlik.to_dict() or {}
+            sonuc[uid] = {
+                "displayName": veri.get("displayName"),
+                "username": veri.get("username"),
+                "authDisabled": bool(veri.get("authDisabled")),
+                "photoUrl": _foto_guvenli(veri.get("photoUrl")),
+                "hasPhoto": bool(veri.get("photoUrl")),
+            }
+        return sonuc
+    except Exception as exc:
+        logger.warning("Şikayet kişileri okunamadı: %s", exc)
+        return None
+
+
+def _sikayet_kisi(uid: str, kisiler: dict[str, dict[str, Any]] | None,
+                  foto: bool) -> dict[str, Any]:
+    """`exists`: True / False (hesap yok — silinmiş) / None (okunamadı ya
+    da geçersiz). `gecersiz` True: kimlik Firestore belge kimliği olamaz
+    (`_belge_kimligi_gecerli`), yani okunmadı — "silinmiş" de "okunamadı"
+    da değil; `uid` o zaman en çok `_GECERSIZ_KIMLIK_GOSTERIM` karakter."""
+    gecersiz = bool(uid) and not _belge_kimligi_gecerli(uid)
+    kart: dict[str, Any] = {
+        "uid": (uid[:_GECERSIZ_KIMLIK_GOSTERIM] if gecersiz else uid) or None,
+        "displayName": None, "username": None, "exists": None,
+        "gecersiz": gecersiz}
+    if foto:
+        kart.update({"authDisabled": None, "photoUrl": None,
+                     "hasPhoto": None})
+    if not uid or gecersiz or kisiler is None:
+        return kart
+    bulunan = kisiler.get(uid)
+    if bulunan is None:
+        kart["exists"] = False
+        return kart
+    kart.update({"displayName": bulunan["displayName"],
+                 "username": bulunan["username"], "exists": True})
+    if foto:
+        kart.update({"authDisabled": bulunan["authDisabled"],
+                     "photoUrl": bulunan["photoUrl"],
+                     "hasPhoto": bulunan["hasPhoto"]})
+    return kart
+
+
+def _sikayet_incelemeleri(client, ridler: list[str]) -> dict[str, dict[str, Any]]:
+    """`reportReviews` get_all; düşerse RuntimeError.
+
+    Burada yutulmaz: inceleme okunamazsa her şikayet "açık" görünür ve
+    çözülmüş kayıtlar listeye geri dolar — sessiz yanlış liste, hata
+    durumundan kötüdür.
+    """
+    if not ridler:
+        return {}
+    try:
+        refs = [client.collection(SIKAYET_INCELEME).document(r) for r in ridler]
+        return {a.id: (a.to_dict() or {}) for a in client.get_all(refs)
+                if getattr(a, "exists", False)}
+    except Exception as exc:
+        logger.warning("Şikayet incelemeleri okunamadı: %s", exc)
+        raise RuntimeError(f"Şikayet incelemeleri okunamadı: {exc}") from exc
+
+
+def _sikayet_durumu(inceleme: dict[str, Any] | None) -> str:
+    return "resolved" if (inceleme or {}).get("status") == "resolved" else "open"
+
+
+def _sikayet_zamani(veri: dict[str, Any]) -> dt.datetime | None:
+    """`createdAt` yalnız zaman damgasıysa; değilse None.
+
+    Liste sorgusu (`stats_service.sikayet_sorgusu`) zaman damgası olmayanı
+    zaten dışlıyor, ama `reports_get` belgeyi kimliğiyle okur: bayt ya da
+    başvuru taşıyan bir createdAt yanıtın JSON'a çevrilmesini 500'e
+    düşürürdü (FastAPI baytı UTF-8 diye çözmeye çalışır)."""
+    deger = veri.get("createdAt")
+    return deger if isinstance(deger, dt.datetime) else None
+
+
+def _sikayet_satiri(anlik, inceleme: dict[str, Any] | None,
+                    kisiler: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
+    veri = anlik.to_dict() or {}
+    inc = inceleme or {}
+    return {
+        "id": anlik.id,
+        "createdAt": _sikayet_zamani(veri),
+        # Sebep istemcinin yazdığı ham dizge (kural yalnız ≤500 diyor);
+        # panel bilinmeyen değeri kaçışlayıp kırparak basar.
+        "reason": veri.get("reason"),
+        "targetType": veri.get("targetType"),
+        "status": _sikayet_durumu(inc),
+        "resolution": inc.get("resolution"),
+        "resolvedAt": inc.get("resolvedAt"),
+        "updatedAt": inc.get("updatedAt"),
+        "noteCount": len(inc.get("notes") or []),
+        "reporter": _sikayet_kisi(str(veri.get("reporterId") or ""),
+                                  kisiler, foto=False),
+        "target": _sikayet_kisi(str(veri.get("targetId") or ""),
+                                kisiler, foto=True),
+    }
+
+
+def _sikayet_imleci(anlik) -> list:
+    """`[createdAt, id]` — yalnız zaman damgası createdAt'tan.
+
+    Sorgu süzgeci zaman damgası olmayanı dışladığı için buraya öyle bir
+    belge gelemez; gelirse sessizce bozuk imleç üretmek yerine düşer
+    (bozuk imleç sonraki sayfayı "Geçersiz imleç" 400'üne çevirirdi ve
+    sebebi görünmezdi)."""
+    zaman = _sikayet_zamani(anlik.to_dict() or {})
+    if zaman is None:
+        raise RuntimeError(
+            f"Şikayet imleci kurulamadı ({anlik.id}): createdAt zaman "
+            "damgası değil — sorgu süzgeci bunu dışlamalıydı.")
+    return [zaman, anlik.id]
+
+
+def reports_list(status: str = "open", limit: int = 50,
+                 cursor: str | None = None) -> dict[str, Any]:
+    """Şikayet sayfası: `createdAt DESC, __name__ DESC`, imleç
+    `[createdAt, id]`; durum süzgeci BELLEKTE (bkz. `SIKAYET_DURUMLARI`).
+
+    Taranan küme `stats_service.sikayet_sorgusu` — dikkat zilinin saydığı
+    kümenin AYNISI (createdAt'ı zaman damgası olanlar). `status` ∈ open |
+    resolved | all. Taranan şikayet `SIKAYET_TARAMA_TAVANI`ı aşarsa sayfa
+    eksik dolabilir; `nextCursor` o zaman son TARANAN belgeden üretilir ve
+    `scanCapped` True olur (panel "devamı var" der). Bozuk imleç
+    ValueError; okuma düşerse RuntimeError — sessiz boş liste yanıltır.
+    """
+    limit = max(1, min(int(limit or 50), LIST_LIMIT_MAX))
+    client = _client()
+    taban = (stats_service.sikayet_sorgusu(client)
+             .order_by("createdAt", direction="DESCENDING")
+             .order_by("__name__", direction="DESCENDING"))
+    imlec = None
+    if cursor:
+        imlec = cursor_codec.decode(cursor)  # ValueError yukarı
+        # Kimlik de denetlenir: `__name__` imleci SDK'da belge başvurusuna
+        # çevrilir ve '/' taşıyan kimlik orada ValueError fırlatıp 500
+        # olurdu — kurcalanmış imleç 400 olmalı.
+        if (len(imlec) != 2 or not isinstance(imlec[0], dt.datetime)
+                or not _belge_kimligi_gecerli(imlec[1])):
+            raise ValueError("Geçersiz imleç.")
+
+    secilen: list[tuple[Any, dict[str, Any] | None]] = []
+    sonraki: str | None = None
+    kesildi = False
+    taranan = 0
+    try:
+        while True:
+            sorgu = taban.start_after(imlec) if imlec else taban
+            parti = list(sorgu.limit(_SIKAYET_PARTI).stream())
+            if not parti:
+                break
+            incelemeler = _sikayet_incelemeleri(client, [a.id for a in parti])
+            son = None
+            for anlik in parti:
+                inc = incelemeler.get(anlik.id)
+                if status == "all" or _sikayet_durumu(inc) == status:
+                    if len(secilen) == limit:
+                        # Bir fazlası var: imleç son GÖSTERİLEN satırdan.
+                        sonraki = cursor_codec.encode(
+                            _sikayet_imleci(secilen[-1][0]))
+                        break
+                    secilen.append((anlik, inc))
+                taranan += 1
+                son = anlik
+            if sonraki or len(parti) < _SIKAYET_PARTI:
+                break
+            if taranan >= SIKAYET_TARAMA_TAVANI:
+                sonraki = cursor_codec.encode(_sikayet_imleci(son))
+                kesildi = True
+                break
+            imlec = _sikayet_imleci(parti[-1])
+    except RuntimeError:
+        raise
+    except Exception as exc:
+        logger.warning("Şikayetler okunamadı: %s", exc)
+        raise RuntimeError(f"Şikayetler okunamadı: {exc}") from exc
+
+    uidler = sorted({str((a.to_dict() or {}).get(alan) or "")
+                     for a, _ in secilen
+                     for alan in ("reporterId", "targetId")} - {""})
+    kisiler = _sikayet_kisileri(client, uidler)
+    return {"items": [_sikayet_satiri(a, inc, kisiler) for a, inc in secilen],
+            "nextCursor": sonraki, "scanCapped": kesildi}
+
+
+def reports_get(rid: str) -> dict[str, Any] | None:
+    """Tek şikayet: satır + `notes` + iki sayım; yoksa (ya da kimlik
+    Firestore kimliği olamıyorsa) None.
+
+    `targetReportCount` (bu kişi hakkındaki şikayetler) ve
+    `reporterReportCount` (şikayet edenin gönderdikleri) tek alanlı eşitlik
+    sayımları — bileşik dizin istemez. Bu yüzden `sikayet_sorgusu`
+    kümesini SÜZMEZLER (eşitlik + createdAt aralığı bileşik dizin isterdi):
+    kural öncesi yazılmış, createdAt'ı bozuk bir belge varsa bir fazla
+    sayabilirler. Sayım düşerse ya da kimlik geçersizse -1 (panel "—").
+    """
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    if not _belge_kimligi_gecerli(rid):
+        return None
+    client = _client()
+    anlik = client.collection("reports").document(rid).get()
+    if not getattr(anlik, "exists", False):
+        return None
+    veri = anlik.to_dict() or {}
+    inc_anlik = client.collection(SIKAYET_INCELEME).document(rid).get()
+    inc = (inc_anlik.to_dict() or {}) if getattr(inc_anlik, "exists", False) else None
+    uidler = sorted({str(veri.get("reporterId") or ""),
+                     str(veri.get("targetId") or "")} - {""})
+    satir = _sikayet_satiri(anlik, inc, _sikayet_kisileri(client, uidler))
+    satir["notes"] = list((inc or {}).get("notes") or [])
+    hedef = str(veri.get("targetId") or "")
+    eden = str(veri.get("reporterId") or "")
+    satir["targetReportCount"] = _count(
+        client.collection("reports")
+        .where(filter=FieldFilter("targetId", "==", hedef))
+    ) if _belge_kimligi_gecerli(hedef) else -1
+    satir["reporterReportCount"] = _count(
+        client.collection("reports")
+        .where(filter=FieldFilter("reporterId", "==", eden))
+    ) if _belge_kimligi_gecerli(eden) else -1
+    return satir
+
+
+def reports_update(rid: str, *, status: str | None = None,
+                   resolution: str | None = None, note: str | None = None,
+                   admin_uid: str,
+                   admin_email: str | None = None) -> dict[str, Any] | None:
+    """Durum/çözüm/not yazar; şikayet yoksa None, çözüm açık kayda
+    yazılmak istenirse ya da not tavanı (`SIKAYET_NOT_TAVANI`) doluysa
+    `SikayetDogrulamaHatasi` (uç: 400). İşlem tamamlanamazsa (çakışmada
+    denemeler tükendi, işlem başlatılamadı) SDK'nın kendi düz `ValueError`ı
+    yukarı çıkar — uç onu geçici hata (503) sayar; ikisi bilerek ayrı
+    türde (bkz. `SikayetDogrulamaHatasi`). İki yolda da hiçbir şey
+    kaydedilmez: yazım commit'e kadar işlemin tamponunda durur ve işlem ya
+    geri alınır ya hiç başlamamıştır.
+
+    Yalnız `reportReviews/{rid}`e yazılır — kullanıcının yazdığı
+    `reports/{rid}` belgesine DOKUNULMAZ (kanıt olduğu gibi kalır). Kayıt
+    yeniden açılınca çözüm ve çözülme anı silinir: "açık ama çözümü
+    hesap silindi" gibi kendisiyle çelişen bir kayıt kalmasın.
+
+    Denetim ve yazım TEK Firestore işleminde: eskiden oku → bellekte kur →
+    `set(merge)` yapılıyordu ve iki yönetici aynı anda yazınca (a) notlardan
+    biri kayboluyordu (merge diziyi bütünüyle ezer), (b) biri yeniden
+    açarken öteki "çözülmüş" okuduğu kayda çözüm yazabiliyordu — sonuç tam
+    da yukarıdaki çelişik kayıt. İşlem çakışmada yeniden denenir ve
+    denetimi taze okumayla tekrar yapar. Not ayrıca `ArrayUnion` ile
+    eklenir: dizi hiçbir yolda bellekte yeniden kurulup ezilmez.
+    """
+    if not _belge_kimligi_gecerli(rid):
+        return None
+    from google.cloud import firestore as gcf
+
+    client = _client()
+    rapor_ref = client.collection("reports").document(rid)
+    ref = client.collection(SIKAYET_INCELEME).document(rid)
+    metin = (note or "").strip()
+    simdi = dt.datetime.now(dt.timezone.utc)
+
+    @gcf.transactional
+    def _yaz(islem) -> bool:
+        # Firestore işlemi bütün okumaları yazımlardan ÖNCE ister.
+        anlik = rapor_ref.get(transaction=islem)
+        if not getattr(anlik, "exists", False):
+            return False
+        mevcut_anlik = ref.get(transaction=islem)
+        mevcut = (mevcut_anlik.to_dict() or {}) if getattr(
+            mevcut_anlik, "exists", False) else {}
+        yeni_durum = status or _sikayet_durumu(mevcut)
+        if resolution and yeni_durum != "resolved":
+            raise SikayetDogrulamaHatasi(
+                "Çözüm yalnız çözülmüş şikayete yazılır.")
+        if metin and len(mevcut.get("notes") or []) >= SIKAYET_NOT_TAVANI:
+            raise SikayetDogrulamaHatasi(
+                f"Bu şikayette not sınırı doldu ({SIKAYET_NOT_TAVANI}).")
+
+        # Hedef kimliği yalnız GEÇERLİYSE kopyalanır: canlı create kuralı
+        # `targetId`e boy sınırı koymuyor, kural öncesi yazılmış bir
+        # şikayette o dizge belgeyi neredeyse dolduracak boyda olabilir.
+        # Olduğu gibi kopyalansaydı inceleme belgesi 1 MiB'ı aşabilir ve o
+        # şikayetin durumu hiç yazılamazdı; geçersiz kimlik zaten hiçbir
+        # kişiye çözülmüyor (`_belge_kimligi_gecerli`).
+        hedef = (anlik.to_dict() or {}).get("targetId")
+        degisim: dict[str, Any] = {
+            "reportId": rid, "updatedAt": simdi,
+            "targetId": hedef if _belge_kimligi_gecerli(hedef) else None}
+        if status == "resolved" and _sikayet_durumu(mevcut) != "resolved":
+            degisim.update({"status": "resolved", "resolvedAt": simdi,
+                            "resolvedBy": admin_uid})
+        elif status == "open":
+            degisim.update({"status": "open", "resolution": None,
+                            "resolvedAt": None, "resolvedBy": None})
+        if resolution:
+            degisim["resolution"] = resolution
+        if metin:
+            degisim["notes"] = gcf.ArrayUnion([
+                {"at": simdi, "adminUid": admin_uid,
+                 "adminEmail": admin_email, "text": metin}])
+        islem.set(ref, degisim, merge=True)
+        return True
+
+    if not _yaz(client.transaction()):
+        return None
+    return reports_get(rid)
+
+
+# ---------------------------------------------------------------------------
 # CSV dışa aktarım satırları (AD9) — yalnız owner ucu çağırır
 # ---------------------------------------------------------------------------
 
@@ -1433,8 +2026,8 @@ def _notify_turleri() -> tuple[str, ...]:
 
 
 def _index_probes(client) -> list[dict[str, Any]]:
-    """Panelin dayandığı composite sorgular; her biri `limit(1)` ile
-    yoklanır. FailedPrecondition (indeks yok/derleniyor) → ok:false; başka
+    """Panelin dayandığı dizinli sorgular (biri dışında composite); her biri
+    `limit(1)` ile yoklanır. FailedPrecondition (indeks yok/derleniyor) → ok:false; başka
     hata → ok:null (bilinmiyor). Hiçbiri fırlatmaz."""
     from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -1494,6 +2087,15 @@ def _index_probes(client) -> list[dict[str, Any]]:
          lambda: _es("feedback", "type", "bug", "createdAt")),
         ("feedback(uid, createdAt DESC)",
          lambda: _es("feedback", "uid", "x", "createdAt")),
+        # U37: şikayet listesinin SORGUSUNUN KENDİSİ (`sikayet_sorgusu` +
+        # sıralama). Bileşik dizin istemediği varsayılıyor — aynı alanda
+        # aralık + sıralama tek alanlı otomatik dizinle çalışır — ama bu
+        # canlıda ÖLÇÜLMEDİ. Varsayım yanlışsa liste 500 verir, zil yine
+        # sayar (sayım sıralamasız) ve sebebi yalnız bu satırda görünür.
+        ("reports(createdAt >= taban, createdAt DESC)",
+         lambda: stats_service.sikayet_sorgusu(client)
+         .order_by("createdAt", direction="DESCENDING")
+         .order_by("__name__", direction="DESCENDING")),
     ]
     sonuc: list[dict[str, Any]] = []
     for ad, kur in adaylar:

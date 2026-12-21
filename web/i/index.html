@@ -4,15 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rytho — Davet</title>
-  <meta name="description" content="Rytho'da seni bekleyen bir davet var.">
+  <meta name="description" content="Rytho'da bir davetin var.">
   <!-- noindex: /i/** tek sayfaya düşüyor, hepsi kopya içerik olurdu — docs/web-notlari.md §Davet -->
   <meta name="robots" content="noindex, nofollow">
-  <!-- Uygulama kuruluysa bu sayfa hiç açılmaz (App Links) — docs/web-notlari.md §Davet -->
+  <!-- Uygulama kuruluysa bağlantı çoğu yoldan doğrudan uygulamada açılır (Android App Links, iOS Universal Link); açılamadığı yolda bu sayfa görünür — docs/web-notlari.md §Davet -->
   <meta property="og:title" content="Rytho — bir davetin var">
   <meta property="og:description"
-        content="Gerçek gökyüzü hesabına dayanan günlük okuma. Arkadaşın seni ekledi.">
+        content="Gerçek gökyüzü hesabına dayanan günlük okuma. Arkadaşın seni Rytho'ya davet ediyor.">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rytho">
+  <meta property="og:locale" content="tr_TR">
+  <meta property="og:image" content="https://rytho.app/assets/paylasim/onizleme-tr.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="500">
+  <meta property="og:image:alt" content="Rytho AI — Kişisel astroloji rehberin, gerçek gökyüzü hesabıyla.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/assets/rytho_logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -29,6 +38,12 @@
     p { color: var(--parchment-dim); line-height: 1.6; margin: 0 0 28px; font-size: 15px; }
     .username { color: var(--gold); font-weight: 600; }
     main .buton { width: 100%; }
+    /* Izgara boşluğu yalnız GÖRÜNEN düğmeler arasına girer; kenar boşluğu
+       gizli bir kardeşin ardındaki ilk görünür düğmeyi de iterdi. */
+    .dugmeler { display: grid; gap: 12px; }
+    /* `.buton` ortak kabukta inline-flex: yazar kuralı tarayıcının [hidden]
+       varsayılanını ezer ve gizlenen düğme görünür kalırdı. */
+    [hidden] { display: none !important; }
     /* 13 px taban ve ikincil metin rengi: eski not 12 px'ti ve zeminde 3,97:1 ölçüldü (AA eşiği 4,5). */
     .not { font-size: 13px; color: var(--parchment-dim); margin: 22px 0 0; }
     .dil { margin-top: 24px; }
@@ -41,18 +56,23 @@
     <h1 id="baslik">Rytho'da bir davetin var</h1>
     <p>
       <span class="username" id="username"></span>
-      <span id="govde">seni arkadaş olarak ekledi. Daveti kabul etmek için
-        uygulamayı aç.</span>
+      <span id="govde">seni Rytho'ya davet ediyor.</span>
     </p>
+    <p id="durum" hidden></p>
 
-    <!-- Tek mağaza düğmesi; App Store düğmesi hiçbir yere gitmediği için kaldırıldı — docs/web-notlari.md §Davet -->
-    <a class="buton" id="play"
-       href="https://play.google.com/store/apps/details?id=ai.rytho">
-      Google Play'den indir
-    </a>
+    <!-- Mağaza düğmesi platforma göre; App Store düğmesi yalnız App Store kimliği doluyken kurulur — docs/web-notlari.md §Davet -->
+    <div class="dugmeler">
+      <a class="buton" id="play"
+         href="https://play.google.com/store/apps/details?id=ai.rytho">
+        Google Play'den indir
+      </a>
+      <a class="buton" id="appstore" hidden></a>
+      <a class="buton" id="uygulamada" hidden></a>
+    </div>
 
     <p class="not" id="not">
-      Uygulama zaten kuruluysa bu bağlantı doğrudan Rytho'da açılır.
+      Kurduktan sonra bu bağlantıya bir kez daha dokun; uygulama kuruluysa
+      bağlantı doğrudan Rytho'da açılır.
     </p>
     <div class="dil"><a class="dil-sec" id="dil" href="?lang=en">EN</a></div>
   </main>
@@ -62,38 +82,77 @@
 
     // ---- Dil: hesap işlemi sayfasıyla AYNI desen.
     //
-    // Bu sayfa yalnizca uygulama KURULU DEGILKEN aciliyor, yani yeni
-    // testcinin gordugu ilk yuzey; tek dilli kalirsa Ingilizce telefondaki
-    // davetli tamamen Turkce bir karsilama goruyor.
+    // Bu sayfa çoğunlukla uygulama KURULU DEĞİLKEN açılıyor, yani yeni
+    // testçinin gördüğü ilk yüzey; tek dilli kalırsa İngilizce telefondaki
+    // davetli tamamen Türkçe bir karşılama görüyor.
     //
-    // Asil sinyal `navigator.language`: davet baglantisi (`inviteLinkFor`)
-    // bilerek `?lang=` TASIMIYOR, cunku GONDERENIN dili alicinin dili
-    // degil. `?lang=` elle QA icin ve asagidaki dil pili icin okunuyor —
-    // otomatik secim yanlis dustugunde ziyaretcinin bir cikisi olsun.
+    // Asıl sinyal `navigator.language`: davet bağlantısı (`inviteLinkFor`)
+    // bilerek `?lang=` TAŞIMIYOR, çünkü GÖNDERENİN dili alıcının dili
+    // değil. `?lang=` elle QA için ve aşağıdaki dil pili için okunuyor —
+    // otomatik seçim yanlış düştüğünde ziyaretçinin bir çıkışı olsun.
     var params = new URLSearchParams(window.location.search);
     var lang = (params.get('lang') || navigator.language || 'tr')
       .toLowerCase().slice(0, 2);
     if (lang !== 'en') lang = 'tr';
     document.documentElement.lang = lang;
 
+    // Uygulamanın davet süzgeciyle (`usernameFromInviteLink`) BİREBİR aynı
+    // desen. Ayrışırsa sayfa, uygulamanın kutuya doldurmayacağı bir adı
+    // "onun adıyla dolu gelir" diye basar ya da dolduracağı bir adı anonim
+    // gösterir. (Bekçi: test_davet_sayfasi, desen uygulamadan okunuyor.)
+    var DESEN = /^[a-z0-9_]{3,20}$/;
+
+    // App Store'un sayısal uygulama kimliği; ortak bağlantısı sayfasındakiyle
+    // AYNI değer olmalı ve aynı gün doldurulur. BOŞKEN App Store adresi hiç
+    // kurulmaz: mağazada olmayan bir uygulamaya yönlendirmek var olmayan bir
+    // sayfa olurdu.
+    var APPSTORE_ID = '';
+
+    // "Uygulamada aç"ın hedefi. Universal Link AYNI alan adı içinde
+    // tetiklenmez: rytho.app'teki bu sayfadan yine rytho.app'e verilen
+    // bağlantı Safari'de kalır. Diğer host da uygulamanın `applinks:`
+    // listesinde ve aynı AASA'yı sunuyor; iOS oraya gidişi başka siteye
+    // gidiş sayar ve kurulu uygulamayı açar.
+    var DIGER_HOST = { 'rytho.app': 'rhytoai.web.app' };
+
+    // Gövde bir olgu söyler, sunucuda bir kayıt değil: davet yalnız bir
+    // BAĞLANTI. Gönderen kimseyi eklemedi, kabul edilecek bir istek yok;
+    // uygulama bağlantıyı açınca ekleme sayfasını gönderenin adıyla
+    // doldurur, daveti alıcı gönderir. Kurulum bağlantıyı taşımaz (Play'e
+    // giden adreste davet yok, bekleyen davet yalnız bellekte), o yüzden
+    // not "bir kez daha dokun" der.
     var T = {
       tr: {
         pageTitle: 'Rytho — Davet',
         baslik: 'Rytho\'da bir davetin var',
-        govde: 'seni arkadaş olarak ekledi. Daveti kabul etmek için uygulamayı aç.',
+        govde: 'seni Rytho\'ya davet ediyor. Bu bağlantı uygulamada açılınca arkadaş ekleme sayfası onun adıyla dolu gelir; ona davetini oradan sen gönderirsin.',
+        govdeAnonim: 'seni Rytho\'ya davet ediyor.',
         anonim: 'Bir arkadaşın',
         magaza: 'Google Play\'den indir',
-        not: 'Uygulama zaten kuruluysa bu bağlantı doğrudan Rytho\'da açılır.',
+        not: 'Kurduktan sonra bu bağlantıya bir kez daha dokun; uygulama kuruluysa bağlantı doğrudan Rytho\'da açılır.',
+        iphone: 'Rytho iPhone için hazırlanıyor; şimdilik Android\'de, Google Play\'de.',
+        masaustu: 'Rytho şimdilik Android\'de, Google Play\'de; iPhone sürümü hazırlanıyor.',
+        masaustuNot: 'Rytho\'yu Android telefonuna kurduktan sonra bu bağlantıyı o telefonda aç.',
+        iosIndir: 'App Store\'dan indir',
+        iosAc: 'Uygulamada aç',
+        iosNot: 'Rytho kuruluysa “Uygulamada aç”a dokun.',
         dil: 'EN',
         dilHref: '?lang=en'
       },
       en: {
         pageTitle: 'Rytho — Invitation',
         baslik: 'You have an invitation on Rytho',
-        govde: 'added you as a friend. Open the app to accept the invitation.',
+        govde: 'is inviting you to Rytho. When this link opens in the app, the add-friend page comes filled in with their name; you send them your invite from there.',
+        govdeAnonim: 'is inviting you to Rytho.',
         anonim: 'A friend of yours',
         magaza: 'Get it on Google Play',
-        not: 'If the app is already installed, this link opens straight in Rytho.',
+        not: 'After installing, tap this link once more; with the app installed, the link opens straight in Rytho.',
+        iphone: 'Rytho for iPhone is on the way; for now it is on Google Play for Android.',
+        masaustu: 'Rytho is on Google Play for Android for now; the iPhone version is on the way.',
+        masaustuNot: 'Install Rytho on your Android phone, then open this link on that phone.',
+        iosIndir: 'Get it on the App Store',
+        iosAc: 'Open in the app',
+        iosNot: 'Already have Rytho? Tap “Open in the app”.',
         dil: 'TR',
         dilHref: '?lang=tr'
       }
@@ -101,18 +160,107 @@
 
     document.title = T.pageTitle;
     document.getElementById('baslik').textContent = T.baslik;
-    document.getElementById('govde').textContent = T.govde;
     document.getElementById('play').textContent = T.magaza;
     document.getElementById('not').textContent = T.not;
     var dil = document.getElementById('dil');
     dil.textContent = T.dil;
     dil.setAttribute('href', T.dilHref);
 
-    // Kullanici adi yoldan okunur: /i/gezgin
-    var parcalar = window.location.pathname.split('/').filter(Boolean);
-    var kullanici = parcalar.length > 1 ? decodeURIComponent(parcalar[1]) : '';
+    // ---- Kullanıcı adı yoldan okunur: /i/gezgin
+    //
+    // Uygulamanın kuralı, aynı sırayla: önce BÜTÜN parçalar çözülür (biri
+    // bozuksa uygulama bağlantının tamamını yok sayar), ilk parça `i`, ad
+    // kırpılıp küçültülür ve desenden geçer. Bağlantı dışarıdan gelir:
+    // süzülmeseydi rytho.app/i/<herhangi bir cümle> o cümleyi marka
+    // renginde, '@' ile basardı. Bozuk yüzde kodlaması (/i/%E0%A4%A)
+    // `decodeURIComponent`te URIError fırlatır; yakalanmasaydı betik burada
+    // durur ve sayfanın geri kalanı hiç kurulmazdı.
+    var kullanici = '';
+    try {
+      var parcalar = window.location.pathname.split('/')
+        .map(function (p) { return decodeURIComponent(p); })
+        .filter(Boolean);
+      if (parcalar.length > 1 && parcalar[0] === 'i') {
+        kullanici = parcalar[1].trim().toLowerCase();
+      }
+    } catch (h) {
+      kullanici = '';
+    }
+    if (!DESEN.test(kullanici)) kullanici = '';
+
     document.getElementById('username').textContent =
       kullanici ? '@' + kullanici : T.anonim;
+    // Anonimde ikinci cümle YOK: uygulama süzgeçten geçmeyen bağlantıyı yok
+    // sayar, ekleme sayfası dolu gelmez — o sözü vermek yanlış olurdu.
+    document.getElementById('govde').textContent =
+      kullanici ? T.govde : T.govdeAnonim;
+
+    // ---- Platform: Google Play yalnız Android'e kurulur.
+    //
+    // Algılama ortak bağlantısı sayfasıyla AYNI: uygulama iPhone'a özel
+    // (sahip kararı 1, TARGETED_DEVICE_FAMILY = 1). iPadOS Safari kendini
+    // masaüstü diye tanıtıyor; o ziyaretçi masaüstü dalında kalır. İki
+    // sayfa ayrı algılasaydı aynı iPad birinde iPhone, ötekinde masaüstü
+    // dalını görürdü.
+    var iphone = /iPhone|iPod/.test(navigator.userAgent);
+    var android = /Android/.test(navigator.userAgent);
+    var durum = document.getElementById('durum');
+    var notMetni = document.getElementById('not');
+    if (iphone) {
+      document.getElementById('play').hidden = true;
+      if (/^[0-9]+$/.test(APPSTORE_ID)) {
+        var appstore = document.getElementById('appstore');
+        appstore.setAttribute('href', 'https://apps.apple.com/app/id' + APPSTORE_ID);
+        appstore.textContent = T.iosIndir;
+        appstore.hidden = false;
+      } else {
+        // Bugünkü hâl: App Store'da yok. Ortak bağlantısı sayfasının "iOS
+        // sürümü hazırlanıyor" cümlesiyle aynı olgu; iPhone'lu davetli
+        // bozuk bir bağlantıya değil, henüz gelmemiş bir sürüme baktığını
+        // öğrenir.
+        durum.textContent = T.iphone;
+        durum.hidden = false;
+      }
+      if (kullanici) {
+        // Uygulama kuruluyken sayfanın görünmesi mümkün (bağlantı Safari'ye
+        // yapıştırıldı, aynı alan adından tıklandı, uygulama içi tarayıcı
+        // Universal Link'i açmadı); bu düğme o kişinin çıkışı. Kurulu
+        // değilse sayfayı diğer host'ta yeniden açar, zararsız. Ad yoksa
+        // düğme de yok: uygulama süzgeçten geçmeyen bağlantıyı yok sayar,
+        // düğme hiçbir şey taşımazdı. Elle seçilen dil taşınır; davet
+        // bağlantısının kendisi bilerek taşımıyor (yukarıda).
+        var ac = document.getElementById('uygulamada');
+        ac.setAttribute('href', 'https://'
+          + (DIGER_HOST[window.location.hostname] || 'rytho.app')
+          + '/i/' + encodeURIComponent(kullanici)
+          + (params.get('lang') ? '?lang=' + lang : ''));
+        ac.textContent = T.iosAc;
+        ac.hidden = false;
+        notMetni.textContent = T.iosNot;
+      } else {
+        notMetni.hidden = true;
+      }
+    } else if (!android) {
+      // Masaüstü ve iPad: bugün bu cihazlara kurulacak bir paket yok, yani
+      // Android notu ("kurduktan sonra bir kez daha dokun") burada yanlış
+      // yönlendirirdi. Play düğmesi KALIR: masaüstünde uygulamanın Play web
+      // sayfasını açar ve Android telefonu olan ziyaretçinin sayfadaki tek
+      // yolu o. App Store düğmesi bu dala kurulmaz (iPad'e App Store
+      // göstermek sahibin kararı). Durum satırı iki platformun bugünkü
+      // hâlini söyler ve iPhone dalıyla aynı kapıya bağlı: kimlik doluyken
+      // "hazırlanıyor" yazılmaz.
+      if (!/^[0-9]+$/.test(APPSTORE_ID)) {
+        durum.textContent = T.masaustu;
+        durum.hidden = false;
+      }
+      // Ad yoksa not da yok: uygulama süzgeçten geçmeyen bağlantıyı yok
+      // sayar, telefonda açmak hiçbir şey taşımazdı.
+      if (kullanici) {
+        notMetni.textContent = T.masaustuNot;
+      } else {
+        notMetni.hidden = true;
+      }
+    }
   </script>
 </body>
 </html>
