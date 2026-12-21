@@ -236,6 +236,35 @@ döndü (sahip, iki kez).
 
 ### ⚠️ WINDOWS'A DEVİR — 2026-12-20 (Mac'ten, ölçülerek) — önce bunu oku
 
+**WINDOWS'TAN DÖNÜŞ — 2026-12-21 (adım 0–7 koştu; aşağıdaki "Canlıda
+bugün" tablosu 12-20'nin hâli, güncel olan BU kutu):**
+
+| Adım | Sonuç (ölçüldü) |
+|---|---|
+| 1 sayım | U17 çift **0** (33 kullanıcı, hiç `blocked` kaydı yok), U16 **0** (hiç `partnerQualifications` yok) |
+| 2 dizin | `users(platform, appBuild)` READY; canlıda **29** dizin. `--non-interactive`, `--force` yok: depoda olmayan 4 dizin (`posts`×3, `chats`) silinmedi |
+| 3 kural | yayın 14:47Z; canlı metin Rules API'den çekildi, `infra/firestore.rules` ile birebir. `emulators:exec` satırı Windows'ta koştu: 11/11 |
+| 4 sır | sahip `REVENUECAT_API_KEY` (V2, yalnız Subscriptions Read) + `REVENUECAT_PROJECT_ID` açtı; hizmet hesabına `secretAccessor` verildi |
+| 5 backend | rev **`00113-qqh`** = `650cc0b` (Cloud Build paketi 4 dosyada HEAD ile aynı, yalnız satır sonu farkı), %100 trafik, `/health` 200, `GET /ai-consent` **405**, iki RevenueCat sırrı revizyona bağlı (TRANSFER yedeği AÇIK çıktı; betiğin eksik-sır dalı bu yüzden PS 5.1'de yine koşmadı) |
+| 6 AAB 57 | `645c6b2`'den, altı kapı geçti, R8 **%37,53**, "Birlesmis manifest bulunamadi" yok; `app_settings` 7.0.0 + AGP 9.0.1 Android'de derleniyor |
+| 7 Play | sahip kararı: dahili test ATLANDI, 57 doğrudan **açık teste** yüklendi ve 2026-12-21'de incelemeye gönderildi. **57 YANDI.** Yönetilen yayınlama kapalı: onay çıkınca kendiliğinden dağılır |
+
+ÖLÇÜLMEDİ: gerçek cihazdan `POST /ai-consent` (deploy sonrası günlükte
+yalnız doğrulama GET'leri var) ve `private/aiConsent` belgesi; gerçek bir
+TRANSFER olayı; 57'nin Android cihazda çalıştığı (cihaz listesi aşağıda,
+paket hiçbir Android cihazda açılmadan incelemeye gitti); Google'ın ön
+kontrol ve inceleme sonucu; cihazda "Şikayet et". Mağaza girişinde en-US
+çevirisi olup olmadığı da ölçülmedi (sürüm notu kutusunda yalnız
+`<tr-TR>` vardı) — EN kareleri yüklenmeden önce bakılır.
+
+KİLİTLİ kalanlar: adım 8 hosting (57 açık testte yayına çıktığı gün, dal
+kontrolünden sonra), adım 9 eşik (yazılmadı), adım 10 Veri güvenliği.
+Console'da yeni uyarı: "Satıcı durumunuzu Şubat 2027'ye kadar beyan
+edin" (sahip işi).
+
+⚠️ AAB tarayıcı aracıyla YÜKLENEMEZ (araç sınırı 10 MB, paket 115 MB) ve
+depoda Play API kurulumu yok: dosyayı Console'da sahip seçer.
+
 Windows'un uzağa son ittiği commit `b4a2686` (2026-10-22, yalnız bu
 dosya). Son KOD/DAĞITIM işi daha eski: backend rev `00112-dtj`
 (2026-10-18, Cloud Build paketi `439af06` ile birebir), Scheduler
