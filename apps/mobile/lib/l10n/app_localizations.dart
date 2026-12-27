@@ -2621,8 +2621,8 @@ abstract class AppLocalizations {
   /// No description provided for @shareText.
   ///
   /// In tr, this message translates to:
-  /// **'Rytho — doğum haritanı bilen, gökyüzünü her gün izleyen AI astrolog.'**
-  String get shareText;
+  /// **'Rytho — doğum haritanı bilen, gökyüzünü her gün izleyen AI astrolog. {link}'**
+  String shareText(Object link);
 
   /// No description provided for @chatShareCardTitle.
   ///

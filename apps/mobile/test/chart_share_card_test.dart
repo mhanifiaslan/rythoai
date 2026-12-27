@@ -73,7 +73,7 @@ void main() {
     final k = _yorumsuz('lib/features/share/share_card.dart');
     expect(k, contains('text: l10n.shareText'));
     expect(k, isNot(contains('text: kMarkaYazi')));
-    expect(_tr.shareText, contains(kMarka));
+    expect(_tr.shareText(''), contains(kMarka));
   });
 
   test('kart glifleri glif fontundan — ailesiz TextStyle yok', () {

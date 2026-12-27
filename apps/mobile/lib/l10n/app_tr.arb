@@ -708,7 +708,12 @@
   "cancel": "Vazgeç",
   "insightDisclaimer": "Rytho gerçek gökyüzü hesabına dayanır ama yorum bir öngörü yöntemi değildir. Okumalar içgörü içindir; tıbbi, hukuki veya finansal tavsiye yerine geçmez. 13 yaş ve üzeri içindir.",
   "shareReading": "Paylaş",
-  "shareText": "Rytho — doğum haritanı bilen, gökyüzünü her gün izleyen AI astrolog.",
+  "shareText": "Rytho — doğum haritanı bilen, gökyüzünü her gün izleyen AI astrolog. {link}",
+  "@shareText": {
+    "placeholders": {
+      "link": {}
+    }
+  },
   "chatShareCardTitle": "Rytho ile sohbetimden",
   "chatSeedFailed": "Konu yüklenemedi.",
   "shareCardTagline": "gerçek gökyüzü hesabıyla",

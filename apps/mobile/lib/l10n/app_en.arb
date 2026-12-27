@@ -697,7 +697,12 @@
   "cancel": "Cancel",
   "insightDisclaimer": "Rytho is built on real ephemeris calculation, but interpretation is not a method of prediction. Readings are for insight; they are not medical, legal or financial advice. For ages 13 and up.",
   "shareReading": "Share",
-  "shareText": "Rytho — the AI astrologer that knows your birth chart and watches the sky every day.",
+  "shareText": "Rytho — the AI astrologer that knows your birth chart and watches the sky every day. {link}",
+  "@shareText": {
+    "placeholders": {
+      "link": {}
+    }
+  },
   "chatShareCardTitle": "From my chat with Rytho",
   "chatSeedFailed": "Couldn't load the topic.",
   "shareCardTagline": "from real ephemeris calculation",

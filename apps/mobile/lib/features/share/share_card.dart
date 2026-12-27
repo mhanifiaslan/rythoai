@@ -5,8 +5,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:qr/qr.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/deep_links.dart' show kInviteHost;
 import '../../core/tr_metin.dart' show trBuyuk;
 import '../../l10n/app_localizations.dart';
 import '../../theme/rytho_theme.dart';
@@ -41,31 +43,122 @@ const double _kTuvalYanPay = 96;
 const double _kTuvalUstPay = 150;
 const double _kTuvalAltPay = 110;
 
-/// Devam sayfasının kısa başlığı ve konum tablosunun puntoları — 1080 px
+/// Devam sayfasının kısa başlığı, marka bloğundaki adres ve konum tablosunun puntoları — 1080 px
 /// tuval ölçeği (ekran rolleri `RythoType` 390 dp ekran içindir).
 const double _kDevamBaslik = 40;
+const double _kAdres = 44;
 const double _kTabloGlif = 30;
 const double _kTabloAd = 28;
 const double _kTabloOlcum = 24;
 const EdgeInsets _kTuvalDolgu = EdgeInsets.fromLTRB(
     _kTuvalYanPay, _kTuvalUstPay, _kTuvalYanPay, _kTuvalAltPay);
 
-/// Marka satırı: paylaşan kişi uygulamayı tanıtıyor. Ayırt edici iddia da
+/// Kartı gören kişinin gideceği adres — QR ve paylaşım metni AYNI adresi
+/// taşır, ayrışırlarsa biri bozulduğunda öteki onu gizler.
+///
+/// Mağaza bağlantısı DEĞİL site: kartı gören iPhone'da da olabilir, Android'de
+/// de; tek mağazanın adresi diğerini çıkmaza götürürdü. İngilizce karta
+/// İngilizce sayfa, çünkü kök sayfa Türkçe.
+///
+/// Kullanıcı adı ya da başka bir kimlik BİLEREK yok: kart hikâyede herkese
+/// açık yayılır, davet bağlantısı (`/i/…`) ise kişiyi ele verir.
+String kartBaglantisi(Locale dil) =>
+    'https://$kInviteHost${dil.languageCode == 'tr' ? '' : '/en/'}';
+
+/// QR'ın bir karesi kaç tuval pikseli — TAM SAYI: kesirli kare kenarları
+/// yumuşatılır ve küçük basılan kodda okunurluğu düşürür.
+const double _kQrModul = 6;
+
+/// Standardın istediği dört karelik boş çerçeve. Kart koyu olduğu için beyaz
+/// zemin çizilmezse kod okunmaz.
+const int _kQrBosluk = 4;
+
+/// Kartın QR kodu — paylaşım bağlantısını taşır.
+class KartQr extends StatelessWidget {
+  const KartQr({super.key, required this.baglanti});
+
+  final String baglanti;
+
+  @override
+  Widget build(BuildContext context) {
+    final kod = QrImage(QrCode(payload: QrPayload.fromString(baglanti)));
+    return CustomPaint(
+      size: Size.square((kod.moduleCount + _kQrBosluk * 2) * _kQrModul),
+      painter: _QrRessami(kod),
+    );
+  }
+}
+
+class _QrRessami extends CustomPainter {
+  const _QrRessami(this.kod);
+
+  final QrImage kod;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    final koyu = Paint()
+      ..color = Colors.black
+      ..isAntiAlias = false;
+    for (var satir = 0; satir < kod.moduleCount; satir++) {
+      for (var sutun = 0; sutun < kod.moduleCount; sutun++) {
+        if (!kod.isDark(satir, sutun)) continue;
+        canvas.drawRect(
+            Rect.fromLTWH((sutun + _kQrBosluk) * _kQrModul,
+                (satir + _kQrBosluk) * _kQrModul, _kQrModul, _kQrModul),
+            koyu);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_QrRessami eski) => eski.kod != kod;
+}
+
+/// Marka bloğu: paylaşan kişi uygulamayı tanıtıyor. Ayırt edici iddia da
 /// burada — "gerçek gökyüzü hesabıyla". Üç kartta TEK kopya; marka yazısı
 /// `kMarkaYazi`dan (rytho_tokens), literal değil.
+///
+/// Adres ve QR (2026-12-27): kart yalnız "RYTHO" diyordu; görselin yanındaki
+/// metin hikâyede ve ekran görüntüsünde kaybolduğu için kartı gören kişi
+/// uygulamayı nereden bulacağını bilemiyordu. İkisi birden gerekli: kartı
+/// KENDİ telefonunda gören QR okutamaz, adresi okur.
+///
+/// [ust]: çark kartının halka lejantı. QR'ın yanındaki boşluğa oturur; ayrı
+/// satırda kalsaydı QR'ın yüksekliği konum tablosundan yerdi.
 class _MarkaSatiri extends StatelessWidget {
-  const _MarkaSatiri();
+  const _MarkaSatiri({this.ust});
+
+  final Widget? ust;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Row(children: [
-      Text(kMarkaYazi, style: RythoText.label(44, color: RythoColors.gold)),
-      const SizedBox(width: 20),
       Expanded(
-        child: Text(l10n.shareCardTagline,
-            style: RythoText.body(32, color: RythoColors.parchmentDim)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (ust != null) ...[ust!, const SizedBox(height: 20)],
+            Row(children: [
+              Text(kMarkaYazi,
+                  style: RythoText.label(44, color: RythoColors.gold)),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Text(l10n.shareCardTagline,
+                    style:
+                        RythoText.body(32, color: RythoColors.parchmentDim)),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            Text(kInviteHost,
+                style: RythoText.body(_kAdres,
+                    w: FontWeight.w700, color: RythoColors.goldBright)),
+          ],
+        ),
       ),
+      const SizedBox(width: 32),
+      KartQr(baglanti: kartBaglantisi(Localizations.localeOf(context))),
     ]);
   }
 }
@@ -331,9 +424,11 @@ class ReportShareCard extends StatelessWidget {
       980.0 - (rozetli ? 190 : 0);
 
   /// Devam sayfalarının metin alanı: tarih + kısa başlık satırından sonra
-  /// kalan yer (1920 − 150 − 110 dolgu − ~300 başlık/marka). Ölçüm
-  /// [ShareCard.fitsAt] ile, yazı tipi gerçek.
-  static const double devamYukseklik = 1300;
+  /// kalan yer (1920 − 150 − 110 dolgu − ~430 başlık/marka+QR). Ölçüm
+  /// [ShareCard.fitsAt] ile, yazı tipi gerçek. 1300 → 1200 (2026-12-27): QR
+  /// marka satırını ~60'tan ~200'e çıkardı, iki satırlık başlıkta metnin sonu
+  /// QR'ın altına girerdi.
+  static const double devamYukseklik = 1200;
 
   /// Bir rapor en çok bu kadar karta bölünür; paylaşım sayfası ve hikâye
   /// akışı için makul tavan. Aşan kısım son kartta "…" ile biter.
@@ -641,19 +736,6 @@ class ChartShareCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 40),
-              // Halka lejantı — chart_inspector'daki rozetlerin kart ölçeği;
-              // renk çarkla AYNI kuraldan (`ringGlyphColor`) ki lejant
-              // çizilen halkayla aynı rengi söylesin.
-              Wrap(spacing: 40, runSpacing: 16, children: [
-                _HalkaRozeti(
-                    renk: ringGlyphColor(data, 0),
-                    metin: l10n.chartLegendInner(data.rings.first.label)),
-                if (data.isBiWheel)
-                  _HalkaRozeti(
-                      renk: ringGlyphColor(data, 1),
-                      metin: l10n.chartLegendOuter(data.rings[1].label)),
-              ]),
-              const SizedBox(height: 28),
               // Konum tablosu (sahip, 2026-10-16: "paylaşınca verilerin
               // çoğu siliniyor"): kart yalnız çarkı taşıyordu, ekrandaki
               // tablo — gezegen, burç, derece, ev, R — kartta yoktu ve
@@ -673,7 +755,21 @@ class ChartShareCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              const _MarkaSatiri(),
+              // Halka lejantı — chart_inspector'daki rozetlerin kart ölçeği;
+              // renk çarkla AYNI kuraldan (`ringGlyphColor`) ki lejant
+              // çizilen halkayla aynı rengi söylesin. Tablonun ALTINDA,
+              // QR'ın yanında: üstte ayrı satırken tablo daha da küçülüyordu.
+              _MarkaSatiri(
+                ust: Wrap(spacing: 40, runSpacing: 16, children: [
+                  _HalkaRozeti(
+                      renk: ringGlyphColor(data, 0),
+                      metin: l10n.chartLegendInner(data.rings.first.label)),
+                  if (data.isBiWheel)
+                    _HalkaRozeti(
+                        renk: ringGlyphColor(data, 1),
+                        metin: l10n.chartLegendOuter(data.rings[1].label)),
+                ]),
+              ),
             ],
           ),
         ),
@@ -838,8 +934,9 @@ Future<bool> shareRenderedCards(
     // Görselin yanındaki metin kullanıcının dilinde tanıtım cümlesi: logo
     // yazısı (`kMarkaYazi`) tek başına paylaşım sayfasında bağlamsız bir
     // "RYTHO" bırakıyordu; alan kişinin uygulamayı ne yaptığını okusun.
+    // Bağlantı da burada: mesajlaşmada görsele değil metne dokunulur.
     await SharePlus.instance.share(
-      ShareParams(files: dosyalar, text: l10n.shareText),
+      ShareParams(files: dosyalar, text: l10n.shareText(kartBaglantisi(locale))),
     );
     return true;
   } catch (e) {

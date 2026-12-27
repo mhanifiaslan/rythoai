@@ -106,6 +106,10 @@ dependencies:
   # kararı (U25 yeniden ölçülerek) ya da eklentinin yerini alacak bir yol.
   # ⚠️ Android derlemesi (AGP 9.0.1) 7.0.0 ile Mac'te ölçülemedi.
   app_settings: 7.0.0
+  # Paylaşım kartındaki QR (2026-12-27). Saf Dart, yerel kod YOK: iOS pod
+  # kümesini ve Android derlemesini değiştirmez. Çizimi kendimiz yapıyoruz
+  # (share_card.dart KartQr), bu yüzden qr_flutter alınmadı.
+  qr: ^4.0.0
 
 dev_dependencies:
   flutter_test:

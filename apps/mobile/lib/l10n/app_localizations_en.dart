@@ -1483,8 +1483,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareReading => 'Share';
 
   @override
-  String get shareText =>
-      'Rytho — the AI astrologer that knows your birth chart and watches the sky every day.';
+  String shareText(Object link) {
+    return 'Rytho — the AI astrologer that knows your birth chart and watches the sky every day. $link';
+  }
 
   @override
   String get chatShareCardTitle => 'From my chat with Rytho';
