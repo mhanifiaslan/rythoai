@@ -296,6 +296,23 @@ gitti — **59 YANDI.** ÖLÇÜLMEDİ: Google'ın ön kontrol ve inceleme
 sonucu, 59'un herhangi bir Android cihazda çalıştığı. Eşik ve hosting
 bu turda değişmedi.
 
+**ÜRETİM GÖNDERİMİ (Windows, 2026-12-27, sahip onayıyla):** Android 59
+kitaplıktan üretim kanalına alındı (yeni paket yok), tam yayın, ülke
+yalnız **Türkiye**; hızlı kontroller geçti, Console "inceleniyor" diyor.
+Yönetilen yayınlama kapalı: onay çıkınca kendiliğinden yayına girer. Aynı
+gönderimde Veri güvenliği formu (adım 10; 18 Eylül'den kalmıştı):
+Fotoğraflar (isteğe bağlı), Teşhisler (zorunlu, uygulamada kapatma yok) ve
+Diğer işlemler (isteğe bağlı) eklendi. "Yaklaşık konum" işareti duruyor
+(fazla beyan, dokunulmadı). Ölçüldü: 59'u 6 Android kullanıcısı açmış, son
+7 gün sunucuda ERROR/5xx yok, mağazadaki 13 kare `store/play/ekran` ile
+aynı; Flutter 2225 geçti, backend 3716 geçti / 1 düştü
+(`test_panel_defter.py::test_yardimcilar_davranis`: yalnız Windows, node
+çıktısı cp1254 okunuyor). Swiss Ephemeris lisansı ve hukukçu incelemesi
+tamam (sahip beyanı). Panel kusuru, açık: `ledger.at` ve `friends.status`
+için COLLECTION kapsamlı dizin yok (`fieldOverrides` varsayılanı siliyor),
+kullanıcı detayında defter ve arkadaş sayısı okunamıyor. **Onaydan sonra:**
+eşik 59, panel duyurusu kaldırılır. ÖLÇÜLMEDİ: inceleme sonucu.
+
 KİLİTLİ kalanlar: adım 9 eşik (yazılmadı — 57 hiçbir Android cihazda
 açılmadan eşik yazmak, 57 bozuksa bütün Android kullanıcılarını bozuk
 pakete kilitler; önce cihazda bakılır), adım 10 Veri güvenliği.
