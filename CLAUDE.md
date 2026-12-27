@@ -311,7 +311,24 @@ aynı; Flutter 2225 geçti, backend 3716 geçti / 1 düştü
 tamam (sahip beyanı). Panel kusuru, açık: `ledger.at` ve `friends.status`
 için COLLECTION kapsamlı dizin yok (`fieldOverrides` varsayılanı siliyor),
 kullanıcı detayında defter ve arkadaş sayısı okunamıyor. **Onaydan sonra:**
-eşik 59, panel duyurusu kaldırılır. ÖLÇÜLMEDİ: inceleme sonucu.
+eşik 59, panel duyurusu kaldırılır.
+→ **ONAYLANDI ve YAYINDA (ölçüldü 2026-12-27):** Console üretim kanalı
+"Etkin, 59 (1.20.0), 1 ülke/bölge" (Türkiye); herkese açık sayfa TR'de
+"Yükle" gösteriyor, fiyat 0; US ve DE'de sayfa açılıyor, "Yükle" yok.
+Eşik ve panel duyurusu henüz DEĞİŞMEDİ.
+
+**APP STORE GÖNDERİMİ (Windows'tan, 2026-12-27 14:33, sahip onayıyla):**
+iOS 1.20.0 (59) + `rytho_plus_monthly` + abonelik grubu + üç kredi paketi
+tek gönderimde, durum "Waiting for Review"; onayda OTOMATİK yayın, yalnız
+Türkiye. App Privacy yayımlandı (14 tür, izleme yok), yaş 13+, inceleme
+notu `store/app-store/inceleme-notu.txt`, silme sayfalarına iPhone iptal
+yolu (`358b3a2`, canlı). **Sahip kararı:** yaş anketinde "Messaging and
+Chat" = **Hayır** (kullanıcılar birbirine yazamaz, yalnız sabit tepki;
+eski belgelerdeki "Evet" önerisi geçersiz). İnceleme bitene dek demo
+hesaba girilmez, Gemini bakiyesi dolu tutulur. ⚠️ Ürün inceleme görseli
+gerçek cihaz ölçüsü ister (739x1600 reddedildi, 1170x2532 geçti); grup
+eklenmeden abonelik gönderilemiyor. ÖLÇÜLMEDİ: inceleme sonucu, demo
+hesapla giriş.
 
 KİLİTLİ kalanlar: adım 9 eşik (yazılmadı — 57 hiçbir Android cihazda
 açılmadan eşik yazmak, 57 bozuksa bütün Android kullanıcılarını bozuk

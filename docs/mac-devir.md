@@ -1050,7 +1050,8 @@ yok).
 
 **C4 — Yaş derecelendirmesi (U37) · KARAR + SEN**
 - App Store Connect → uygulama → App Information → **Age Rating** → Edit:
-  Messaging and Chat = Evet; UGC cevabı gerekçesiyle; hedef 13+.
+  Messaging and Chat = Hayır (sahip kararı 2026-12-27: kullanıcılar birbirine yazamaz; eski öneri "Evet"ti);
+  UGC cevabı gerekçesiyle; hedef 13+.
   Belgelerdeki 12+ (`store-privacy-labels.md:220`,
   `production-checklist.md:175`) düzeltilir; Koşullar'a (TR+EN) sıfır
   tolerans maddesi — hukuk metni, önce sahibe sorulur.
@@ -1386,7 +1387,7 @@ sahibin):
 | Aile Paylaşımı | B5 | Abonelik ürünündeki Family Sharing anahtarı. Apple belgesine göre bir kez açılınca kapatılamaz (ölçülmedi); tek cihaz kilidiyle (U32) birlikte düşünülür. Belgelerde karar yok (ölçüldü: yalnız Ask to Buy bağlamında geçiyor) |
 | Satıcı adı | B4 | Takım türü Individual (ölçüldü) — mağazada satıcı olarak kişi adı görünür; Apple politikasından çıkarım, mağaza sayfasında ölçülmedi |
 | U06'nın kalan riski | C13 | **Sahip kararı verildi** (CLAUDE.md §7, 2026-10-22/23): kutu sağlayıcı adını bilerek taşımaz, 53'ten gelen hesaplara bir şey sorulmaz, politika geçiş cümlesiyle anlatır. Bu modelin bilinen 5.1.2(i) riski (Apple sağlayıcıyı adıyla anan ekran bekleyebilir; Android ≤ 53'te kurulumu bitmiş hesap iOS'ta kutuyu görmez): **Sahip kararı 2026-10-24: risk kabul edildi** — kutu adsız kalır; Apple itiraz ederse o gün yeniden konuşulur. Kutuya ad eklemek modeli değiştirmektir, yalnız sahip yeniden açabilir. *(Düzeltme 2026-10-24: burada "kutuya sağlayıcı adı mı, yoksa riskin kayda yazılması mı; eski hesaplar" diye açık karar gibi duruyordu.)* |
-| Yaş / UGC | C4 | 13+, Messaging and Chat = Evet |
+| Yaş / UGC | C4 | 13+, Messaging and Chat = Hayır (sahip kararı 2026-12-27: kullanıcılar birbirine yazamaz; eski öneri "Evet"ti) |
 | Mac / Vision Pro erişimi | C6 | **Karar verildi (2026-10-24): ikisi de kapatılır** (App Store Connect kaydı açılınca) — Apple'a göre Mac'te App Attest yok (`isSupported` false, iOS-on-Mac dahil), zorlama açıkken Mac kullanıcısı giriş yapamaz; açık kalırsa özel DeviceCheck yedeği gerekir (2026-10-24) |
 | Apple anahtarları | A5, C7 | APNs: belgeyle uyumlu yol ortama özel iki anahtar; ekranda "Sandbox & Production" çıkarsa tek anahtar da seçenek. Apple ile Giriş anahtarı APNs'ten ayrı (öneri). Services ID adı (öneri `ai.rytho.signin`) (2026-10-24) |
 | Şikâyete 24 saat sözü | C10 | U18: söz sahibin kararı. Şikâyetler bugün yalnız Firebase konsolundan okunuyor (panelde görünüm yok, U37); sahip o sürede okuyabileceğine karar verirse notlara ve Koşullar'a (TR+EN) yazılır. *(Düzeltme 2026-10-24: burada "panelde görünüm yokken verilmez" yazıyordu — kayıtlarda böyle bir kural yok, karar sahibin.)* |
