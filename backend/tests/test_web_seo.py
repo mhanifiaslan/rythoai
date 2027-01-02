@@ -376,22 +376,47 @@ def test_hicbir_sayfada_olu_baglanti_yok():
     fırlıyordu. Davet sayfası aynı deseni daha önce "çalışmayan düğme,
     çevrilmemiş metinden kötü" diye kaldırmıştı; ortak bağlantısı sayfası
     ise JS koşmazsa `href="#"` ile kalıyordu. Karar: bağlantı olmayan
-    şey bağlantı gibi işaretlenmez — "yakında" bir metin hapıdır
-    (`.rozet.yakinda`), mağaza düğmesi JS'siz de gerçek adrese gider.
+    şey bağlantı gibi işaretlenmez, mağaza düğmesi JS'siz de gerçek adrese
+    gider.
     """
     for yol in _honesty().TestPazarlamaDili._SAYFALAR:
         metin = _yorumsuz_html((_KOK / yol).read_text(encoding="utf-8"))
         assert 'href="#"' not in metin, (
             f"{yol}: href=\"#\" var — ya gerçek adres yaz ya da öğe bağlantı "
-            f"olmaktan çıksın (metin hapı: .rozet.yakinda)")
-    # Ters yön: yerine geçen hap gerçekten tanımlı ve kullanılıyor. Sınıf
-    # silinirse "yakında" yazısı stilsiz düz metne düşer, yukarısı yine
-    # yeşil kalırdı.
-    css = (_WEB / "assets" / "rytho.css").read_text(encoding="utf-8")
-    assert ".rozet.yakinda {" in css, "rytho.css'te .rozet.yakinda tanımı yok"
+            f"olmaktan çıksın")
+
+
+def test_app_store_adresi_her_yerde_TR_magazasina_gider():
+    """Uygulama App Store'da yalnız Türkiye'de. Ülkesiz adres
+    (`apps.apple.com/app/id…`) 404 dönüyor (ölçüldü 2027-01-02): düğme
+    doğru görünür, dokunan boş sayfaya düşerdi. Ana sayfalarda iki gerçek
+    düğme, akıllı bant ve tek düğmeli yerlerin iPhone hedefi de burada
+    tutulur; yayından sonra "yakında" cümlesi geri gelmemeli."""
+    kimlik = "6832468617"
+    for yol in sorted(_WEB.rglob("*.html")):
+        metin = _yorumsuz_html(yol.read_text(encoding="utf-8"))
+        for adres in re.findall(r"https://apps\.apple\.com/[^\"'\s<]*", metin):
+            if "/account/" in adres:
+                continue
+            assert adres.startswith("https://apps.apple.com/tr/app/"), (
+                f"{yol.name}: {adres}")
+    adres = f"https://apps.apple.com/tr/app/rytho/id{kimlik}"
     for yol in ("index.html", "en/index.html"):
-        assert 'class="rozet yakinda"' in (_WEB / yol).read_text(
-            encoding="utf-8"), f"{yol}: App Store hapı (.rozet.yakinda) yok"
+        metin = _yorumsuz_html((_WEB / yol).read_text(encoding="utf-8"))
+        assert metin.count(f'<a class="buton" href="{adres}">') == 2, yol
+        assert f'content="app-id={kimlik}"' in metin, yol
+        assert "yakında" not in metin and "coming soon" not in metin, yol
+    for yol in ("index.html", "en/index.html", "ortaklik.html",
+                "en/partners.html"):
+        metin = (_WEB / yol).read_text(encoding="utf-8")
+        cevrilen = re.findall(
+            r'<a [^>]*data-ios-adres="([^"]*)" data-ios-etiket="([^"]*)"', metin)
+        assert cevrilen, yol
+        assert all(a == adres and "App Store" in e for a, e in cevrilen), yol
+        assert '/assets/magaza-sec.js"' in metin, f"{yol}: betik yüklenmiyor"
+    for yol in ("i/index.html", "r/index.html"):
+        metin = (_WEB / yol).read_text(encoding="utf-8")
+        assert f"var APPSTORE_ID = '{kimlik}';" in metin, yol
 
 
 #: Hukuk sayfası tarih satırı — dil başına kalıp. "Son güncelleme" /

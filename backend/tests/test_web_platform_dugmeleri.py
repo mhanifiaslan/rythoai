@@ -1184,11 +1184,9 @@ def test_ortak_sayfasi_magaza_etiketi_gittigi_magazayi_adiyla_anar(
     App Store'a döner ve etiket onu anmalı — iki hâl de koşturulur."""
     metin = _R.read_text(encoding="utf-8")
     betik = _satir_ici_betik(metin)
-    if appstore_kimligi:
-        eski = "var APPSTORE_ID = '';"
-        assert betik.count(eski) == 1, "APPSTORE_ID sabiti bulunamadı"
-        betik = betik.replace(eski,
-                              f"var APPSTORE_ID = '{appstore_kimligi}';")
+    betik, n = re.subn(r"var APPSTORE_ID = '[^']*';",
+                       f"var APPSTORE_ID = '{appstore_kimligi}';", betik)
+    assert n == 1, "APPSTORE_ID sabiti bulunamadı"
     senaryolar = []
     for cihaz, (ua, platform, dokunma, _) in _CIHAZLAR.items():
         for dil in _DILLER:

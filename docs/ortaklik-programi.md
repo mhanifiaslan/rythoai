@@ -285,7 +285,11 @@ dokunuşu yapmayan sayılmaz. Custom Product Page (ortak başına mağaza
 sayfası, en çok 70, her biri incelemeden geçer) ve pano okuma bilerek
 seçilmedi; parmak izi eşleştirme hiç düşünülmedi.
 
-⚠️ **Durum (2026-10-22): kod hazır, cihazda ÖLÇÜLMEDİ, canlıda değil.**
+⚠️ **Durum (2027-01-02): `APPSTORE_ID` dolu, iPhone dalı açık; ikinci
+dokunuş cihazda hâlâ ÖLÇÜLMEDİ** (`mac-devir.md` §4.10), ortaklık sayfası
+bu yüzden iPhone için söz vermiyor.
+
+**O güne kadarki durum (2026-10-22): kod hazır, cihazda ÖLÇÜLMEDİ, canlıda değil.**
 iPhone dalı `APPSTORE_ID` boşken kapalı — uygulama App Store'da yokken
 sayfa bugünkü cümleyi söylemeye devam ediyor: "Ortak bağlantısı şimdilik
 yalnız Android kurulumlarında sayılıyor". Panolardaki iPhone dipnotları da

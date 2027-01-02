@@ -810,10 +810,10 @@
         '<div id="ortak-kodlar"></div>' +
         '<p class="dipnot">Ortak bu bağlantıyı paylaşır. Uygulama KURULUYKEN bağlantı ' +
         'doğrudan uygulamayı açar (Android App Links yalnız <b>rytho.app</b> için ' +
-        'tanımlı; iPhone’da aynı yol site yayınında bağlantı dosyasına ' +
-        '<span class="mono">/r/*</span> girince açılır, cihazda ölçülmedi); ' +
-        'kurulu değilken sayfa Play’e yönlendirir ve kod Install Referrer ' +
-        'ile taşınır — kullanıcı hiçbir yere kod GİRMEZ.</p>' +
+        'tanımlı; iPhone’da aynı yol açık, cihazda ölçülmedi); ' +
+        'kurulu değilken Android’de sayfa Play’e yönlendirir ve kod Install ' +
+        'Referrer ile taşınır, iPhone’da App Store’a gönderir ve hesap ' +
+        'açıldıktan sonra bağlantıya bir kez daha dokunulmasını ister — kullanıcı hiçbir yere kod GİRMEZ.</p>' +
         (sahip ? '<div id="ortak-kod-form"></div>' : ''),
         b.etiket(b.sayi(kodlar.length) + ' bağlantı'),
         // Eski alt metin "kullanıcıya jeton bonusu" diyordu; K-a ile panel
@@ -886,7 +886,7 @@
       'WhatsApp/X önizleme çekicilerini durdurmaz; ping JS ile atıldığı için ' +
       'çoğu önizleyici sayıya girmez, girenler olabilir. ' +
       '<b>Dönüşümün böleni tüm platformları içerir:</b> atıf yalnız Android ' +
-      'kurulumlarında yazılıyor (Install Referrer), yani iOS ve masaüstü ' +
+      'kurulumlarında kendiliğinden yazılıyor (Install Referrer), yani iOS ve masaüstü ' +
       'tıklaması oranı kaçınılmaz olarak düşürür — düşük oran her zaman kötü ' +
       'tanıtım demek değil. Oran <b>%100’ü aşabilir</b> ve bu bozuk veri ' +
       'değildir: Play bağlantısını doğrudan paylaşan ya da tıklaması ' +

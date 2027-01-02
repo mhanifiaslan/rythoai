@@ -40,6 +40,7 @@
     h1 { font-size: 28px; margin: 0 0 10px; }
     p { font-size: 15px; line-height: 1.55; color: var(--parchment-dim); margin: 0 0 20px; }
     main .buton { width: 100%; }
+    main .buton + .buton { margin-top: 12px; }
     /* 13 px taban ve ikincil metin rengi: eski not 12,5 px ve daha soluk bir gri (4,79:1) ile AA sınırındaydı. */
     .not { font-size: 13px; color: var(--parchment-dim); margin: 22px 0 0; }
     [hidden] { display: none !important; }
@@ -68,12 +69,11 @@
     var DESEN = /^[A-Z0-9_-]{4,24}$/;
     var PAKET = 'ai.rytho';
 
-    // App Store'un sayısal uygulama kimliği — App Store Connect kaydıyla
-    // doğar (mac-devir 4.9). BOŞKEN iPhone dalı hiç açılmaz ve sayfa
-    // bugünkü gibi davranır: mağazada olmayan bir uygulamaya yönlendirmek
-    // var olmayan bir sayfa ve tutulamayacak bir söz olurdu. Yayın günü
-    // doldurulur (mac-devir 4.10 yayın günü listesi).
-    var APPSTORE_ID = '';
+    // App Store'un sayısal uygulama kimliği (yayında: 2026-12-29). BOŞ
+    // bırakılırsa iPhone dalı hiç açılmaz. Adres `/tr/` ile kurulur:
+    // uygulama yalnız Türkiye mağazasında ve ülkesiz adres 404 dönüyor
+    // (ölçüldü 2027-01-02). Yeni ülke açılınca ikisi birlikte gözden geçer.
+    var APPSTORE_ID = '6832468617';
 
     // "Uygulamada aç" düğmesinin hedefi. Universal Link AYNI alan adı
     // içinde tetiklenmez: rytho.app'teki bu sayfadan yine rytho.app'e
@@ -89,8 +89,8 @@
         playIndir: 'Google Play’den indir',
         android: 'Kurulum bittiğinde bağlantı kendiliğinden tanınır; kod yazman gerekmez.',
         digerBaslik: 'Rytho',
-        diger: 'Rytho Android için Google Play’de, şimdilik Türkiye’de. iOS sürümü hazırlanıyor.',
-        digerNot: 'Ortak bağlantısı şimdilik yalnız Android kurulumlarında sayılıyor.',
+        diger: 'Rytho Android için Google Play’de, iPhone için App Store’da; şimdilik Türkiye’de.',
+        digerNot: 'Ortak bağlantısı bu cihazdan sayılmıyor; bağlantıyı telefonunda aç.',
         gecersiz: 'Bu bağlantı geçerli değil.',
         gecersizGovde: 'Ortak kodu okunamadı. Uygulamayı yine de indirebilirsin.',
         iosIndir: 'App Store’dan indir',
@@ -103,8 +103,8 @@
         playIndir: 'Get it on Google Play',
         android: 'The link is recognised automatically after install — nothing to type.',
         digerBaslik: 'Rytho',
-        diger: 'Rytho is on Google Play for Android, in Turkey for now. The iOS version is on the way.',
-        digerNot: 'Partner links currently count for Android installs only.',
+        diger: 'Rytho is on Google Play for Android and on the App Store for iPhone, in Turkey for now.',
+        digerNot: 'Partner links do not count from this device; open the link on your phone.',
         gecersiz: 'This link is not valid.',
         gecersizGovde: "We couldn't read the partner code. You can still download the app.",
         iosIndir: 'Get it on the App Store',
@@ -270,7 +270,7 @@
       // terminal sayılmaz), metin bu yüzden "hesabını aç" diyor. Parmak
       // izi eşleştirme ve pano BİLEREK yok (mac-devir 4.10). İkinci
       // dokunuşu yapmayan sayılmaz; panolardaki dipnot bunu söyler.
-      el('magaza').setAttribute('href', 'https://apps.apple.com/app/id' + APPSTORE_ID);
+      el('magaza').setAttribute('href', 'https://apps.apple.com/tr/app/id' + APPSTORE_ID);
       el('magaza').textContent = t.iosIndir;
       var ac = el('uygulamada');
       ac.setAttribute('href', 'https://' + (DIGER_HOST[location.hostname] || 'rytho.app')

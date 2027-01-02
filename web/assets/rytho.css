@@ -330,25 +330,8 @@ main > section.sarici + section.sarici { margin-top: clamp(48px, 5vw, 80px); }
   display: grid; width: min(100%, 520px); grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px; margin-inline: auto; align-items: start;
 }
-.magaza > a,
-.magaza > .rozet { min-width: 0; width: 100%; }
+.magaza > a { min-width: 0; width: 100%; }
 .magaza > .buton { width: 100%; align-self: start; }
-/* "Yakında" hapı: düğme DEĞİL — href'i yok, tıklanmaz. Eski hâli href="#"
-   + aria-disabled bir bağlantıydı: aria-disabled için hiçbir stil yoktu ve
-   tıklanınca sayfa başına atlıyordu (davet sayfası aynı deseni "çalışmayan
-   düğme" diye daha önce kaldırmıştı). Izgarada düğmeyle aynı yüksekliği
-   alır ki satır hizası bozulmasın; kontur ve renk bilerek sönük — "bu bir
-   eylem değil" sinyali rengin kendisinde. Seçici .magaza ile ÖLÇEKLİ:
-   .kahraman .rozet aynı özgüllükte ve dar ekran bloğunda daha sonra geliyor,
-   ölçüldü — hap 620 px altında 11 px punto ve 20 px alt boşluk alıyordu. */
-.magaza .rozet.yakinda {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-height: 50px; margin: 0; padding: 13px 22px;
-  border: 1px solid var(--glass-stroke); border-radius: var(--r-pill);
-  background: transparent; color: var(--parchment-dim);
-  /* Düğmeyle aynı punto ve dolgu: yükseklik her yazı tipi metriğinde birebir eşit kalır. */
-  font-size: 15px; font-weight: 600; white-space: nowrap; cursor: default;
-}
 .guven-satiri {
   margin-top: 30px; display: flex; gap: 10px 26px;
   flex-wrap: wrap; justify-content: center;

@@ -798,9 +798,10 @@ def _ogeler() -> dict[str, dict]:
 def _kimlikli(kimlik: str) -> str:
     """Betiğin APPSTORE_ID'si `kimlik` olan kopyası — yayın gününün provası."""
     betik = _betik()
-    eski = "var APPSTORE_ID = '';"
-    assert betik.count(eski) == 1, "APPSTORE_ID bugün boş değil ya da iki kez"
-    return betik.replace(eski, f"var APPSTORE_ID = '{kimlik}';")
+    yeni, n = re.subn(r"var APPSTORE_ID = '[^']*';",
+                      f"var APPSTORE_ID = '{kimlik}';", betik)
+    assert n == 1, "APPSTORE_ID sabiti yok ya da iki kez"
+    return yeni
 
 
 def _kos(senaryolar: list[dict]) -> dict[str, dict]:
@@ -823,7 +824,7 @@ def test_sayfa_davranisi_platform_ve_yol_senaryolarinda():
     """
     sozluk = _sozluk()
     tr, en = sozluk["tr"], sozluk["en"]
-    bos = _betik()
+    bos = _kimlikli("")
 
     def senaryo(ad: str, kod: str = bos, ua: str = "android",
                 yol: str = "/i/gezgin", sorgu: str = "",
@@ -934,7 +935,7 @@ def test_sayfa_davranisi_platform_ve_yol_senaryolarinda():
     # "hazırlanıyor" söylenmez; sayısal olmayan kimlik hiçbir şey kurmaz.
     ik = d("iphone_kimlikli")
     assert not ik["appstore"]["gizli"]
-    assert ik["appstore"]["href"] == "https://apps.apple.com/app/id123456789"
+    assert ik["appstore"]["href"] == "https://apps.apple.com/tr/app/id123456789"
     assert ik["appstore"]["metin"] == tr["iosIndir"]
     assert ik["durum"]["gizli"] and ik["play"]["gizli"]
     ih = d("iphone_harfli_kimlik")

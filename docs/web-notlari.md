@@ -41,22 +41,15 @@ bilinçli pazarlama yüzeyi kararı: web düğmesi mağaza rozetleriyle aynı
 satırda duruyor ve hap o satırın dili. Birleştirilecekse iki taraf birden
 değişir; `rytho.css`teki `.buton` yorumu bu kararı taşır.
 
-### "Yakında" hapı — `.rozet.yakinda`
+### App Store düğmesi (2027-01-02)
 
-İki ana sayfada App Store "düğmesi" `href="#"` + `aria-disabled` bir `<a>`
-idi. `aria-disabled` için tek satır CSS yoktu: görünüşte normal bir ikincil
-düğme, tıklayınca sayfa başına atlıyordu. Davet sayfası aynı deseni daha
-önce "çalışmayan düğme, çevrilmemiş metinden kötü ilk izlenim" diye
-kaldırmıştı. Karar: bağlantı olmayan şey bağlantı gibi işaretlenmez —
-`<span class="rozet yakinda">App Store · yakında</span>`, düğmeyle aynı
-yükseklikte (ızgara hizası bozulmasın), kontur ve renk bilerek sönük.
-Punto ve dolgu düğmeyle birebir (15 px / 13×22) ki yükseklik her yazı tipi
-metriğinde eşit kalsın; tarayıcıda ölçüldü, ikisi de 51,25 px. Seçici
-`.magaza .rozet.yakinda` — `.kahraman .rozet` aynı özgüllükte ve 620 px
-altı bloğunda daha sonra geldiği için hap telefonda 11 px punto ve 20 px
-alt boşluk alıyordu (ölçüldü, ilk yazımda tam bu oldu).
+"Yakında" hapı kalktı; App Store 2026-12-29'da yayında, yalnız Türkiye.
+Adres her yerde `/tr/` ile: ülkesiz `apps.apple.com/app/id…` 404 dönüyor
+(ölçüldü). Tek düğmeli yerler (başlık, mobil menü, altbilgi) statik olarak
+Play'e gider, iPhone'da `assets/magaza-sec.js` adres ve etiketi birlikte
+App Store'a çevirir. Bağlantı olmayan şey bağlantı gibi işaretlenmez.
 Bekçi: `test_web_seo.py::test_hicbir_sayfada_olu_baglanti_yok` (15 sayfada
-`href="#"` sıfır **ve** hap tanımlı+kullanımda).
+`href="#"` sıfır).
 
 ### Dokunma hedefleri 44 px
 
@@ -233,7 +226,7 @@ açmaz, doğrudan uygulamaya gider (Android App Links / iOS Universal Links).
 Sayfa yalnızca uygulama KURULU DEĞİLSE görünür — yani yeni testçinin
 gördüğü ilk yüzey.
 
-**App Store düğmesi yok.** "App Store'dan indir" düğmesi hiçbir yere
+**App Store düğmesi 2027-01-02'den beri iPhone'da var.** Öncesinde "App Store'dan indir" düğmesi hiçbir yere
 gitmiyordu (`href="#"`) ve Android'de de görünüyordu. Çalışmayan bir
 düğme, çevrilmemiş metinden daha kötü bir ilk izlenim.
 
@@ -268,6 +261,10 @@ gösterip "kurulumdan sonra gir" demek, girilecek bir yer olmadığı için
 düpedüz yanlış yönlendirme olurdu — sayfanın ilk hâli tam bunu yapıyordu.
 Android'de kod mağaza bağlantısında (`referrer=utm_campaign`) taşınıyor;
 kullanıcının yazması gerekmiyor.
+
+**App Store günü yapıldı (2027-01-02):** kimlik iki sayfada dolu,
+masaüstü metinleri ve ortaklık cümleleri güncellendi; iPhone'da ikinci
+dokunuş cihazda hâlâ ölçülmedi. Aşağıdaki iki not o güne kadarki hâl.
 
 **Masaüstü metni App Store günü değişmeli (2026-12-21).** Buradaki
 masaüstü dalı kimlik dolduğunda da "iOS sürümü hazırlanıyor" der (kapı

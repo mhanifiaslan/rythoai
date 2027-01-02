@@ -103,10 +103,10 @@
     var DESEN = /^[a-z0-9_]{3,20}$/;
 
     // App Store'un sayısal uygulama kimliği; ortak bağlantısı sayfasındakiyle
-    // AYNI değer olmalı ve aynı gün doldurulur. BOŞKEN App Store adresi hiç
-    // kurulmaz: mağazada olmayan bir uygulamaya yönlendirmek var olmayan bir
-    // sayfa olurdu.
-    var APPSTORE_ID = '';
+    // AYNI değer olmalı. BOŞKEN App Store adresi hiç kurulmaz. Adres `/tr/`
+    // ile: uygulama yalnız Türkiye mağazasında, ülkesiz adres 404 dönüyor
+    // (ölçüldü 2027-01-02).
+    var APPSTORE_ID = '6832468617';
 
     // "Uygulamada aç"ın hedefi. Universal Link AYNI alan adı içinde
     // tetiklenmez: rytho.app'teki bu sayfadan yine rytho.app'e verilen
@@ -132,7 +132,7 @@
         not: 'Kurduktan sonra bu bağlantıya bir kez daha dokun; uygulama kuruluysa bağlantı doğrudan Rytho\'da açılır.',
         iphone: 'Rytho iPhone için hazırlanıyor; şimdilik Android\'de, Google Play\'de.',
         masaustu: 'Rytho şimdilik Android\'de, Google Play\'de; iPhone sürümü hazırlanıyor.',
-        masaustuNot: 'Rytho\'yu Android telefonuna kurduktan sonra bu bağlantıyı o telefonda aç.',
+        masaustuNot: 'Rytho Google Play\'de ve App Store\'da. Telefonuna kurduktan sonra bu bağlantıyı o telefonda aç.',
         iosIndir: 'App Store\'dan indir',
         iosAc: 'Uygulamada aç',
         iosNot: 'Rytho kuruluysa “Uygulamada aç”a dokun.',
@@ -149,7 +149,7 @@
         not: 'After installing, tap this link once more; with the app installed, the link opens straight in Rytho.',
         iphone: 'Rytho for iPhone is on the way; for now it is on Google Play for Android.',
         masaustu: 'Rytho is on Google Play for Android for now; the iPhone version is on the way.',
-        masaustuNot: 'Install Rytho on your Android phone, then open this link on that phone.',
+        masaustuNot: 'Rytho is on Google Play and the App Store. Install it on your phone, then open this link on that phone.',
         iosIndir: 'Get it on the App Store',
         iosAc: 'Open in the app',
         iosNot: 'Already have Rytho? Tap “Open in the app”.',
@@ -210,11 +210,11 @@
       document.getElementById('play').hidden = true;
       if (/^[0-9]+$/.test(APPSTORE_ID)) {
         var appstore = document.getElementById('appstore');
-        appstore.setAttribute('href', 'https://apps.apple.com/app/id' + APPSTORE_ID);
+        appstore.setAttribute('href', 'https://apps.apple.com/tr/app/id' + APPSTORE_ID);
         appstore.textContent = T.iosIndir;
         appstore.hidden = false;
       } else {
-        // Bugünkü hâl: App Store'da yok. Ortak bağlantısı sayfasının "iOS
+        // Kimlik boşsa: App Store'da yok. Ortak bağlantısı sayfasının "iOS
         // sürümü hazırlanıyor" cümlesiyle aynı olgu; iPhone'lu davetli
         // bozuk bir bağlantıya değil, henüz gelmemiş bir sürüme baktığını
         // öğrenir.

@@ -160,9 +160,10 @@
       kirilimIptal: ' · iptal {n}',
       dipnotAndroid: 'Atıf yalnız Android kurulumlarında yazılabiliyor ' +
         '(iOS’ta Play Install Referrer dengi yok); bilgisayardan başlayan ' +
-        'kurulum da bu yönlendirmeyi taşımadığı için sayılmaz. iPhone’da ' +
-        'uygulama henüz App Store’da yok; bu yüzden iPhone’dan başlayan ' +
-        'kurulum da “Bağlantıyı kullanan” sayısına girmez.',
+        'kurulum da bu yönlendirmeyi taşımadığı için sayılmaz. Uygulama ' +
+        'App Store’da, ama iPhone’dan başlayan kurulum kodu taşımaz; kişi ' +
+        'hesabını açtıktan sonra bağlantıya bir kez daha dokunmazsa ' +
+        '“Bağlantıyı kullanan” sayısına girmez.',
       dipnotTiklama: 'Tıklama kişi değil: aynı kişinin iki cihazı iki ' +
         'tıklamadır (aynı sekmede yenilemek ikinci kez sayılmaz, tarayıcı ' +
         'depolaması kapalıysa sayılır). {android} Bu yüzden düşük oran ' +
@@ -318,9 +319,10 @@
       dipnotAndroid: 'Attribution can only be written on Android installs ' +
         '(iOS has no equivalent of the Play Install Referrer); an install ' +
         'that starts on a computer does not carry that referrer either, ' +
-        'so it is not counted. On iPhone the app is not on the App Store ' +
-        'yet, so an install that starts on an iPhone does not enter the ' +
-        '“Used the link” count either.',
+        'so it is not counted. The app is on the App Store, but an install ' +
+        'that starts on an iPhone does not carry the code; unless the person ' +
+        'taps the link once more after creating an account, they do not ' +
+        'enter the “Used the link” count.',
       dipnotTiklama: 'A click is not a person: one person on two devices ' +
         'is two clicks (refreshing in the same tab does not count twice; ' +
         'it does if browser storage is off). {android} So a low rate does ' +

@@ -116,7 +116,7 @@
         ]
       },
       {
-        "source": "/assets/@(app-showcase|hero-parallax|mobile-nav|starfield).js",
+        "source": "/assets/@(app-showcase|hero-parallax|magaza-sec|mobile-nav|starfield).js",
         "headers": [
           { "key": "Cache-Control", "value": "public, max-age=3600" }
         ]
